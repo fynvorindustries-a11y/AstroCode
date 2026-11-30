@@ -62,6 +62,8 @@ public final class UpdateBar extends HBox {
     private UpdateInfo info;
     private boolean releaseOnly; // after a failed download the button falls back to "View release"
     private boolean hiding;
+    private boolean restartWhenReady;   // true at launch: restart by itself once the files are downloaded
+    private java.nio.file.Path stagedPlan; // set when the changed files are downloaded and waiting for a restart
 
     public UpdateBar(AppContext ctx, LauncherSettings settings, SettingsRepository settingsRepository) {
         this.ctx = ctx;
@@ -126,9 +128,20 @@ public final class UpdateBar extends HBox {
     }
 
     /** Safe to call repeatedly; ignores a version the player already chose to skip. */
-    public void show(UpdateInfo i) {
+    public void show(UpdateInfo i) { show(i, false); }
+
+    /**
+     * @param restartWhenReady true when called at launch: after the changed files are downloaded the
+     *                         launcher restarts into the new version by itself.
+     */
+    public void show(UpdateInfo i, boolean restartWhenReady) {
         if (i == null) return;
         if (i.tagName != null && i.tagName.equals(settings.skippedUpdateVersion)) return;
+        // The launcher re-checks every few minutes: the release we are already handling (downloading, ready, or
+        // dismissed) must not be reset by the next check.
+        if (info != null && i.tagName != null && i.tagName.equals(info.tagName)) return;
+        this.restartWhenReady = restartWhenReady;
+        stagedPlan = null;
         info = i;
         // SECURITY: the only thing this launcher will download-and-run on its own is a release whose manifest
         // signature verifies (the incremental path below). Everything else, including a release that has an
@@ -175,8 +188,12 @@ public final class UpdateBar extends HBox {
             openInBrowser(i.htmlUrl);
             return;
         }
+        if (stagedPlan != null) {
+            applyStaged();
+            return;
+        }
         if (incremental && prepared != null) {
-            startIncrementalInstall(i);
+            startIncrementalInstall(i, true);
             return;
         }
         // Not signed-and-verified: never download or run anything on the player's behalf.
@@ -208,6 +225,12 @@ public final class UpdateBar extends HBox {
                     summary.setVisible(true);
                     action.setText("Update now (" + size + ")");
                     action.setDisable(false);
+                    if (settings.autoInstallUpdates) {
+                        // Already tried to restart into this exact release and we are still on the old one
+                        // (it failed its health check and rolled back): never loop, wait for the player.
+                        boolean alreadyTried = i.tagName != null && i.tagName.equals(settings.autoUpdateAttemptTag);
+                        startIncrementalInstall(i, restartWhenReady && !alreadyTried);
+                    }
                 });
             } catch (Exception e) {
                 AppLogger.get().warn(TAG, "Signed update unavailable, offering the release page only: " + e.getMessage());
@@ -230,7 +253,7 @@ public final class UpdateBar extends HBox {
         if (note != null) say(note);
     }
 
-    private void startIncrementalInstall(UpdateInfo i) {
+    private void startIncrementalInstall(UpdateInfo i, boolean restartAfterDownload) {
         final IncrementalUpdater u = updater;
         final IncrementalUpdater.Prepared p = prepared;
         final CancelToken token = new CancelToken();
@@ -256,10 +279,28 @@ public final class UpdateBar extends HBox {
                         Platform.runLater(() -> progress.setProgress(Math.min(1.0, done / (double) Math.max(1, total))));
                     }
                 });
+                if (!restartAfterDownload) {
+                    // Downloaded and verified. Don't pull the launcher out from under a running game:
+                    // wait for the player to press "Restart now".
+                    Platform.runLater(() -> {
+                        cancel.setVisible(false);
+                        progress.setVisible(false);
+                        stagedPlan = plan;
+                        summary.setText("Downloaded and verified \u2014 restart to finish updating");
+                        summary.setVisible(true);
+                        action.setText("Restart now");
+                        action.setDisable(false);
+                    });
+                    return;
+                }
                 Platform.runLater(() -> {
                     cancel.setVisible(false);
                     progress.setStep("Restarting\u2026").setIndeterminate(true);
                 });
+                if (i.tagName != null) {
+                    settings.autoUpdateAttemptTag = i.tagName;
+                    try { settingsRepository.save(settings); } catch (Exception ignored) { }
+                }
                 HelperLauncher.start(plan, PathResolver.launcherDataDir());
                 Platform.runLater(com.astrolauncher.update.UpdateInstaller::exitForUpdate);
             } catch (CancelToken.CancelledException ce) {
@@ -289,6 +330,28 @@ public final class UpdateBar extends HBox {
                 activeToken = null;
             }
         }, "update-incremental").start();
+    }
+
+    /** "Restart now": the changed files are already downloaded and verified; hand over to the helper. */
+    private void applyStaged() {
+        final java.nio.file.Path plan = stagedPlan;
+        if (plan == null) return;
+        action.setDisable(true);
+        progress.setStep("Restarting\u2026").setIndeterminate(true);
+        progress.setVisible(true);
+        new Thread(() -> {
+            try {
+                HelperLauncher.start(plan, PathResolver.launcherDataDir());
+                Platform.runLater(com.astrolauncher.update.UpdateInstaller::exitForUpdate);
+            } catch (Exception e) {
+                AppLogger.get().warn(TAG, "Could not start the update helper: " + e.getMessage());
+                Platform.runLater(() -> {
+                    progress.setVisible(false);
+                    say("Could not restart for the update: " + (e.getMessage() == null ? "unknown error" : e.getMessage()));
+                    action.setDisable(false);
+                });
+            }
+        }, "update-apply").start();
     }
 
     private static String stateLabel(IncrementalUpdater.State s, String message) {

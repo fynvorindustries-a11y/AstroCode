@@ -44,6 +44,14 @@ public class LauncherSettings {
     // Updates
     /** Whether to silently check GitHub Releases for a newer build shortly after startup. */
     public boolean checkForUpdatesOnStartup = true;
+    /**
+     * When a signed update is found, download just the changed files in the background by themselves.
+     * At launch the launcher then restarts into the new version on its own; mid-session it shows
+     * "Restart now" instead so a running game is never interrupted. Off = the player clicks "Update now".
+     */
+    public boolean autoInstallUpdates = true;
+    /** Last release tag the launcher restarted itself to install automatically (guards against restart loops). */
+    public String autoUpdateAttemptTag;
     /** Install/load the Astro cape mod when launching Fabric profiles (Store page toggle). */
     public boolean astroCapesEnabled = true;
     /** Loads the Astro client (HUD/visuals) as a JVM java-agent at launch — never installed as a mod. */

@@ -1,29 +1,40 @@
-# Builds ASTRO from this repo and publishes a signed, file-level update to the AstroLauncher releases.
+# Every push to main that changes the code publishes a new signed update to the AstroLauncher releases.
+# Installed launchers then notice it, download ONLY the files that changed, and replace them.
 #
-# Trigger: push a plain version tag in THIS repo (AstroCode), e.g.  git tag 5.1.0 && git push origin 5.1.0
-#          (or run it by hand: Actions > Release > Run workflow > version).
+# What it does:
+#   1. picks the next version automatically:  <VERSION_BASE>.<run number>   e.g. 5.1.7   (always higher than the last)
+#   2. builds the launcher + a Windows app image (ASTRO/ASTRO.exe + runtime + jars)
+#   3. downloads the previous release's update-manifest.json from AstroLauncher
+#   4. hashes EVERY built file against it  -> that is the "which files changed" step
+#   5. packs only the new/changed files into payload.pack, writes + signs update-manifest.json
+#   6. publishes the release to AstroLauncher (as a draft first, so no launcher sees a half-uploaded release)
 #
-# What it does, in plain words:
-#   1. builds the launcher + a Windows app image (ASTRO/ASTRO.exe + runtime + jars)
-#   2. downloads the previous release's update-manifest.json from AstroLauncher
-#   3. hashes EVERY file of the new build against it  -> that is the "which files changed" step
-#   4. packs the files into payload.pack, writes + signs update-manifest.json
-#   5. publishes the release to AstroLauncher (as a draft first, so users never see a half-uploaded release)
-# Installed launchers then fetch the manifest, hash their own files, and download ONLY the ones that differ.
+# Bump the first two numbers by editing the file VERSION_BASE (e.g. 5.1 -> 6.0). Nothing else to do per release.
+# You can also run it by hand: Actions > Release > Run workflow (optionally type an exact version).
 #
-# One-time setup (repo Settings > Secrets and variables > Actions):
+# Secrets (repo Settings > Secrets and variables > Actions):
 #   UPDATE_SIGNING_KEY  base64 PKCS#8 Ed25519 private key whose public half is in src/main/resources/updater/trusted-keys.json (id k1)
-#   RELEASE_TOKEN       fine-grained PAT with "Contents: read & write" on fynvorindustries-a11y/AstroLauncher
+#   RELEASE_TOKEN       token with "Contents: read & write" on fynvorindustries-a11y/AstroLauncher
 name: Release
 
 on:
   push:
-    tags: ['[0-9]+.[0-9]+.[0-9]+']
+    branches: [main]
+    paths:
+      - 'src/**'
+      - 'build.gradle'
+      - 'settings.gradle'
+      - 'VERSION_BASE'
   workflow_dispatch:
     inputs:
       version:
-        description: 'Version to release (MAJOR.MINOR.PATCH, no "v")'
-        required: true
+        description: 'Exact version (MAJOR.MINOR.PATCH, no "v"). Leave empty to use the next automatic one.'
+        required: false
+
+# One release at a time, so two quick pushes can never overwrite each other's manifest.
+concurrency:
+  group: astro-release
+  cancel-in-progress: false
 
 permissions:
   contents: read
@@ -49,14 +60,19 @@ jobs:
           distribution: temurin
           java-version: '21'
 
-      - name: Resolve version
+      - name: Pick the version
         run: |
           V="${{ github.event.inputs.version }}"
-          if [ -z "$V" ]; then V="${GITHUB_REF_NAME}"; fi
+          if [ -z "$V" ]; then
+            BASE=$(tr -d '[:space:]' < VERSION_BASE 2>/dev/null || true)
+            if ! echo "$BASE" | grep -Eq '^[0-9]+\.[0-9]+$'; then BASE="5.1"; fi
+            V="$BASE.${{ github.run_number }}"
+          fi
           if ! echo "$V" | grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+$'; then
-            echo "Version '$V' must be MAJOR.MINOR.PATCH with no 'v' prefix (the updater ignores anything else)."; exit 1
+            echo "::error::Version '$V' must be MAJOR.MINOR.PATCH with no 'v' prefix (the updater ignores anything else)."; exit 1
           fi
           echo "VERSION=$V" >> "$GITHUB_ENV"
+          echo "Releasing $V"
 
       - name: Build
         run: ./gradlew installDist -PappVersion="$VERSION" --no-daemon
@@ -66,7 +82,7 @@ jobs:
           F=$(find build -name version.properties | head -1)
           echo "$F: $(cat "$F")"
           grep -q "app.version=$VERSION" "$F" || {
-            echo "::error::Built version is not $VERSION. the version in build.gradle must come from -PappVersion."; exit 1; }
+            echo "::error::Built version is not $VERSION. The version in build.gradle must come from -PappVersion."; exit 1; }
 
       - name: Make the Windows app image
         run: |
@@ -91,14 +107,15 @@ jobs:
           gh release download --repo "$LAUNCHER_REPO" --pattern update-manifest.json --output prev-manifest.json \
             && echo "HAVE_PREV=1" >> "$GITHUB_ENV" || echo "No previous manifest found; first incremental release."
 
-      - name: Release notes from the commits since the last tag
+      - name: Release notes from the commits in this push
         run: |
-          PREV_TAG=$(git describe --tags --abbrev=0 --match '[0-9]*.[0-9]*.[0-9]*' "HEAD^" 2>/dev/null || true)
-          {
-            echo "ASTRO $VERSION"
-            echo
-            if [ -n "$PREV_TAG" ]; then git log --pretty='- %s' "$PREV_TAG..HEAD"; else git log -n 20 --pretty='- %s'; fi
-          } > notes.md
+          BEFORE="${{ github.event.before }}"
+          if [ -n "$BEFORE" ] && ! echo "$BEFORE" | grep -Eq '^0+$' && git cat-file -e "$BEFORE^{commit}" 2>/dev/null; then
+            RANGE=("$BEFORE..HEAD")
+          else
+            RANGE=(-n 20)
+          fi
+          { echo "ASTRO $VERSION"; echo; git log --pretty='- %s' "${RANGE[@]}"; } > notes.md
 
       - name: Find which files changed, pack them and sign the manifest
         env:

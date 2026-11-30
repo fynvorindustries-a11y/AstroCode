@@ -1,23 +1,25 @@
-# Releasing ASTRO (how updates reach players)
+# How updates reach players
 
-Players never download source code. They download the *built* app, and only the built files that changed.
+**You push code to `main` in AstroCode. That's it.**
 
-1. Commit your changes to AstroCode.
-2. `git tag 5.1.0 && git push origin 5.1.0`   (plain MAJOR.MINOR.PATCH, no "v", higher than the last release)
-3. The "Release" workflow builds the app, hashes every built file against the previous release's
-   `update-manifest.json`, packs them, signs the manifest, and publishes to AstroLauncher > Releases.
+1. The "Release" workflow runs on every push that changes `src/`, `build.gradle`, `settings.gradle` or `VERSION_BASE`.
+2. It picks the next version itself (`VERSION_BASE` + run number, e.g. 5.1.7), builds the app, hashes every built file
+   against the previous release, packs only what changed, signs the manifest and publishes it to AstroLauncher > Releases.
    The run's summary page lists exactly which files changed.
-4. An installed launcher checks AstroLauncher releases, sees 5.1.0 is newer, fetches the signed manifest,
-   hashes its own files, downloads only the ones that differ (HTTP range requests), checks every hash,
-   swaps them in after exit, and rolls back automatically if the new version doesn't start.
+3. Installed launchers check at launch and every 30 minutes. When they see the new release they download ONLY the changed
+   files (HTTP range requests), verify the signature and every hash, and replace just those files.
+   - At launch: the launcher restarts into the new version by itself, a few seconds after opening.
+   - While open: it downloads in the background and shows "Restart now", so a running game is never interrupted.
+   - If the new version fails to start, the old one is restored automatically.
 
-## One-time setup in AstroCode > Settings > Secrets and variables > Actions
-- `UPDATE_SIGNING_KEY` : the private Ed25519 key (base64 PKCS#8). Its public half must be the `k1` entry in
-  `src/main/resources/updater/trusted-keys.json`. Never commit the private key.
-  (Generate a pair with the `KeyTool` class in `update/incremental/tool` if you don't have one.)
-- `RELEASE_TOKEN` : fine-grained personal access token with Contents read & write on AstroLauncher.
+Docs-only or workflow-only commits do not publish a release.
 
-## Rules the pipeline enforces
-- Tag must be plain `X.Y.Z`. The launcher ignores `v1.2.3`, drafts and pre-releases.
-- `build.gradle` must not hard-code a project `version`; the tag is passed in with `-Pversion`.
-  The build fails if the built `version.properties` doesn't match the tag.
+## Changing the first two numbers
+Edit `VERSION_BASE` (e.g. `5.1` -> `6.0`) and push. The last number is the workflow run count and always goes up.
+
+## Players can turn auto-install off
+`autoInstallUpdates` in settings.json (default true). When off, they see "Update now" and click it.
+
+## One-time secrets (AstroCode > Settings > Secrets and variables > Actions)
+- `UPDATE_SIGNING_KEY`: private Ed25519 key (base64 PKCS#8); the public half is `k1` in `src/main/resources/updater/trusted-keys.json`.
+- `RELEASE_TOKEN`: token with Contents read & write on AstroLauncher.

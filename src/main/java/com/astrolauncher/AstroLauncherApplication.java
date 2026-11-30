@@ -35,6 +35,7 @@ public class AstroLauncherApplication extends Application {
     private AccountRepository accountRepository;
     private MicrosoftAuthService microsoftAuthService;
     private UpdateChecker updateChecker;
+    private java.util.concurrent.ScheduledExecutorService updatePoll;
     private UpdateDownloader updateDownloader;
 
     @Override
@@ -110,14 +111,32 @@ public class AstroLauncherApplication extends Application {
             // work stays off the critical path so the window appears quickly (see the
             // class-level javadoc). Failures are logged and swallowed inside UpdateChecker
             // itself, so there's nothing to handle here beyond showing a result if found.
+            // At launch: if a signed update exists, download just the changed files and restart into it.
             updateChecker.checkForUpdate().thenAccept(maybeUpdate ->
-                    maybeUpdate.ifPresent(mainWindow::showUpdateAvailable));
+                    maybeUpdate.ifPresent(u -> mainWindow.showUpdateAvailable(u, true)));
+
+            // While the launcher stays open, look again every 30 minutes. Anything found is downloaded in the
+            // background and the player gets "Restart now" (never a surprise restart mid-session).
+            updatePoll = java.util.concurrent.Executors.newSingleThreadScheduledExecutor(r -> {
+                Thread t = new Thread(r, "update-poll");
+                t.setDaemon(true);
+                return t;
+            });
+            updatePoll.scheduleWithFixedDelay(() -> {
+                try {
+                    updateChecker.checkForUpdate().thenAccept(maybeUpdate ->
+                            maybeUpdate.ifPresent(u -> mainWindow.showUpdateAvailable(u, false)));
+                } catch (Throwable t) {
+                    AppLogger.get().warn(TAG, "Periodic update check failed: " + t);
+                }
+            }, 30, 30, java.util.concurrent.TimeUnit.MINUTES);
         }
     }
 
     @Override
     public void stop() {
         AppLogger.get().info(TAG, "ASTRO shutting down");
+        if (updatePoll != null) updatePoll.shutdownNow();
         try {
             // The Astro session restore and the Microsoft keep-alive both rotate a refresh token on
             // every startup, and the server invalidates the old one as soon as it issues the new one.

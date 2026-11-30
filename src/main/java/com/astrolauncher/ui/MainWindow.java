@@ -593,9 +593,20 @@ public class MainWindow {
      * Shows the slim update bar over the page area. Safe to call from any thread; hops to the FX
      * thread itself. Ignores a version the player already chose to skip.
      */
-    public void showUpdateAvailable(UpdateInfo info) {
+    public void showUpdateAvailable(UpdateInfo info) { showUpdateAvailable(info, false); }
+
+    /**
+     * @param restartWhenReady true at launch: once the changed files are downloaded the launcher restarts
+     *                         into the new version by itself. false mid-session: it shows "Restart now".
+     */
+    public void showUpdateAvailable(UpdateInfo info, boolean restartWhenReady) {
         if (info == null) return;
-        com.astrolauncher.notify.NotificationCenter.get().post("Update available", "Astro " + info.displayName + " is ready.");
-        Platform.runLater(() -> updateBar.show(info));
+        if (info.tagName == null || !info.tagName.equals(lastNotifiedUpdateTag)) {
+            lastNotifiedUpdateTag = info.tagName;
+            com.astrolauncher.notify.NotificationCenter.get().post("Update available", "Astro " + info.displayName + " is ready.");
+        }
+        Platform.runLater(() -> updateBar.show(info, restartWhenReady));
     }
+
+    private String lastNotifiedUpdateTag;
 }
