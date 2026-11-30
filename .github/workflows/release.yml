@@ -42,7 +42,7 @@ permissions:
 env:
   LAUNCHER_REPO: fynvorindustries-a11y/AstroLauncher
   APP_NAME: ASTRO
-  MAIN_CLASS: com.astrolauncher.AstroLauncherApplication
+  MAIN_CLASS: com.astrolauncher.Main
 
 jobs:
   release:
@@ -89,14 +89,50 @@ jobs:
           LIBDIR=$(ls -d build/install/*/lib | head -1)
           MAINJAR=$(basename "$(ls build/libs/*.jar | grep -v -- '-plain' | head -1)")
           test -f "$LIBDIR/$MAINJAR" || { echo "::error::$MAINJAR not found in $LIBDIR"; exit 1; }
+          # jpackage only inspects the main jar when it builds the bundled Java runtime, so modules that the
+          # libraries need would be missing and the app would die at startup. Work them out from ALL the jars,
+          # and add the ones that are loaded dynamically (TLS, HTTP, zip, sockets) on top.
+          MODS=$(jdeps --multi-release 21 --ignore-missing-deps --print-module-deps "$LIBDIR"/*.jar 2>/dev/null || true)
+          ALL="java.base,java.desktop,java.logging,java.net.http,java.sql,java.naming,java.prefs,java.management,java.xml,java.security.jgss,jdk.unsupported,jdk.crypto.ec,jdk.httpserver,jdk.zipfs"
+          if [ -n "$MODS" ]; then ALL="$ALL,$MODS"; fi
+          echo "Runtime modules: $ALL"
           mkdir -p dist
           jpackage --type app-image --name "$APP_NAME" --dest dist \
             --input "$LIBDIR" --main-jar "$MAINJAR" --main-class "$MAIN_CLASS" \
-            --app-version "$VERSION"
+            --app-version "$VERSION" --icon src/main/resources/icons/app-icon.ico \
+            --add-modules "$ALL" --java-options "-Dfile.encoding=UTF-8"
           test -f "dist/$APP_NAME/$APP_NAME.exe" || { echo "::error::jpackage did not produce $APP_NAME.exe"; exit 1; }
+
+      - name: Smoke test - does the packaged app really start?
+        run: |
+          # Starts the real ASTRO.exe for a few seconds. If it exits straight away, something is missing from the
+          # package, and we stop here instead of publishing a launcher that opens to nothing.
+          "./dist/$APP_NAME/$APP_NAME.exe" &
+          PID=$!
+          sleep 12
+          if kill -0 "$PID" 2>/dev/null; then
+            echo "ASTRO.exe is still running after 12s - startup OK"
+            taskkill //F //IM "$APP_NAME.exe" > /dev/null 2>&1 || true
+          else
+            echo "::error::ASTRO.exe exited during startup. The package is missing something."; exit 1
+          fi
 
       - name: Full download for fresh installs (also the fallback)
         run: 7z a -tzip -mx=7 "$APP_NAME-$VERSION-win.zip" "./dist/$APP_NAME" > /dev/null
+
+      - name: Make the installer (Setup.exe) - a regular install with Start menu and desktop shortcut
+        continue-on-error: true
+        run: |
+          # Installs per user into %LOCALAPPDATA%\ASTRO (no admin rights needed) - exactly the kind of folder the
+          # updater is allowed to write to. The same upgrade id every time means a newer Setup upgrades in place.
+          for d in "/c/Program Files (x86)"/WiX*; do if [ -d "$d/bin" ]; then echo "$(cygpath -w "$d/bin")" >> "$GITHUB_PATH"; export PATH="$PATH:$d/bin"; fi; done
+          mkdir -p installer
+          jpackage --type exe --app-image "dist/$APP_NAME" --name "$APP_NAME" --dest installer \
+            --app-version "$VERSION" --vendor "Fynvor Industries" --description "ASTRO launcher" \
+            --win-per-user-install --win-menu --win-shortcut \
+            --win-upgrade-uuid 6d2f2d0e-7c4a-4a3a-9f61-5f1e3a0c9a11
+          mv installer/*.exe "$APP_NAME-Setup-$VERSION.exe"
+          echo "HAVE_SETUP=1" >> "$GITHUB_ENV"
 
       - name: Get the previous manifest (what the last release shipped)
         env:
@@ -128,12 +164,36 @@ jobs:
           java "$GEN" "${ARGS[@]}"
           { echo '### Files changed since the previous release'; echo '```'; cat release-out/release-report.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
 
+      - name: Check the signature exactly the way installed launchers will
+        run: |
+          # If UPDATE_SIGNING_KEY is not the private half of the key built into the app (trusted-keys.json), every
+          # installed launcher would reject this release. Catch that here, before anything is published.
+          cat > VerifySig.java <<'JAVA'
+          import java.nio.file.*; import java.security.*; import java.security.spec.*; import java.util.*; import java.util.regex.*;
+          public class VerifySig {
+            public static void main(String[] a) throws Exception {
+              String json = Files.readString(Path.of(a[0]));
+              Matcher m = Pattern.compile("\"publicKey\"\\s*:\\s*\"([^\"]+)\"").matcher(json);
+              byte[] data = Files.readAllBytes(Path.of(a[1]));
+              byte[] sig = Base64.getMimeDecoder().decode(Files.readString(Path.of(a[2])).trim());
+              while (m.find()) {
+                PublicKey k = KeyFactory.getInstance("Ed25519").generatePublic(new X509EncodedKeySpec(Base64.getDecoder().decode(m.group(1))));
+                Signature s = Signature.getInstance("Ed25519"); s.initVerify(k); s.update(data);
+                if (s.verify(sig)) { System.out.println("Signature OK for a trusted key"); return; }
+              }
+              System.out.println("ERROR: the manifest signature does not match any key in trusted-keys.json"); System.exit(1);
+            }
+          }
+          JAVA
+          java VerifySig.java src/main/resources/updater/trusted-keys.json release-out/update-manifest.json release-out/update-manifest.json.sig \
+            || { echo "::error::UPDATE_SIGNING_KEY does not match the public key in src/main/resources/updater/trusted-keys.json. Installed launchers would reject this update."; exit 1; }
+
       - name: Publish to AstroLauncher
         env:
           GH_TOKEN: ${{ secrets.RELEASE_TOKEN }}
         run: |
           # Draft first, then publish: an installed launcher never sees a release whose files are still uploading.
-          gh release create "$VERSION" --repo "$LAUNCHER_REPO" --draft --title "ASTRO $VERSION" --notes-file notes.md \
-            release-out/payload.pack release-out/update-manifest.json release-out/update-manifest.json.sig \
-            "$APP_NAME-$VERSION-win.zip"
+          FILES=(release-out/payload.pack release-out/update-manifest.json release-out/update-manifest.json.sig "$APP_NAME-$VERSION-win.zip")
+          if [ "${HAVE_SETUP:-}" = "1" ]; then FILES+=("$APP_NAME-Setup-$VERSION.exe"); fi
+          gh release create "$VERSION" --repo "$LAUNCHER_REPO" --draft --title "ASTRO $VERSION" --notes-file notes.md "${FILES[@]}"
           gh release edit "$VERSION" --repo "$LAUNCHER_REPO" --draft=false --latest

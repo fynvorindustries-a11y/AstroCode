@@ -14,6 +14,16 @@
 
 Docs-only or workflow-only commits do not publish a release.
 
+## What players download
+Each release has `ASTRO-Setup-<version>.exe`: a normal installer (no admin rights needed). It installs into
+`%LOCALAPPDATA%\ASTRO`, adds a Start menu entry and a desktop shortcut, and appears in Settings > Apps so it can be
+uninstalled. After that one install, the app keeps itself up to date. `ASTRO-<version>-win.zip` is the same app
+without an installer (portable).
+
+## Safety checks the release runs before publishing
+- The built `ASTRO.exe` is started for 12 seconds. If it exits at once, the release stops (nothing broken is published).
+- The manifest signature is checked against `trusted-keys.json`. If `UPDATE_SIGNING_KEY` is the wrong key, the release stops.
+
 ## Changing the first two numbers
 Edit `VERSION_BASE` (e.g. `5.1` -> `6.0`) and push. The last number is the workflow run count and always goes up.
 
