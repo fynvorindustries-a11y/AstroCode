@@ -74,6 +74,11 @@ public class LauncherSettings {
     /** Server addresses (host:port, lowercase) starred on the Servers page. Shown first, in the Favorites tab. */
     public java.util.Set<String> favoriteServerAddresses = new java.util.LinkedHashSet<>();
 
+
+    // Backups
+    public String backupDirectory = "";
+    public int maxBackupsPerWorld = 10;
+
     public LauncherSettings() {
         // Defaults resolved lazily by SettingsService on first load, since
         // static initializers here would run before PathResolver context matters.

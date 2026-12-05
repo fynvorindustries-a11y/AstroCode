@@ -153,6 +153,41 @@ public final class Motion {
     }
 
     /**
+     * A two-beat "lub-dub" scale pulse, like a heart monitor - used for health/diagnostic
+     * visuals. One cycle is a quick double-thump (scale up, back to rest, up again smaller, back
+     * to rest) followed by a pause before repeating, rather than a smooth sine wave, so it reads
+     * as a heartbeat rather than generic breathing. Same on-screen/enabled lifecycle rules as
+     * {@link #pulse}: runs only while the node is visible, in a scene, and animations are on.
+     */
+    public static void heartbeat(Node n, double restScale, double beatScale, Duration cycle) {
+        double quarter = cycle.toMillis() / 8.0;
+        Timeline t = new Timeline(
+                new KeyFrame(Duration.ZERO, new KeyValue(n.scaleXProperty(), restScale, Interpolator.EASE_BOTH),
+                        new KeyValue(n.scaleYProperty(), restScale, Interpolator.EASE_BOTH)),
+                new KeyFrame(Duration.millis(quarter), new KeyValue(n.scaleXProperty(), beatScale, Interpolator.EASE_BOTH),
+                        new KeyValue(n.scaleYProperty(), beatScale, Interpolator.EASE_BOTH)),
+                new KeyFrame(Duration.millis(quarter * 2), new KeyValue(n.scaleXProperty(), restScale, Interpolator.EASE_BOTH),
+                        new KeyValue(n.scaleYProperty(), restScale, Interpolator.EASE_BOTH)),
+                new KeyFrame(Duration.millis(quarter * 3), new KeyValue(n.scaleXProperty(), (restScale + beatScale) / 2, Interpolator.EASE_BOTH),
+                        new KeyValue(n.scaleYProperty(), (restScale + beatScale) / 2, Interpolator.EASE_BOTH)),
+                new KeyFrame(Duration.millis(quarter * 4), new KeyValue(n.scaleXProperty(), restScale, Interpolator.EASE_BOTH),
+                        new KeyValue(n.scaleYProperty(), restScale, Interpolator.EASE_BOTH)),
+                new KeyFrame(cycle, new KeyValue(n.scaleXProperty(), restScale, Interpolator.EASE_BOTH),
+                        new KeyValue(n.scaleYProperty(), restScale, Interpolator.EASE_BOTH)));
+        t.setCycleCount(Timeline.INDEFINITE);
+        ChangeListener<Boolean> sync = (o, a, b) -> {
+            boolean run = enabled() && n.getScene() != null && n.isVisible();
+            if (run) { t.play(); } else { t.stop(); n.setScaleX(restScale); n.setScaleY(restScale); }
+        };
+        n.sceneProperty().addListener((o, was, now) -> {
+            if (now != null) ENABLED.addListener(sync); else ENABLED.removeListener(sync);
+            sync.changed(null, null, null);
+        });
+        n.visibleProperty().addListener(sync);
+        sync.changed(null, null, null);
+    }
+
+    /**
      * Very slow back-and-forth drift on X, for ambient light behind the Home hero. Same lifecycle
      * rules as {@link #pulse}: runs only while the node is on screen and animations are on,
      * otherwise it rests at its origin.

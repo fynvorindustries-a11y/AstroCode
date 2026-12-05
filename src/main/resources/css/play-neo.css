@@ -1,0 +1,278 @@
+/* ============================================================================
+   PLAY page — "neon world" look: violet glass cards over pixel-world art, icon tab pill,
+   hex PLAY button. Attached to the Play page root only (see PlayPage.build), every rule is
+   scoped under .play-neo so no other page or theme is touched.
+   Note: JavaFX CSS has no angle gradients (StylesheetSanityTest) — use "to bottom" etc.
+   ============================================================================ */
+
+/* ── stage: the world art the cards sit on ─────────────────────────────── */
+.play-neo .play-stage {
+    -fx-background-color: rgba(150,110,255,0.55), #070425;
+    -fx-background-insets: 0, 1;
+    -fx-background-radius: 26, 25;
+}
+.play-neo .play-stage-art {
+    -fx-background-image: url("../images/play-world.png");
+    -fx-background-size: cover;
+    -fx-background-position: center center;
+    -fx-background-repeat: no-repeat;
+    -fx-opacity: 1;
+}
+.play-neo .play-stage-scrim {
+    -fx-background-color: linear-gradient(to bottom, rgba(6,3,28,0.30) 0%, rgba(6,3,28,0.08) 50%, rgba(6,3,28,0.50) 100%);
+}
+.play-neo .play-stage-content { -fx-padding: 26 28 32 28; }
+
+/* ── glass cards (player, version, rank) ───────────────────────────────── */
+.play-neo .neo-card {
+    -fx-background-color:
+        linear-gradient(to bottom right, rgba(205,175,255,0.80), rgba(105,70,230,0.30)),
+        rgba(16,9,46,0.82);
+    -fx-background-insets: 0, 1.2;
+    -fx-background-radius: 22, 21;
+    -fx-padding: 24 22 26 22;
+    -fx-effect: dropshadow(gaussian, rgba(140,80,255,0.40), 30, 0.12, 0, 8);
+}
+.play-neo .neo-title {
+    -fx-font-family: "Montserrat", "Segoe UI", sans-serif;
+    -fx-font-weight: bold;
+    -fx-font-size: 22px;
+    -fx-text-fill: #f6f0ff;
+}
+.play-neo .neo-rule {
+    -fx-background-color: rgba(170,140,255,0.28);
+    -fx-min-height: 1; -fx-pref-height: 1; -fx-max-height: 1;
+}
+.play-neo .neo-head-badge {
+    -fx-background-color: rgba(170,130,255,0.65), rgba(8,5,26,0.95);
+    -fx-background-insets: 0, 1.5;
+    -fx-background-radius: 99, 99;
+    -fx-effect: dropshadow(gaussian, rgba(150,90,255,0.55), 14, 0.2, 0, 0);
+}
+.play-neo .neo-corner {
+    -fx-fill: transparent;
+    -fx-stroke: #cfa8ff;
+    -fx-stroke-width: 2.6;
+    -fx-stroke-line-cap: round;
+    -fx-stroke-line-join: round;
+    -fx-effect: dropshadow(gaussian, rgba(190,120,255,0.95), 10, 0.3, 0, 0);
+}
+.play-neo .play-title {
+    -fx-font-size: 20px;
+    -fx-text-fill: #f6f0ff;
+}
+.play-neo .play-hint { -fx-text-fill: #b9a8e8; -fx-font-size: 12px; }
+
+/* ── line icons ────────────────────────────────────────────────────────── */
+.play-neo .play-ico {
+    -fx-fill: transparent;
+    -fx-stroke: #d9c8ff;
+    -fx-stroke-width: 1.9;
+    -fx-stroke-line-cap: round;
+    -fx-stroke-line-join: round;
+}
+.play-neo .neo-pill .play-ico { -fx-stroke: #ffffff; }
+.play-neo .neo-kicker .play-ico { -fx-stroke: #c8b8f0; }
+.play-neo .neo-field .play-ico { -fx-stroke: #e6dcff; }
+.play-neo .neo-crown { -fx-fill: #f0e2ff; -fx-stroke: transparent; }
+
+/* ── tab pill ──────────────────────────────────────────────────────────── */
+.play-neo .av-tabs {
+    -fx-background-color: rgba(150,110,255,0.50), rgba(12,7,38,0.78);
+    -fx-background-insets: 0, 1;
+    -fx-background-radius: 99, 99;
+    -fx-padding: 6;
+    -fx-spacing: 6;
+    -fx-effect: dropshadow(gaussian, rgba(120,70,255,0.35), 22, 0.1, 0, 4);
+}
+.play-neo .av-tab {
+    -fx-background-color: transparent;
+    -fx-background-radius: 99;
+    -fx-border-color: transparent;
+    -fx-border-width: 0;
+    -fx-effect: none;
+    -fx-padding: 12 26 12 22;
+    -fx-graphic-text-gap: 10;
+    -fx-text-fill: #cdb8ff;
+    -fx-font-family: "Montserrat", "Segoe UI", sans-serif;
+    -fx-font-weight: bold;
+    -fx-font-size: 14px;
+    -fx-cursor: hand;
+}
+.play-neo .av-tab:hover { -fx-background-color: rgba(160,120,255,0.20); -fx-text-fill: #ffffff; }
+.play-neo .av-tab:selected {
+    -fx-background-color:
+        rgba(235,215,255,0.90),
+        linear-gradient(to bottom, #9a66ff 0%, #6a34e6 55%, #4d22c4 100%);
+    -fx-background-insets: 0, 1.5;
+    -fx-background-radius: 99, 99;
+    -fx-text-fill: #ffffff;
+    -fx-effect: dropshadow(gaussian, rgba(170,110,255,0.90), 18, 0.25, 0, 0);
+}
+.play-neo .av-tab .play-ico { -fx-stroke: #cdb8ff; }
+.play-neo .av-tab:hover .play-ico, .play-neo .av-tab:selected .play-ico { -fx-stroke: #ffffff; }
+
+/* ── version picker ────────────────────────────────────────────────────── */
+.play-neo .play-select {
+    -fx-background-color: rgba(130,100,235,0.55), rgba(10,6,34,0.70);
+    -fx-background-insets: 0, 1;
+    -fx-background-radius: 16, 15;
+    -fx-min-height: 54; -fx-pref-height: 54;
+}
+.play-neo .play-select:hover { -fx-background-color: rgba(190,160,255,0.85), rgba(22,13,64,0.80); }
+.play-neo .play-select .list-cell {
+    -fx-background-color: transparent;
+    -fx-text-fill: #d6c8f5;
+    -fx-font-weight: normal;
+    -fx-font-size: 17px;
+    -fx-padding: 0 0 0 20;
+}
+.play-neo .play-select .arrow-button { -fx-background-color: transparent; -fx-padding: 0 18 0 0; }
+.play-neo .play-select .arrow { -fx-background-color: #efe6ff; }
+
+/* ── pill buttons (Refresh / Modded Loader / Manage Account) ───────────── */
+.play-neo .av-btn.av-btn-ghost.neo-pill {
+    -fx-background-color:
+        linear-gradient(to bottom, rgba(200,170,255,0.90), rgba(120,80,240,0.55)),
+        linear-gradient(to bottom, #2c1a74, #1b0f4c);
+    -fx-background-insets: 0, 1.3;
+    -fx-background-radius: 99, 99;
+    -fx-text-fill: #ffffff;
+    -fx-font-family: "Montserrat", "Segoe UI", sans-serif;
+    -fx-font-weight: bold;
+    -fx-font-size: 14px;
+    -fx-padding: 13 28 13 24;
+    -fx-border-color: transparent;
+    -fx-border-width: 0;
+    -fx-effect: dropshadow(gaussian, rgba(140,80,255,0.35), 14, 0.1, 0, 3);
+}
+.play-neo .av-btn.av-btn-ghost.neo-pill:hover {
+    -fx-background-color:
+        linear-gradient(to bottom, rgba(235,215,255,1.0), rgba(160,120,255,0.80)),
+        linear-gradient(to bottom, #4a2aa8, #2c1a74);
+    -fx-effect: dropshadow(gaussian, rgba(170,110,255,0.75), 20, 0.2, 0, 0);
+}
+.play-neo .av-btn.av-btn-ghost.neo-pill:disabled {
+    -fx-background-color: rgba(140,120,200,0.25), rgba(16,10,44,0.70);
+    -fx-text-fill: rgba(255,255,255,0.45);
+    -fx-effect: none;
+}
+
+.play-neo .av-btn.av-btn-ghost.neo-pill.neo-pill-sm { -fx-padding: 12 16 12 16; -fx-font-size: 13px; }
+
+/* ── small filter pills under the buttons ──────────────────────────────── */
+.play-neo .play-filter {
+    -fx-background-color: rgba(140,110,255,0.45), rgba(14,8,40,0.65);
+    -fx-background-insets: 0, 1;
+    -fx-background-radius: 99, 99;
+    -fx-text-fill: #c8b8f0;
+    -fx-font-size: 11px;
+    -fx-padding: 6 16 6 16;
+    -fx-border-color: transparent;
+    -fx-border-width: 0;
+    -fx-effect: none;
+}
+.play-neo .play-filter:hover { -fx-text-fill: #ffffff; }
+.play-neo .play-filter:selected {
+    -fx-background-color: rgba(220,195,255,0.85), linear-gradient(to bottom, #8a58f5, #5a2ad6);
+    -fx-background-insets: 0, 1;
+    -fx-text-fill: #ffffff;
+    -fx-border-color: transparent;
+    -fx-effect: none;
+}
+
+/* ── player card ───────────────────────────────────────────────────────── */
+.play-neo .play-avatar {
+    -fx-background-color: rgba(200,165,255,0.95), #1a1040;
+    -fx-background-insets: 0, 3;
+    -fx-background-radius: 8, 6;
+    -fx-effect: dropshadow(gaussian, rgba(150,90,255,0.65), 20, 0.2, 0, 0);
+}
+.play-neo .play-avatar-name {
+    -fx-font-size: 22px;
+    -fx-text-fill: #ffffff;
+}
+.play-neo .neo-badge {
+    -fx-background-color: rgba(190,150,255,0.55), rgba(88,52,190,0.85);
+    -fx-background-insets: 0, 1;
+    -fx-background-radius: 99, 99;
+    -fx-padding: 7 18 7 16;
+    -fx-text-fill: #ffffff;
+    -fx-font-family: "Montserrat", "Segoe UI", sans-serif;
+    -fx-font-weight: bold;
+    -fx-font-size: 13px;
+}
+.play-neo .neo-field {
+    -fx-background-color: rgba(140,110,255,0.45), rgba(10,6,34,0.70);
+    -fx-background-insets: 0, 1;
+    -fx-background-radius: 14, 13;
+    -fx-padding: 13 16 13 16;
+    -fx-text-fill: #efe8ff;
+    -fx-font-family: "Montserrat", "Segoe UI", sans-serif;
+    -fx-font-size: 14px;
+}
+.play-neo .neo-uuid {
+    -fx-font-family: "Montserrat", "Segoe UI", sans-serif;
+    -fx-font-size: 11px;
+    -fx-text-fill: #b9a8e8;
+}
+.play-neo .neo-dot { -fx-stroke: #0d0830; -fx-stroke-width: 2.5; }
+.play-neo .neo-dot-ok   { -fx-fill: #22e06b; -fx-effect: dropshadow(gaussian, rgba(34,224,107,0.9), 8, 0.3, 0, 0); }
+.play-neo .neo-dot-warn { -fx-fill: #ffc24a; -fx-effect: dropshadow(gaussian, rgba(255,194,74,0.9), 8, 0.3, 0, 0); }
+.play-neo .neo-dot-off  { -fx-fill: #7a6fa6; }
+
+/* ── rank card ─────────────────────────────────────────────────────────── */
+.play-neo .neo-kicker {
+    -fx-font-family: "Montserrat", "Segoe UI", sans-serif;
+    -fx-font-weight: bold;
+    -fx-font-size: 13px;
+    -fx-text-fill: #c8b8f0;
+    -fx-max-width: 9999;
+    -fx-alignment: center-left;
+}
+.play-neo .play-rank-name { -fx-font-size: 26px; }
+.play-neo .play-rank-ap   { -fx-font-size: 16px; -fx-text-fill: #ffffff; }
+.play-neo .neo-card .play-side-sub { -fx-font-size: 12px; -fx-text-fill: #cbbdf0; }
+
+/* ── PLAY: hex button with side diamonds ───────────────────────────────── */
+.play-neo .av-btn.av-btn-play.play-go {
+    -fx-shape: "M 30 0 L 430 0 L 460 36 L 430 72 L 30 72 L 0 36 Z";
+    -fx-scale-shape: true;
+    -fx-position-shape: true;
+    -fx-min-width: 460; -fx-pref-width: 460;
+    -fx-min-height: 72; -fx-pref-height: 72;
+    -fx-padding: 0;
+    -fx-font-size: 38px;
+    -fx-background-color:
+        linear-gradient(to bottom, #f6e3ff, #b784ff),
+        linear-gradient(to bottom, #b978ff 0%, #8a3cf0 52%, #5c22d2 100%),
+        linear-gradient(to bottom, rgba(255,255,255,0.50) 0%, rgba(255,255,255,0.0) 50%);
+    -fx-background-insets: 0, 3, 6 14 38 14;
+    -fx-effect: dropshadow(gaussian, rgba(170,100,255,0.85), 32, 0.30, 0, 0);
+}
+.play-neo .av-btn.av-btn-play.play-go:hover {
+    -fx-background-color:
+        linear-gradient(to bottom, #ffffff, #d2adff),
+        linear-gradient(to bottom, #c98bff 0%, #9b4dff 52%, #6a2ee6 100%),
+        linear-gradient(to bottom, rgba(255,255,255,0.58) 0%, rgba(255,255,255,0.0) 50%);
+    -fx-effect: dropshadow(gaussian, rgba(190,120,255,1.0), 40, 0.38, 0, 0);
+}
+.play-neo .av-btn.av-btn-play.play-go:armed { -fx-effect: dropshadow(gaussian, rgba(170,100,255,0.60), 20, 0.2, 0, 0); }
+.play-neo .av-btn.av-btn-play.play-go:disabled {
+    -fx-background-color:
+        linear-gradient(to bottom, rgba(190,170,235,0.55), rgba(110,90,170,0.45)),
+        linear-gradient(to bottom, #4a3a82, #2e2358);
+    -fx-background-insets: 0, 3;
+    -fx-text-fill: rgba(255,255,255,0.55);
+    -fx-effect: none;
+}
+.play-neo .av-btn-play-stud { -fx-fill: transparent; }
+.play-neo .play-go-glow {
+    -fx-background-color: radial-gradient(center 50% 50%, radius 60%, rgba(170,100,255,0.55) 0%, rgba(170,100,255,0.0) 100%);
+}
+.play-neo .neo-diamond {
+    -fx-fill: linear-gradient(to bottom, #e6ccff, #8a4cf0);
+    -fx-stroke: #ffffff;
+    -fx-stroke-width: 1.2;
+    -fx-effect: dropshadow(gaussian, rgba(190,120,255,0.95), 12, 0.3, 0, 0);
+}

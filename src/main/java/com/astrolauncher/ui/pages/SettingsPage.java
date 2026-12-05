@@ -69,7 +69,8 @@ public class SettingsPage {
                 buildJavaSection(),
                 buildDownloadsSection(),
                 buildAppearanceSection(),
-                buildUpdatesSection());
+                buildUpdatesSection(),
+                buildDiagnosticsSection());
         return root;
     }
 
@@ -553,6 +554,76 @@ public class SettingsPage {
         to.lastMicrosoftAccountId = from.lastMicrosoftAccountId;
         // minecraftDirectory is intentionally not copied — it is preserved across resets.
         // msClientId lives in CredentialStore — never copied here.
+    }
+
+    // ─── Diagnostics section (Astro Health) ─────────────────────────────────
+
+    private VBox buildDiagnosticsSection() {
+        VBox section = sectionBox("Diagnostics");
+
+        Label hint = new Label("Checks Java, disk space, your mods folder and the current installation "
+                + "for common problems. Read-only — nothing here changes your setup.");
+        hint.getStyleClass().add("play-card-hint");
+        hint.setWrapText(true);
+
+        Button runButton = new Button("Run Astro Health Check");
+        Label resultLabel = new Label("Not run yet.");
+        resultLabel.getStyleClass().add("play-card-hint");
+
+        runButton.setOnAction(e -> {
+            runButton.setDisable(true);
+            resultLabel.setText("Checking...");
+            CompletableFuture
+                    .supplyAsync(() -> new com.astrolauncher.health.AstroHealthService().runGeneralChecks(settings), bg)
+                    .whenComplete((results, err) -> Platform.runLater(() -> {
+                        runButton.setDisable(false);
+                        if (err != null) {
+                            resultLabel.setText("Health check failed to run: " + err.getMessage());
+                            AppLogger.get().warn(TAG, "Astro Health check failed: " + err.getMessage());
+                            return;
+                        }
+                        long fails = results.stream().filter(r -> r.status == com.astrolauncher.health.HealthStatus.FAIL).count();
+                        long warns = results.stream().filter(r -> r.status == com.astrolauncher.health.HealthStatus.WARN).count();
+                        long passes = results.stream().filter(r -> r.status == com.astrolauncher.health.HealthStatus.PASS).count();
+                        resultLabel.setText(passes + " passed, " + warns + " warning(s), " + fails + " problem(s). "
+                                + "Click \u201cView details\u201d for the full list.");
+                        showHealthResults(results);
+                    }));
+        });
+
+        HBox row = new HBox(12, runButton, resultLabel);
+        row.setAlignment(Pos.CENTER_LEFT);
+
+        section.getChildren().addAll(hint, row);
+        return section;
+    }
+
+    /** Shows the full Astro Health result list in a styled, read-only dialog. */
+    private void showHealthResults(List<com.astrolauncher.health.HealthCheckResult> results) {
+        Alert dialog = new Alert(Alert.AlertType.INFORMATION);
+        com.astrolauncher.ui.DialogStyler.style(dialog);
+        dialog.setTitle("Astro Health");
+        dialog.setHeaderText("Installation diagnostics");
+
+        VBox list = new VBox(10);
+        list.setPadding(new Insets(4));
+        for (com.astrolauncher.health.HealthCheckResult r : results) {
+            String badge = switch (r.status) {
+                case FAIL -> "\u2716"; // ✖
+                case WARN -> "\u26A0"; // ⚠
+                case PASS -> "\u2714"; // ✔
+                case INFO -> "\u2139"; // ℹ
+            };
+            Label line = new Label(badge + "  " + r.title + " \u2014 " + r.message
+                    + (r.recommendation != null && !r.recommendation.isBlank() ? "\n     " + r.recommendation : ""));
+            line.setWrapText(true);
+            list.getChildren().add(line);
+        }
+        ScrollPane scroll = new ScrollPane(list);
+        scroll.setFitToWidth(true);
+        scroll.setPrefSize(520, 360);
+        dialog.getDialogPane().setContent(scroll);
+        dialog.showAndWait();
     }
 
     private VBox sectionBox(String heading) {
