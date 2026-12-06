@@ -120,18 +120,16 @@ jobs:
       - name: Full download for fresh installs (also the fallback)
         run: 7z a -tzip -mx=7 "$APP_NAME-$VERSION-win.zip" "./dist/$APP_NAME" > /dev/null
 
-      - name: Make the installer (Setup.exe) - a regular install with Start menu and desktop shortcut
+      - name: Make the installer (Setup.exe) - branded wizard, Start menu and desktop shortcut
         continue-on-error: true
         run: |
-          # Installs per user into %LOCALAPPDATA%\ASTRO (no admin rights needed) - exactly the kind of folder the
-          # updater is allowed to write to. The same upgrade id every time means a newer Setup upgrades in place.
-          for d in "/c/Program Files (x86)"/WiX*; do if [ -d "$d/bin" ]; then echo "$(cygpath -w "$d/bin")" >> "$GITHUB_PATH"; export PATH="$PATH:$d/bin"; fi; done
-          mkdir -p installer
-          jpackage --type exe --app-image "dist/$APP_NAME" --name "$APP_NAME" --dest installer \
-            --app-version "$VERSION" --vendor "Fynvor Industries" --description "ASTRO launcher" \
-            --win-per-user-install --win-menu --win-shortcut \
-            --win-upgrade-uuid 6d2f2d0e-7c4a-4a3a-9f61-5f1e3a0c9a11
-          mv installer/*.exe "$APP_NAME-Setup-$VERSION.exe"
+          # Inno Setup builds installer/ASTRO.iss (violet branded wizard). Per-user install into %LOCALAPPDATA%\ASTRO,
+          # which is exactly the kind of folder the self-updater is allowed to write to.
+          choco install innosetup -y --no-progress --limit-output || true
+          ISCC="/c/Program Files (x86)/Inno Setup 6/ISCC.exe"
+          test -f "$ISCC" || { echo "::error::Inno Setup is not available on this runner"; exit 1; }
+          MSYS_NO_PATHCONV=1 "$ISCC" "/DAppVersion=$VERSION" "/DSourceDir=$(cygpath -w "$PWD/dist/$APP_NAME")" "/Qp" installer/ASTRO.iss
+          mv installer-out/ASTRO-Setup.exe "$APP_NAME-Setup-$VERSION.exe"
           echo "HAVE_SETUP=1" >> "$GITHUB_ENV"
 
       - name: Get the previous manifest (what the last release shipped)

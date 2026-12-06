@@ -1,302 +1,411 @@
 package com.astrolauncher.backup;
 
-import com.astrolauncher.logging.AppLogger;
-import com.astrolauncher.model.LauncherSettings;
-import com.astrolauncher.util.PathResolver;
+import com.google.gson.Gson;
+import com.google.gson.GsonBuilder;
 
 import java.io.IOException;
 import java.io.InputStream;
+import java.io.OutputStream;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.AtomicMoveNotSupportedException;
 import java.nio.file.Files;
+import java.nio.file.NoSuchFileException;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.time.Instant;
+import java.time.LocalDateTime;
+import java.time.ZoneId;
+import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.HashMap;
+import java.util.HexFormat;
+import java.util.LinkedHashMap;
 import java.util.List;
-import java.util.concurrent.CompletableFuture;
-import java.util.concurrent.Executor;
-import java.util.concurrent.ScheduledExecutorService;
-import java.util.concurrent.ScheduledFuture;
-import java.util.concurrent.TimeUnit;
-import java.util.regex.Matcher;
-import java.util.regex.Pattern;
+import java.util.Map;
+import java.util.stream.Stream;
 import java.util.zip.ZipEntry;
-import java.util.zip.ZipInputStream;
+import java.util.zip.ZipFile;
 import java.util.zip.ZipOutputStream;
 
 /**
- * World backups: zip a save folder, verify it, restore it, and prune old ones. Every operation
- * here is real file I/O against the real backups folder - there is no simulated backup.
+ * World backups as verified zip files.
  *
- * Restoring NEVER overwrites an existing world folder unless the caller explicitly passes
- * {@code overwrite = true}; the UI is responsible for getting that confirmation from the user
- * first (see the "Backup and Data Protection" requirement: never overwrite without confirmation).
+ * <ul>
+ *   <li>A backup is written to a {@code .partial} file and only renamed into place once complete, so an
+ *       interrupted backup never looks like a valid one.</li>
+ *   <li>Every backup carries a manifest with the SHA-256 and size of each file; {@link #verify} re-reads the zip
+ *       and checks them.</li>
+ *   <li>{@link #restore} verifies first, never deletes anything, and never overwrites a world unless the caller
+ *       explicitly allows it, and even then the old world is renamed, not removed.</li>
+ * </ul>
  */
-public class BackupService {
+public final class BackupService {
 
-    private static final String TAG = "BackupService";
-    // "<worldName>__<epochMillis>.zip" - epochMillis also gives us the "when" without a sidecar file.
-    private static final Pattern BACKUP_FILE_NAME = Pattern.compile("^(.+)__(\\d+)\\.zip$");
+    public static final String MANIFEST_NAME = "astro-backup.json";
+    private static final DateTimeFormatter STAMP = DateTimeFormatter.ofPattern("yyyyMMdd-HHmmss");
+    private static final Gson GSON = new GsonBuilder().setPrettyPrinting().create();
 
-    private final Executor backgroundExecutor;
+    public record Info(String world, Path file, Instant created, long sizeBytes) {}
 
-    public BackupService(Executor backgroundExecutor) {
-        this.backgroundExecutor = backgroundExecutor;
-    }
+    public interface Progress { void update(long bytesDone, long bytesTotal, String currentFile); }
 
-    /** Where backup zips are stored: the configured override, or launcherDataDir()/backups by default. */
-    public Path backupsDir(LauncherSettings settings) {
-        if (settings != null && settings.backupDirectory != null && !settings.backupDirectory.isBlank()) {
-            return Path.of(settings.backupDirectory);
+    public record VerifyResult(boolean ok, List<String> problems) {}
+
+    /** Thrown by {@link #restore} when the target world exists and replacing was not allowed. */
+    public static final class TargetExistsException extends IOException {
+        private final Path target;
+        public TargetExistsException(Path target) {
+            super("A world named '" + target.getFileName() + "' already exists");
+            this.target = target;
         }
-        return PathResolver.launcherDataDir().resolve("backups");
+        public Path target() { return target; }
     }
 
-    /**
-     * Zips {@code worldFolder} into the backups directory. Fails (future completes
-     * exceptionally) if the folder doesn't exist or isn't readable - never produces an empty
-     * or partial backup silently.
-     */
-    public CompletableFuture<BackupInfo> createBackup(LauncherSettings settings, Path worldFolder, String worldName) {
-        return CompletableFuture.supplyAsync(() -> {
-            if (!Files.isDirectory(worldFolder)) {
-                throw new IllegalArgumentException("World folder does not exist: " + worldFolder);
-            }
-            try {
-                Path dir = backupsDir(settings);
-                Files.createDirectories(dir);
-                long millis = Instant.now().toEpochMilli();
-                String safeName = sanitize(worldName);
-                Path zipFile = dir.resolve(safeName + "__" + millis + ".zip");
+    public record BatchResult(List<Info> backedUp, Map<String, String> skipped, Map<String, String> failed) {}
 
-                MessageDigest digest = newSha256();
-                try (var fos = Files.newOutputStream(zipFile);
-                     var digestOut = digest != null ? new java.security.DigestOutputStream(fos, digest) : null;
-                     ZipOutputStream zos = new ZipOutputStream(digestOut != null ? digestOut : fos)) {
-                    zipDirectory(worldFolder, worldFolder, zos);
-                }
-
-                long size = Files.size(zipFile);
-                String sha256 = digest != null ? toHex(digest.digest()) : null;
-                if (sha256 != null) {
-                    Files.writeString(sidecarFor(zipFile), sha256);
-                }
-                AppLogger.get().info(TAG, "Backed up " + worldName + " to " + zipFile + " (" + size + " bytes)");
-                pruneOldBackups(settings, worldName);
-                return new BackupInfo(worldName, zipFile, Instant.ofEpochMilli(millis), size, sha256);
-            } catch (IOException e) {
-                throw new RuntimeException("Backup failed: " + e.getMessage(), e);
-            }
-        }, backgroundExecutor);
+    private static final class Manifest {
+        int format = 1;
+        String world;
+        String created;
+        List<Entry> files = new ArrayList<>();
     }
-
-    /** All backups found on disk, newest first. Never throws for a missing/empty backups folder. */
-    public List<BackupInfo> listBackups(LauncherSettings settings) {
-        Path dir = backupsDir(settings);
-        List<BackupInfo> result = new ArrayList<>();
-        if (!Files.isDirectory(dir)) return result;
-        try (var stream = Files.list(dir)) {
-            stream.filter(p -> p.toString().endsWith(".zip")).forEach(p -> {
-                BackupInfo info = parse(p);
-                if (info != null) result.add(info);
-            });
-        } catch (IOException e) {
-            AppLogger.get().warn(TAG, "Could not list backups in " + dir + ": " + e.getMessage());
-        }
-        result.sort(Comparator.comparing((BackupInfo b) -> b.createdAt).reversed());
-        return result;
-    }
-
-    /** Only the backups for one world, newest first. */
-    public List<BackupInfo> listBackups(LauncherSettings settings, String worldName) {
-        return listBackups(settings).stream().filter(b -> b.worldName.equals(worldName)).toList();
-    }
-
-    /**
-     * Restores a backup into {@code destinationWorldFolder}. If the destination already exists
-     * and {@code overwrite} is false, this throws rather than touching anything - callers must
-     * get explicit confirmation from the user and pass {@code overwrite = true} themselves.
-     */
-    public CompletableFuture<Void> restoreBackup(BackupInfo backup, Path destinationWorldFolder, boolean overwrite) {
-        return CompletableFuture.runAsync(() -> {
-            if (Files.exists(destinationWorldFolder) && !overwrite) {
-                throw new IllegalStateException(
-                        "Restoring would overwrite the existing world at " + destinationWorldFolder
-                                + ". Pass overwrite=true only after the user has explicitly confirmed this.");
-            }
-            try {
-                if (Files.exists(destinationWorldFolder)) {
-                    deleteRecursively(destinationWorldFolder);
-                }
-                Files.createDirectories(destinationWorldFolder);
-                extractZip(backup.zipFile, destinationWorldFolder);
-                AppLogger.get().info(TAG, "Restored " + backup.worldName + " from " + backup.zipFile
-                        + " into " + destinationWorldFolder);
-            } catch (IOException e) {
-                throw new RuntimeException("Restore failed: " + e.getMessage(), e);
-            }
-        }, backgroundExecutor);
-    }
-
-    /** Recomputes the zip's SHA-256 and compares it to what was recorded at backup time. */
-    public boolean verifyIntegrity(BackupInfo backup) {
-        if (backup.sha256 == null) return true; // nothing recorded to check against (older/unknown backup)
-        try {
-            MessageDigest digest = newSha256();
-            if (digest == null) return true;
-            try (InputStream in = Files.newInputStream(backup.zipFile)) {
-                byte[] buf = new byte[8192];
-                int read;
-                while ((read = in.read(buf)) != -1) digest.update(buf, 0, read);
-            }
-            return toHex(digest.digest()).equals(backup.sha256);
-        } catch (IOException e) {
-            AppLogger.get().warn(TAG, "Could not verify backup " + backup.zipFile + ": " + e.getMessage());
-            return false;
-        }
-    }
-
-    public boolean deleteBackup(BackupInfo backup) {
-        try {
-            Files.deleteIfExists(sidecarFor(backup.zipFile));
-            return Files.deleteIfExists(backup.zipFile);
-        } catch (IOException e) {
-            AppLogger.get().warn(TAG, "Could not delete backup " + backup.zipFile + ": " + e.getMessage());
-            return false;
-        }
-    }
-
-    private static Path sidecarFor(Path zipFile) {
-        return zipFile.resolveSibling(zipFile.getFileName().toString() + ".sha256");
-    }
-
-    /** Keeps only the newest {@code settings.maxBackupsPerWorld} backups for a world; 0 = keep all. */
-    public void pruneOldBackups(LauncherSettings settings, String worldName) {
-        int keep = settings != null ? settings.maxBackupsPerWorld : 10;
-        if (keep <= 0) return;
-        List<BackupInfo> existing = listBackups(settings, worldName); // newest first
-        for (int i = keep; i < existing.size(); i++) {
-            deleteBackup(existing.get(i));
-        }
-    }
-
-    /**
-     * Starts a recurring automatic backup of {@code worldFolder} every {@code interval}. Returns
-     * the {@link ScheduledFuture} so the caller can cancel it (e.g. when the user turns the
-     * setting off or closes the instance). {@code onBackup}/{@code onError} are invoked on
-     * whatever thread the scheduler uses - callers touching JavaFX nodes must hop back to the FX
-     * thread themselves.
-     */
-    public ScheduledFuture<?> scheduleAutoBackup(ScheduledExecutorService scheduler, LauncherSettings settings,
-                                                  Path worldFolder, String worldName, long interval, TimeUnit unit,
-                                                  java.util.function.Consumer<BackupInfo> onBackup,
-                                                  java.util.function.Consumer<Throwable> onError) {
-        return scheduler.scheduleWithFixedDelay(() -> {
-            try {
-                BackupInfo info = createBackup(settings, worldFolder, worldName).join();
-                if (onBackup != null) onBackup.accept(info);
-            } catch (Exception e) {
-                AppLogger.get().warn(TAG, "Scheduled backup of " + worldName + " failed: " + e.getMessage());
-                if (onError != null) onError.accept(e);
-            }
-        }, interval, interval, unit);
-    }
-
-    // ───────────────────────────── internals ─────────────────────────────
-
-    private static void zipDirectory(Path root, Path current, ZipOutputStream zos) throws IOException {
-        try (var entries = Files.list(current)) {
-            for (Path p : (Iterable<Path>) entries::iterator) {
-                String relative = root.relativize(p).toString().replace('\\', '/');
-                if (Files.isDirectory(p)) {
-                    zos.putNextEntry(new ZipEntry(relative + "/"));
-                    zos.closeEntry();
-                    zipDirectory(root, p, zos);
-                } else {
-                    zos.putNextEntry(new ZipEntry(relative));
-                    Files.copy(p, zos);
-                    zos.closeEntry();
-                }
-            }
-        }
-    }
-
-    /** Extracts a zip, rejecting any entry whose path would land outside {@code destDir} ("zip slip"). */
-    private static void extractZip(Path zipFile, Path destDir) throws IOException {
-        Path normalizedDest = destDir.normalize().toAbsolutePath();
-        try (ZipInputStream zis = new ZipInputStream(Files.newInputStream(zipFile))) {
-            ZipEntry entry;
-            while ((entry = zis.getNextEntry()) != null) {
-                Path target = normalizedDest.resolve(entry.getName()).normalize();
-                if (!target.startsWith(normalizedDest)) {
-                    throw new IOException("Refusing to extract entry outside the destination folder: " + entry.getName());
-                }
-                if (entry.isDirectory()) {
-                    Files.createDirectories(target);
-                } else {
-                    Files.createDirectories(target.getParent());
-                    Files.copy(zis, target, StandardCopyOption.REPLACE_EXISTING);
-                }
-                zis.closeEntry();
-            }
-        }
-    }
-
-    private static void deleteRecursively(Path dir) throws IOException {
-        if (!Files.exists(dir)) return;
-        try (var walk = Files.walk(dir)) {
-            walk.sorted(Comparator.reverseOrder()).forEach(p -> {
-                try { Files.delete(p); } catch (IOException ignored) { /* best effort */ }
-            });
-        }
-    }
-
-    private static BackupInfo parse(Path zipFile) {
-        Matcher m = BACKUP_FILE_NAME.matcher(zipFile.getFileName().toString());
-        if (!m.matches()) return null;
-        String worldName = m.group(1);
-        long millis;
-        try {
-            millis = Long.parseLong(m.group(2));
-        } catch (NumberFormatException e) {
-            return null;
-        }
+    private static final class Entry {
+        String path;
         long size;
+        String sha256;
+    }
+
+    private final Path root;
+
+    public BackupService(Path backupRoot) {
+        this.root = backupRoot;
+    }
+
+    public Path root() { return root; }
+
+    // ── create ──────────────────────────────────────────────────────────────────
+
+    public Info backupWorld(Path worldDir, Progress progress) throws IOException {
+        if (worldDir == null || !Files.isDirectory(worldDir)) throw new NoSuchFileException(String.valueOf(worldDir), null, "world folder not found");
+        String world = worldDir.getFileName().toString();
+        Path dir = root.resolve(safeName(world));
+        Files.createDirectories(dir);
+
+        Instant now = Instant.now();
+        String base = safeName(world) + "-" + STAMP.format(LocalDateTime.ofInstant(now, ZoneId.systemDefault()));
+        Path dest = dir.resolve(base + ".zip");
+        for (int i = 2; Files.exists(dest); i++) dest = dir.resolve(base + "-" + i + ".zip");
+        Path partial = dir.resolve(dest.getFileName() + ".partial");
+
+        long total = totalSize(worldDir);
+        long[] done = {0};
+        Manifest manifest = new Manifest();
+        manifest.world = world;
+        manifest.created = now.toString();
+
         try {
-            size = Files.size(zipFile);
-        } catch (IOException e) {
-            size = 0;
+            try (OutputStream os = Files.newOutputStream(partial);
+                 ZipOutputStream zip = new ZipOutputStream(os)) {
+                zip.setLevel(6);
+                List<Path> files = listFiles(worldDir);
+                for (Path f : files) {
+                    String rel = world + "/" + worldDir.relativize(f).toString().replace('\\', '/');
+                    MessageDigest md = sha256();
+                    long size = 0;
+                    try (InputStream in = Files.newInputStream(f)) {
+                        zip.putNextEntry(new ZipEntry(rel));
+                        byte[] buf = new byte[64 * 1024];
+                        int n;
+                        while ((n = in.read(buf)) > 0) {
+                            zip.write(buf, 0, n);
+                            md.update(buf, 0, n);
+                            size += n;
+                            done[0] += n;
+                        }
+                        zip.closeEntry();
+                    } catch (NoSuchFileException vanished) {
+                        // A file removed while we were reading (the game was running): drop the half-written entry.
+                        throw new IOException("A world file changed during backup (is the game running?): " + f.getFileName(), vanished);
+                    }
+                    Entry e = new Entry();
+                    e.path = rel;
+                    e.size = size;
+                    e.sha256 = HexFormat.of().formatHex(md.digest());
+                    manifest.files.add(e);
+                    if (progress != null) progress.update(done[0], total, f.getFileName().toString());
+                }
+                zip.putNextEntry(new ZipEntry(MANIFEST_NAME));
+                zip.write(GSON.toJson(manifest).getBytes(StandardCharsets.UTF_8));
+                zip.closeEntry();
+            }
+            move(partial, dest);
+        } catch (IOException | RuntimeException e) {
+            try { Files.deleteIfExists(partial); } catch (IOException ignored) { }
+            throw e;
         }
-        String sha256 = null;
-        Path sidecar = sidecarFor(zipFile);
-        if (Files.isRegularFile(sidecar)) {
-            try {
-                sha256 = Files.readString(sidecar).strip();
-            } catch (IOException ignored) {
-                // no recorded checksum - verifyIntegrity() treats null as "nothing to check"
+        return new Info(world, dest, now, Files.size(dest));
+    }
+
+    // ── verify ──────────────────────────────────────────────────────────────────
+
+    public VerifyResult verify(Path backupFile) {
+        List<String> problems = new ArrayList<>();
+        try (ZipFile zf = new ZipFile(backupFile.toFile())) {
+            ZipEntry me = zf.getEntry(MANIFEST_NAME);
+            if (me == null) return new VerifyResult(false, List.of("This file is not an Astro backup (no manifest)."));
+            Manifest m;
+            try (InputStream in = zf.getInputStream(me)) {
+                m = GSON.fromJson(new String(in.readAllBytes(), StandardCharsets.UTF_8), Manifest.class);
+            }
+            if (m == null || m.files == null) return new VerifyResult(false, List.of("The backup manifest is unreadable."));
+            Map<String, Entry> expected = new HashMap<>();
+            for (Entry e : m.files) expected.put(e.path, e);
+
+            for (Entry e : m.files) {
+                ZipEntry ze = zf.getEntry(e.path);
+                if (ze == null) { problems.add("Missing from the backup: " + e.path); continue; }
+                MessageDigest md = sha256();
+                long size = 0;
+                try (InputStream in = zf.getInputStream(ze)) {
+                    byte[] buf = new byte[64 * 1024];
+                    int n;
+                    while ((n = in.read(buf)) > 0) { md.update(buf, 0, n); size += n; }
+                } catch (IOException ex) {
+                    problems.add("Unreadable: " + e.path + " (" + ex.getMessage() + ")");
+                    continue;
+                }
+                if (size != e.size) problems.add("Wrong size: " + e.path);
+                else if (!HexFormat.of().formatHex(md.digest()).equalsIgnoreCase(e.sha256)) problems.add("Damaged: " + e.path);
+                if (problems.size() >= 20) { problems.add("…and possibly more."); break; }
+            }
+            var entries = zf.entries();
+            while (entries.hasMoreElements() && problems.size() < 20) {
+                ZipEntry ze = entries.nextElement();
+                if (!ze.isDirectory() && !ze.getName().equals(MANIFEST_NAME) && !expected.containsKey(ze.getName())) {
+                    problems.add("Unexpected file in the backup: " + ze.getName());
+                }
+            }
+        } catch (IOException | RuntimeException e) {
+            return new VerifyResult(false, List.of("Could not read the backup: " + e.getMessage()));
+        }
+        return new VerifyResult(problems.isEmpty(), problems);
+    }
+
+    // ── restore ─────────────────────────────────────────────────────────────────
+
+    /**
+     * Restores a backup into {@code savesDir}.
+     *
+     * @param targetName      folder name for the restored world, or null to use the original name
+     * @param replaceExisting false: fail with {@link TargetExistsException} if the target exists.
+     *                        true: the existing world is renamed to {@code <name>-before-restore-<time>} first.
+     * @return the restored world's folder
+     */
+    public Path restore(Path backupFile, Path savesDir, String targetName, boolean replaceExisting) throws IOException {
+        VerifyResult v = verify(backupFile);
+        if (!v.ok()) throw new IOException("The backup failed its integrity check, nothing was restored. " + String.join("; ", v.problems()));
+
+        String world;
+        try (ZipFile zf = new ZipFile(backupFile.toFile())) {
+            try (InputStream in = zf.getInputStream(zf.getEntry(MANIFEST_NAME))) {
+                world = GSON.fromJson(new String(in.readAllBytes(), StandardCharsets.UTF_8), Manifest.class).world;
             }
         }
-        return new BackupInfo(worldName, zipFile, Instant.ofEpochMilli(millis), size, sha256);
-    }
+        String name = (targetName == null || targetName.isBlank()) ? world : targetName.strip();
+        if (name.contains("/") || name.contains("\\") || name.equals("..") || name.equals(".")) throw new IOException("Invalid world name: " + name);
 
-    private static String sanitize(String name) {
-        String cleaned = name == null ? "world" : name.replaceAll("[^a-zA-Z0-9._-]", "_");
-        return cleaned.isBlank() ? "world" : cleaned;
-    }
+        Files.createDirectories(savesDir);
+        Path target = savesDir.resolve(name).normalize();
+        if (!target.startsWith(savesDir.normalize())) throw new IOException("Invalid world name: " + name);
+        if (Files.exists(target) && !replaceExisting) throw new TargetExistsException(target);
 
-    private static MessageDigest newSha256() {
+        Path tmp = savesDir.resolve(".astro-restore-" + System.nanoTime());
+        Files.createDirectories(tmp);
         try {
-            return MessageDigest.getInstance("SHA-256");
-        } catch (NoSuchAlgorithmException e) {
-            return null; // every standard JVM has SHA-256; this is just defensive
+            try (ZipFile zf = new ZipFile(backupFile.toFile())) {
+                var entries = zf.entries();
+                Path extractRoot = tmp.normalize();
+                while (entries.hasMoreElements()) {
+                    ZipEntry ze = entries.nextElement();
+                    if (ze.getName().equals(MANIFEST_NAME)) continue;
+                    Path out = extractRoot.resolve(ze.getName()).normalize();
+                    if (!out.startsWith(extractRoot)) throw new IOException("Unsafe path in backup: " + ze.getName()); // zip-slip
+                    if (ze.isDirectory()) { Files.createDirectories(out); continue; }
+                    Files.createDirectories(out.getParent());
+                    try (InputStream in = zf.getInputStream(ze)) { Files.copy(in, out, StandardCopyOption.REPLACE_EXISTING); }
+                }
+            }
+            Path extractedWorld = tmp.resolve(world);
+            if (!Files.isDirectory(extractedWorld)) throw new IOException("The backup does not contain the world folder.");
+
+            if (Files.exists(target)) {
+                String stamp = STAMP.format(LocalDateTime.now());
+                Path aside = savesDir.resolve(name + "-before-restore-" + stamp);
+                for (int i = 2; Files.exists(aside); i++) aside = savesDir.resolve(name + "-before-restore-" + stamp + "-" + i);
+                Files.move(target, aside); // never deleted: the player can still open or remove it themselves
+            }
+            Files.move(extractedWorld, target);
+        } finally {
+            deleteTree(tmp);
+        }
+        return target;
+    }
+
+    // ── list / prune ────────────────────────────────────────────────────────────
+
+    /** All backups of one world, newest first. */
+    public List<Info> list(String world) {
+        List<Info> out = new ArrayList<>();
+        Path dir = root.resolve(safeName(world));
+        if (Files.isDirectory(dir)) out.addAll(scan(dir, world));
+        out.sort(Comparator.comparing(Info::created).reversed());
+        return out;
+    }
+
+    /** All backups of every world, newest first. */
+    public List<Info> listAll() {
+        List<Info> out = new ArrayList<>();
+        if (Files.isDirectory(root)) {
+            try (Stream<Path> dirs = Files.list(root)) {
+                dirs.filter(Files::isDirectory).forEach(d -> out.addAll(scan(d, d.getFileName().toString())));
+            } catch (IOException ignored) { }
+        }
+        out.sort(Comparator.comparing(Info::created).reversed());
+        return out;
+    }
+
+    public Info latest() {
+        List<Info> all = listAll();
+        return all.isEmpty() ? null : all.get(0);
+    }
+
+    private List<Info> scan(Path dir, String world) {
+        List<Info> out = new ArrayList<>();
+        try (Stream<Path> s = Files.list(dir)) {
+            s.filter(p -> p.getFileName().toString().endsWith(".zip")).forEach(p -> {
+                try {
+                    out.add(new Info(world, p, Files.getLastModifiedTime(p).toInstant(), Files.size(p)));
+                } catch (IOException ignored) { }
+            });
+        } catch (IOException ignored) { }
+        return out;
+    }
+
+    /** Keeps the newest {@code keep} backups of the world and deletes the older ones. Returns how many were removed. */
+    public int prune(String world, int keep) {
+        if (keep < 1) return 0;
+        List<Info> all = list(world);
+        int removed = 0;
+        for (int i = keep; i < all.size(); i++) {
+            try { Files.deleteIfExists(all.get(i).file()); removed++; } catch (IOException ignored) { }
+        }
+        return removed;
+    }
+
+    public boolean delete(Info info) {
+        try { return Files.deleteIfExists(info.file()); } catch (IOException e) { return false; }
+    }
+
+    // ── batch (automatic backups) ───────────────────────────────────────────────
+
+    /**
+     * Backs up every world in {@code savesDir}.
+     *
+     * @param skipUnchanged   skip a world that has not been modified since its newest backup
+     * @param maxWorldBytes   skip worlds larger than this (0 = no limit); they can still be backed up manually
+     */
+    public BatchResult backupAll(Path savesDir, int keep, boolean skipUnchanged, long maxWorldBytes, Progress progress) {
+        List<Info> done = new ArrayList<>();
+        Map<String, String> skipped = new LinkedHashMap<>();
+        Map<String, String> failed = new LinkedHashMap<>();
+        if (savesDir == null || !Files.isDirectory(savesDir)) return new BatchResult(done, skipped, failed);
+
+        List<Path> worlds = new ArrayList<>();
+        try (Stream<Path> s = Files.list(savesDir)) {
+            s.filter(p -> Files.isDirectory(p) && Files.isRegularFile(p.resolve("level.dat"))).sorted().forEach(worlds::add);
+        } catch (IOException e) {
+            return new BatchResult(done, skipped, failed);
+        }
+        for (Path w : worlds) {
+            String name = w.getFileName().toString();
+            try {
+                if (maxWorldBytes > 0 && totalSize(w) > maxWorldBytes) { skipped.put(name, "larger than the automatic backup limit"); continue; }
+                if (skipUnchanged) {
+                    List<Info> existing = list(name);
+                    if (!existing.isEmpty() && newestModified(w) <= existing.get(0).created().toEpochMilli()) {
+                        skipped.put(name, "unchanged since the last backup");
+                        continue;
+                    }
+                }
+                done.add(backupWorld(w, progress));
+                prune(name, keep);
+            } catch (IOException | RuntimeException e) {
+                failed.put(name, e.getMessage() == null ? e.toString() : e.getMessage());
+            }
+        }
+        return new BatchResult(done, skipped, failed);
+    }
+
+    // ── helpers ─────────────────────────────────────────────────────────────────
+
+    /** Whether an automatic backup should run now. */
+    public static boolean isDue(long lastRunEpochMs, int intervalHours, long nowEpochMs) {
+        if (intervalHours <= 0) return true;
+        return lastRunEpochMs <= 0 || nowEpochMs - lastRunEpochMs >= intervalHours * 3_600_000L;
+    }
+
+    private static List<Path> listFiles(Path worldDir) throws IOException {
+        List<Path> out = new ArrayList<>();
+        try (Stream<Path> s = Files.walk(worldDir)) {
+            s.filter(Files::isRegularFile)
+                    .filter(p -> !p.getFileName().toString().equals("session.lock"))
+                    .sorted()
+                    .forEach(out::add);
+        }
+        return out;
+    }
+
+    private static long totalSize(Path dir) throws IOException {
+        long t = 0;
+        for (Path p : listFiles(dir)) {
+            try { t += Files.size(p); } catch (IOException ignored) { }
+        }
+        return t;
+    }
+
+    static long newestModified(Path dir) {
+        long newest = 0;
+        try {
+            for (Path p : listFiles(dir)) newest = Math.max(newest, Files.getLastModifiedTime(p).toMillis());
+        } catch (IOException ignored) { }
+        return newest;
+    }
+
+    private static void move(Path from, Path to) throws IOException {
+        try {
+            Files.move(from, to, StandardCopyOption.ATOMIC_MOVE);
+        } catch (AtomicMoveNotSupportedException e) {
+            Files.move(from, to);
         }
     }
 
-    private static String toHex(byte[] bytes) {
-        StringBuilder sb = new StringBuilder(bytes.length * 2);
-        for (byte b : bytes) sb.append(String.format("%02x", b));
-        return sb.toString();
+    private static void deleteTree(Path dir) {
+        if (dir == null || !Files.exists(dir)) return;
+        try (Stream<Path> s = Files.walk(dir)) {
+            s.sorted(Comparator.reverseOrder()).forEach(p -> { try { Files.deleteIfExists(p); } catch (IOException ignored) { } });
+        } catch (IOException ignored) { }
+    }
+
+    private static MessageDigest sha256() {
+        try { return MessageDigest.getInstance("SHA-256"); } catch (NoSuchAlgorithmException e) { throw new IllegalStateException(e); }
+    }
+
+    /** A world folder name made safe to use as a backup folder name. */
+    static String safeName(String name) {
+        String s = name.replaceAll("[\\\\/:*?\"<>|]", "_").strip();
+        return s.isEmpty() ? "world" : s;
     }
 }

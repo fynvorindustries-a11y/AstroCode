@@ -68,9 +68,9 @@ public class SettingsPage {
                 buildAdvancedSection(),
                 buildJavaSection(),
                 buildDownloadsSection(),
+                buildHealthSection(),
                 buildAppearanceSection(),
-                buildUpdatesSection(),
-                buildDiagnosticsSection());
+                buildUpdatesSection());
         return root;
     }
 
@@ -387,6 +387,97 @@ public class SettingsPage {
         return section;
     }
 
+    // ─── Health & backups section ───────────────────────────────────────────
+
+    private VBox buildHealthSection() {
+        VBox section = sectionBox("Health & backups");
+        Label hint = new Label("Astro Health checks Java, your installation, mods, memory and disk space and tells you what to fix. "
+                + "Backups keep a verified copy of your worlds.");
+        hint.setWrapText(true);
+        hint.setStyle("-fx-text-fill: -av-text-dim;");
+
+        Button health = new Button("Run Astro Health");
+        health.setOnAction(e -> runHealthCheck(health));
+        Button backups = new Button("World backups\u2026");
+        backups.setOnAction(e -> BackupsDialog.show(settings));
+        HBox actions = new HBox(10, health, backups);
+
+        CheckBox auto = new CheckBox("Back up my worlds automatically when I launch the game");
+        auto.setSelected(settings.autoBackupWorlds);
+        auto.selectedProperty().addListener((o, ov, nv) -> { settings.autoBackupWorlds = nv; persist(); });
+
+        Spinner<Integer> interval = new Spinner<>(1, 168, Math.max(1, settings.backupIntervalHours));
+        interval.setEditable(true);
+        interval.valueProperty().addListener((o, ov, nv) -> { if (nv != null) { settings.backupIntervalHours = nv; persist(); } });
+        Spinner<Integer> keep = new Spinner<>(1, 50, Math.max(1, settings.backupKeepCount));
+        keep.setEditable(true);
+        keep.valueProperty().addListener((o, ov, nv) -> { if (nv != null) { settings.backupKeepCount = nv; persist(); } });
+
+        TextField dir = new TextField(settings.backupDirectory == null ? "" : settings.backupDirectory);
+        dir.setPromptText("Default: the launcher's backups folder");
+        dir.setEditable(false);
+        HBox.setHgrow(dir, Priority.ALWAYS);
+        Button choose = new Button("Choose\u2026");
+        choose.setOnAction(e -> {
+            DirectoryChooser chooser = new DirectoryChooser();
+            chooser.setTitle("Where should backups be stored?");
+            File cur = dir.getText().isBlank() ? null : new File(dir.getText());
+            if (cur != null && cur.isDirectory()) chooser.setInitialDirectory(cur);
+            File chosen = chooser.showDialog(dir.getScene().getWindow());
+            if (chosen != null) {
+                settings.backupDirectory = chosen.getAbsolutePath();
+                dir.setText(settings.backupDirectory);
+                persist();
+            }
+        });
+        Button reset = new Button("Use default");
+        reset.setOnAction(e -> { settings.backupDirectory = null; dir.setText(""); persist(); });
+
+        GridPane grid = new GridPane();
+        grid.setHgap(12); grid.setVgap(12);
+        grid.add(auto, 0, 0, 2, 1);
+        grid.add(new Label("At most once every (hours):"), 0, 1); grid.add(interval, 1, 1);
+        grid.add(new Label("Backups to keep per world:"), 0, 2); grid.add(keep, 1, 2);
+        grid.add(new Label("Backup folder:"), 0, 3);
+        grid.add(new HBox(8, dir, choose, reset), 1, 3);
+
+        Label note = new Label("Automatic backups skip worlds that haven't changed and worlds bigger than "
+                + settings.autoBackupMaxWorldMb + " MB. Restoring never overwrites a world without asking.");
+        note.setWrapText(true);
+        note.setStyle("-fx-text-fill: -av-text-dim; -fx-font-size: 11px;");
+
+        section.getChildren().addAll(hint, actions, grid, note);
+        return section;
+    }
+
+    private void runHealthCheck(Button button) {
+        button.setDisable(true);
+        button.setText("Checking\u2026");
+        bg.execute(() -> {
+            try {
+                Path mc = com.astrolauncher.diagnostics.DiagnosticsSupport.minecraftDir(settings);
+                String versionId = settings.defaultVersionId;
+                Integer required = com.astrolauncher.diagnostics.DiagnosticsSupport.requiredJava(mc, versionId);
+                // Prefer a Java that satisfies the version; if there is none, still report the best one that exists
+                // so the result says "Java 17 is installed but this needs 21" instead of "no Java".
+                JavaInstallation j = appContext.launchService.findJava(settings, required == null ? 8 : required);
+                if (j == null) j = appContext.launchService.findJava(settings, 1);
+                List<com.astrolauncher.diagnostics.AstroHealth.Check> checks = com.astrolauncher.diagnostics.AstroHealth.run(
+                        new com.astrolauncher.diagnostics.AstroHealth.Input(mc, mc, versionId, j == null ? null : j.majorVersion, required,
+                                0, settings.maxRamMb, com.astrolauncher.util.MemoryAdvisor.totalSystemMb(),
+                                com.astrolauncher.diagnostics.DiagnosticsSupport.backupRoot(settings)));
+                Platform.runLater(() -> {
+                    button.setDisable(false);
+                    button.setText("Run Astro Health");
+                    com.astrolauncher.ui.kit.DiagnosticsDialog.showHealth(checks);
+                });
+            } catch (Throwable t) {
+                AppLogger.get().warn("SettingsPage", "Astro Health failed: " + t);
+                Platform.runLater(() -> { button.setDisable(false); button.setText("Run Astro Health (failed, try again)"); });
+            }
+        });
+    }
+
     // ─── Appearance section ─────────────────────────────────────────────────
 
     private VBox buildAppearanceSection() {
@@ -554,76 +645,6 @@ public class SettingsPage {
         to.lastMicrosoftAccountId = from.lastMicrosoftAccountId;
         // minecraftDirectory is intentionally not copied — it is preserved across resets.
         // msClientId lives in CredentialStore — never copied here.
-    }
-
-    // ─── Diagnostics section (Astro Health) ─────────────────────────────────
-
-    private VBox buildDiagnosticsSection() {
-        VBox section = sectionBox("Diagnostics");
-
-        Label hint = new Label("Checks Java, disk space, your mods folder and the current installation "
-                + "for common problems. Read-only — nothing here changes your setup.");
-        hint.getStyleClass().add("play-card-hint");
-        hint.setWrapText(true);
-
-        Button runButton = new Button("Run Astro Health Check");
-        Label resultLabel = new Label("Not run yet.");
-        resultLabel.getStyleClass().add("play-card-hint");
-
-        runButton.setOnAction(e -> {
-            runButton.setDisable(true);
-            resultLabel.setText("Checking...");
-            CompletableFuture
-                    .supplyAsync(() -> new com.astrolauncher.health.AstroHealthService().runGeneralChecks(settings), bg)
-                    .whenComplete((results, err) -> Platform.runLater(() -> {
-                        runButton.setDisable(false);
-                        if (err != null) {
-                            resultLabel.setText("Health check failed to run: " + err.getMessage());
-                            AppLogger.get().warn(TAG, "Astro Health check failed: " + err.getMessage());
-                            return;
-                        }
-                        long fails = results.stream().filter(r -> r.status == com.astrolauncher.health.HealthStatus.FAIL).count();
-                        long warns = results.stream().filter(r -> r.status == com.astrolauncher.health.HealthStatus.WARN).count();
-                        long passes = results.stream().filter(r -> r.status == com.astrolauncher.health.HealthStatus.PASS).count();
-                        resultLabel.setText(passes + " passed, " + warns + " warning(s), " + fails + " problem(s). "
-                                + "Click \u201cView details\u201d for the full list.");
-                        showHealthResults(results);
-                    }));
-        });
-
-        HBox row = new HBox(12, runButton, resultLabel);
-        row.setAlignment(Pos.CENTER_LEFT);
-
-        section.getChildren().addAll(hint, row);
-        return section;
-    }
-
-    /** Shows the full Astro Health result list in a styled, read-only dialog. */
-    private void showHealthResults(List<com.astrolauncher.health.HealthCheckResult> results) {
-        Alert dialog = new Alert(Alert.AlertType.INFORMATION);
-        com.astrolauncher.ui.DialogStyler.style(dialog);
-        dialog.setTitle("Astro Health");
-        dialog.setHeaderText("Installation diagnostics");
-
-        VBox list = new VBox(10);
-        list.setPadding(new Insets(4));
-        for (com.astrolauncher.health.HealthCheckResult r : results) {
-            String badge = switch (r.status) {
-                case FAIL -> "\u2716"; // ✖
-                case WARN -> "\u26A0"; // ⚠
-                case PASS -> "\u2714"; // ✔
-                case INFO -> "\u2139"; // ℹ
-            };
-            Label line = new Label(badge + "  " + r.title + " \u2014 " + r.message
-                    + (r.recommendation != null && !r.recommendation.isBlank() ? "\n     " + r.recommendation : ""));
-            line.setWrapText(true);
-            list.getChildren().add(line);
-        }
-        ScrollPane scroll = new ScrollPane(list);
-        scroll.setFitToWidth(true);
-        scroll.setPrefSize(520, 360);
-        dialog.getDialogPane().setContent(scroll);
-        dialog.showAndWait();
     }
 
     private VBox sectionBox(String heading) {

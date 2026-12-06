@@ -50,6 +50,18 @@ public class LauncherSettings {
      * "Restart now" instead so a running game is never interrupted. Off = the player clicks "Update now".
      */
     public boolean autoInstallUpdates = true;
+
+    // ── World backups ───────────────────────────────────────────────────────────
+    /** Back up worlds automatically when a game launch starts and the interval below has passed. */
+    public boolean autoBackupWorlds = true;
+    public int backupIntervalHours = 24;
+    /** How many backups to keep per world; older ones are deleted. */
+    public int backupKeepCount = 3;
+    /** Where backups are stored; null = a "backups" folder in the launcher's data folder. */
+    public String backupDirectory;
+    /** Automatic backups skip worlds bigger than this (you can still back them up by hand). 0 = no limit. */
+    public int autoBackupMaxWorldMb = 4096;
+    public long lastAutoBackupAt;
     /** Last release tag the launcher restarted itself to install automatically (guards against restart loops). */
     public String autoUpdateAttemptTag;
     /** Install/load the Astro cape mod when launching Fabric profiles (Store page toggle). */
@@ -73,11 +85,6 @@ public class LauncherSettings {
     public java.util.List<com.astrolauncher.model.ServerEntry> savedServers = new java.util.ArrayList<>();
     /** Server addresses (host:port, lowercase) starred on the Servers page. Shown first, in the Favorites tab. */
     public java.util.Set<String> favoriteServerAddresses = new java.util.LinkedHashSet<>();
-
-
-    // Backups
-    public String backupDirectory = "";
-    public int maxBackupsPerWorld = 10;
 
     public LauncherSettings() {
         // Defaults resolved lazily by SettingsService on first load, since
