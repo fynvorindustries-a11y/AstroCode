@@ -1601,7 +1601,9 @@ public class PlayPage {
                     match.type = "release";
                 }
                 selectedModpackVersion = match;
-                modpackVersionLabel.setText(detectedId);
+                com.astrolauncher.modpack.ModpackSupport.PackInfo shown =
+                        com.astrolauncher.modpack.ModpackSupport.read(pack.path, pack.type);
+                modpackVersionLabel.setText(shown != null ? shown.describe() : detectedId);
                 refreshChrome();
             });
         });
@@ -1610,6 +1612,9 @@ public class PlayPage {
         /** Best-effort detection of a modpack's target MC version from its own files. */
     private String detectModpackMcVersion(InstalledModpack pack) {
         try {
+            com.astrolauncher.modpack.ModpackSupport.PackInfo info =
+                    com.astrolauncher.modpack.ModpackSupport.read(pack.path, pack.type);
+            if (info != null && info.mcVersion() != null) return info.mcVersion();
             if ("mrpack".equals(pack.type) || ("zip".equals(pack.type) && isMrpackZip(pack.path))) {
                 return readMcVersionFromMrpack(pack.path);
             } else if ("folder".equals(pack.type)) {
@@ -1739,34 +1744,55 @@ public class PlayPage {
         }
         if (!guardMinecraftDir()) return;
 
+        final InstalledModpack pack = selectedModpack;
+        final com.astrolauncher.modpack.ModpackSupport.PackInfo info =
+                com.astrolauncher.modpack.ModpackSupport.read(pack.path, pack.type);
+
         lockUI();
-        statusLabel.setText("Preparing modpack: " + selectedModpack.displayName + " on MC " + mcVersion.id);
-        AppLogger.get().info(TAG, "Launching modpack " + selectedModpack.displayName
-                + " (" + selectedModpack.type + ") with MC " + mcVersion.id);
+        statusLabel.setText("Preparing modpack: " + pack.displayName + " on MC " + mcVersion.id);
+        AppLogger.get().info(TAG, "Launching modpack " + pack.displayName
+                + " (" + pack.type + ") " + (info != null ? info.describe() : mcVersion.id));
 
-        // For .mrpack / zip packs the game directory is set to the pack's own folder so
-        // per-pack saves, configs and mods stay separate from vanilla.  For folder-based
-        // packs the folder itself becomes the game directory.
-        String gameDir = appContext.settings.minecraftDirectory;
-        com.astrolauncher.model.LaunchProfile profile = new com.astrolauncher.model.LaunchProfile();
-        profile.id = "modpack-" + selectedModpack.displayName;
-        profile.name = selectedModpack.displayName;
-        profile.versionId = mcVersion.id;
-        profile.gameDirectoryOverride = gameDir;  // modpack mods live alongside MC data for now
+        if (loaderService == null) loaderService = new LoaderService(appContext.launchService);
+        final LoaderService loaders = loaderService;
+        final com.astrolauncher.model.LauncherSettings settings = appContext.settings;
 
-        appContext.settings.defaultVersionId = mcVersion.id;
-        appContext.settingsRepository.save(appContext.settings);
+        // Build the pack's own game folder (mods, configs), install its loader, then launch the
+        // loader's version, not plain vanilla (which is why the pack's mods never loaded).
+        CompletableFuture<Process> launch = CompletableFuture
+                .supplyAsync(() -> {
+                    try {
+                        return com.astrolauncher.modpack.ModpackSupport.prepare(pack.path, pack.type, pack.displayName,
+                                info, settings, loaders, appContext.launchService,
+                                this::onStatusUpdate, this::onGameOutput, this::onDownloadTask);
+                    } catch (IOException e) {
+                        throw new java.util.concurrent.CompletionException(e);
+                    }
+                }, appContext.launchService.getBackgroundExecutor())
+                .thenCompose(prep -> {
+                    if (prep.warning() != null) Platform.runLater(() -> statusLabel.setText(prep.warning()));
+                    com.astrolauncher.model.LaunchProfile profile = new com.astrolauncher.model.LaunchProfile();
+                    profile.id = "modpack-" + pack.displayName;
+                    profile.name = pack.displayName;
+                    profile.gameDirectoryOverride = prep.gameDir().toString();
+                    String versionId = prep.versionId() != null ? prep.versionId() : mcVersion.id;
+                    profile.versionId = versionId;
+                    settings.defaultVersionId = versionId;
+                    appContext.settingsRepository.save(settings);
 
-        appContext.launchService.installAndLaunch(
-                mcVersion,
-                appContext.settings,
-                profile,
-                resolveActiveAccount(),
-                appContext.microsoftAuthService,
-                this::onDownloadTask,
-                this::onGameOutput,
-                this::onStatusUpdate
-        ).whenComplete((process, ex) -> Platform.runLater(() -> handleLaunchResult(process, ex)));
+                    if (prep.modded()) {
+                        return com.astrolauncher.store.CapeSupport.prepare(settings, versionId, resolveActiveAccount())
+                                .thenCompose(ignored -> appContext.launchService.installAndLaunchLocal(
+                                        versionId, settings, profile, resolveActiveAccount(),
+                                        appContext.microsoftAuthService,
+                                        this::onDownloadTask, this::onGameOutput, this::onStatusUpdate));
+                    }
+                    return appContext.launchService.installAndLaunch(
+                            mcVersion, settings, profile, resolveActiveAccount(),
+                            appContext.microsoftAuthService,
+                            this::onDownloadTask, this::onGameOutput, this::onStatusUpdate);
+                });
+        launch.whenComplete((process, ex) -> Platform.runLater(() -> handleLaunchResult(process, ex)));
     }
 
         private boolean guardMinecraftDir() {
