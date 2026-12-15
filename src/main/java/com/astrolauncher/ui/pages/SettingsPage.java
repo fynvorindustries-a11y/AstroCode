@@ -68,6 +68,7 @@ public class SettingsPage {
                 buildAdvancedSection(),
                 buildJavaSection(),
                 buildDownloadsSection(),
+                buildHealthSection(),
                 buildAppearanceSection(),
                 buildUpdatesSection());
         return root;
@@ -384,6 +385,88 @@ public class SettingsPage {
         grid.add(mirrorBox, 0, 2, 2, 1);
         section.getChildren().add(grid);
         return section;
+    }
+
+    // ─── Health & backups section ───────────────────────────────────────────
+
+    private VBox buildHealthSection() {
+        VBox section = sectionBox("Health & backups");
+        Label hint = new Label("Astro Health checks Java, your installation, mods, memory and disk space and tells you what to fix. "
+                + "Backups keep a verified copy of your worlds.");
+        hint.setWrapText(true);
+        hint.setStyle("-fx-text-fill: -av-text-dim;");
+
+        Button health = new Button("Run Astro Health");
+        health.setOnAction(e -> runHealthCheck(health));
+        Button backups = new Button("World backups\u2026");
+        backups.setOnAction(e -> BackupsDialog.show(settings));
+        HBox actions = new HBox(10, health, backups);
+
+        CheckBox auto = new CheckBox("Back up my worlds automatically when I launch the game");
+        auto.setSelected(settings.autoBackupWorlds);
+        auto.selectedProperty().addListener((o, ov, nv) -> { settings.autoBackupWorlds = nv; persist(); });
+
+        Spinner<Integer> interval = new Spinner<>(1, 168, Math.max(1, settings.backupIntervalHours));
+        interval.setEditable(true);
+        interval.valueProperty().addListener((o, ov, nv) -> { if (nv != null) { settings.backupIntervalHours = nv; persist(); } });
+        Spinner<Integer> keep = new Spinner<>(1, 50, Math.max(1, settings.backupKeepCount));
+        keep.setEditable(true);
+        keep.valueProperty().addListener((o, ov, nv) -> { if (nv != null) { settings.backupKeepCount = nv; persist(); } });
+
+        TextField dir = new TextField(settings.backupDirectory == null ? "" : settings.backupDirectory);
+        dir.setPromptText("Default: the launcher's backups folder");
+        dir.setEditable(false);
+        HBox.setHgrow(dir, Priority.ALWAYS);
+        Button choose = new Button("Choose\u2026");
+        choose.setOnAction(e -> {
+            DirectoryChooser chooser = new DirectoryChooser();
+            chooser.setTitle("Where should backups be stored?");
+            File cur = dir.getText().isBlank() ? null : new File(dir.getText());
+            if (cur != null && cur.isDirectory()) chooser.setInitialDirectory(cur);
+            File chosen = chooser.showDialog(dir.getScene().getWindow());
+            if (chosen != null) {
+                settings.backupDirectory = chosen.getAbsolutePath();
+                dir.setText(settings.backupDirectory);
+                persist();
+            }
+        });
+        Button reset = new Button("Use default");
+        reset.setOnAction(e -> { settings.backupDirectory = null; dir.setText(""); persist(); });
+
+        GridPane grid = new GridPane();
+        grid.setHgap(12); grid.setVgap(12);
+        grid.add(auto, 0, 0, 2, 1);
+        grid.add(new Label("At most once every (hours):"), 0, 1); grid.add(interval, 1, 1);
+        grid.add(new Label("Backups to keep per world:"), 0, 2); grid.add(keep, 1, 2);
+        grid.add(new Label("Backup folder:"), 0, 3);
+        grid.add(new HBox(8, dir, choose, reset), 1, 3);
+
+        Label note = new Label("Automatic backups skip worlds that haven't changed and worlds bigger than "
+                + settings.autoBackupMaxWorldMb + " MB. Restoring never overwrites a world without asking.");
+        note.setWrapText(true);
+        note.setStyle("-fx-text-fill: -av-text-dim; -fx-font-size: 11px;");
+
+        section.getChildren().addAll(hint, actions, grid, note);
+        return section;
+    }
+
+    private void runHealthCheck(Button button) {
+        button.setDisable(true);
+        button.setText("Checking\u2026");
+        bg.execute(() -> {
+            try {
+                List<com.astrolauncher.diagnostics.AstroHealth.Check> checks =
+                        com.astrolauncher.diagnostics.DiagnosticsSupport.runHealthCheck(appContext);
+                Platform.runLater(() -> {
+                    button.setDisable(false);
+                    button.setText("Run Astro Health");
+                    com.astrolauncher.ui.kit.DiagnosticsDialog.showHealth(checks);
+                });
+            } catch (Throwable t) {
+                AppLogger.get().warn("SettingsPage", "Astro Health failed: " + t);
+                Platform.runLater(() -> { button.setDisable(false); button.setText("Run Astro Health (failed, try again)"); });
+            }
+        });
     }
 
     // ─── Appearance section ─────────────────────────────────────────────────

@@ -15,7 +15,7 @@
 Docs-only or workflow-only commits do not publish a release.
 
 ## What players download
-Each release has `ASTRO-Setup-<version>.exe`: a normal installer (no admin rights needed). It installs into
+Each release has `ASTRO-Setup-<version>.exe`: a branded Inno Setup installer (`installer/ASTRO.iss`, wizard art in `installer/*.bmp`; no admin rights needed). It installs into
 `%LOCALAPPDATA%\ASTRO`, adds a Start menu entry and a desktop shortcut, and appears in Settings > Apps so it can be
 uninstalled. After that one install, the app keeps itself up to date. `ASTRO-<version>-win.zip` is the same app
 without an installer (portable).

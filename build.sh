@@ -27,7 +27,7 @@ tests() {
   fail=0
   echo "== JUnit"; java "${FX[@]}" -jar "$JUNIT_JAR" -cp "$CP" --scan-classpath "$TOUT" --disable-banner --disable-ansi-colors \
       --details=summary || fail=1
-  for t in com.averolauncher.rank.RankSystemTests com.averolauncher.rank.RankE2ETest com.averolauncher.update.incremental.IncrementalUpdateTests; do
+  for t in com.astrolauncher.rank.RankSystemTests com.astrolauncher.rank.RankE2ETest com.astrolauncher.update.incremental.IncrementalUpdateTests; do
     echo "== $t"; java "${FX[@]}" -cp "$CP" "$t" > build/$t.log 2>&1 || fail=1
     tail -1 build/$t.log; grep -q '^FAIL\|  FAIL ' build/$t.log && { echo "  failures in build/$t.log"; fail=1; }
   done

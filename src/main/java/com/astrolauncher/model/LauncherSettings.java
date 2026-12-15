@@ -50,6 +50,21 @@ public class LauncherSettings {
      * "Restart now" instead so a running game is never interrupted. Off = the player clicks "Update now".
      */
     public boolean autoInstallUpdates = true;
+
+    // ── World backups ───────────────────────────────────────────────────────────
+    /** Back up worlds automatically when a game launch starts and the interval below has passed. */
+    public boolean autoBackupWorlds = true;
+    public int backupIntervalHours = 24;
+    /** How many backups to keep per world; older ones are deleted. */
+    public int backupKeepCount = 3;
+    /** Where backups are stored; null = a "backups" folder in the launcher's data folder. */
+    public String backupDirectory;
+    /** Automatic backups skip worlds bigger than this (you can still back them up by hand). 0 = no limit. */
+    public int autoBackupMaxWorldMb = 4096;
+    public long lastAutoBackupAt;
+    /** Absolute paths of legacy (pre-manifest) backup zips already imported into the new backup store, so they
+     *  are not offered again. The original files are never deleted by the importer; this just tracks progress. */
+    public java.util.List<String> importedLegacyBackups = new java.util.ArrayList<>();
     /** Last release tag the launcher restarted itself to install automatically (guards against restart loops). */
     public String autoUpdateAttemptTag;
     /** Install/load the Astro cape mod when launching Fabric profiles (Store page toggle). */
@@ -73,6 +88,8 @@ public class LauncherSettings {
     public java.util.List<com.astrolauncher.model.ServerEntry> savedServers = new java.util.ArrayList<>();
     /** Server addresses (host:port, lowercase) starred on the Servers page. Shown first, in the Favorites tab. */
     public java.util.Set<String> favoriteServerAddresses = new java.util.LinkedHashSet<>();
+    /** Absolute paths of screenshots starred on the Astro Screenshots page. */
+    public java.util.Set<String> favoriteScreenshots = new java.util.LinkedHashSet<>();
 
     public LauncherSettings() {
         // Defaults resolved lazily by SettingsService on first load, since
