@@ -1866,10 +1866,19 @@ public class PlayPage {
         return true;
     }
 
+    // The last lines of game output and when this launch began, for the crash analyzer.
+    private final java.util.ArrayDeque<String> outputTail = new java.util.ArrayDeque<>();
+    private volatile long launchStartMs;
+    private static final int OUTPUT_TAIL_LINES = 400;
+
     /** Presentation only: switches the panel to its "launching" state with an indeterminate progress bar. */
     private void lockUI() {
         launchStartMs = System.currentTimeMillis();
+<<<<<<< HEAD
         synchronized (recentOutput) { recentOutput.clear(); }
+=======
+        synchronized (outputTail) { outputTail.clear(); }
+>>>>>>> origin/main
         startAutomaticBackup();
         phase = Phase.LAUNCHING;
         launchFailed = false;
@@ -1921,10 +1930,14 @@ public class PlayPage {
                 int exitCode = finished.exitValue();
                 statusLabel.setText("Minecraft exited with code " + exitCode);
                 refreshChrome();
+<<<<<<< HEAD
                 // 0 = normal quit (player closed the game); anything else is worth a look.
                 if (exitCode != 0) {
                     analyzeCrashAndNotify(launchedVersionId, exitCode);
                 }
+=======
+                if (finished.exitValue() != 0) analyzeExit(finished.exitValue());
+>>>>>>> origin/main
             }));
         }
     }
@@ -1949,13 +1962,20 @@ public class PlayPage {
     }
 
         private void onGameOutput(String line) {
+<<<<<<< HEAD
         synchronized (recentOutput) {
             recentOutput.addLast(line);
             while (recentOutput.size() > MAX_RECENT_OUTPUT_LINES) recentOutput.removeFirst();
+=======
+        synchronized (outputTail) {
+            outputTail.addLast(line);
+            while (outputTail.size() > OUTPUT_TAIL_LINES) outputTail.removeFirst();
+>>>>>>> origin/main
         }
         Platform.runLater(() -> outputArea.appendText(line + "\n"));
     }
 
+<<<<<<< HEAD
     /**
      * Runs Astro Crash Analyzer over the crash report, latest.log and captured output tail after a
      * non-zero exit, and posts a notification with its best guess. Never blocks the FX thread; never
@@ -2014,6 +2034,54 @@ public class PlayPage {
     private void showCrashReportDialog() {
         if (lastCrashReport == null) return;
         com.astrolauncher.ui.kit.DiagnosticsDialog.showCrash(lastCrashReport, lastCrashReportFile);
+=======
+    /** World backup at launch (when due). Runs beside the install/launch, never blocks it, never touches a running game. */
+    private void startAutomaticBackup() {
+        appContext.launchService.getBackgroundExecutor().execute(() -> {
+            com.astrolauncher.backup.BackupService.BatchResult r = com.astrolauncher.backup.AutoBackup.runIfDue(appContext.settings, appContext.settingsRepository);
+            if (r != null && !r.backedUp().isEmpty()) {
+                try {
+                    com.astrolauncher.notify.NotificationCenter.get().post("Worlds backed up",
+                            r.backedUp().size() + (r.backedUp().size() == 1 ? " world was" : " worlds were") + " backed up before launch.");
+                } catch (RuntimeException ignored) { }
+            }
+        });
+    }
+
+    /**
+     * After Minecraft exits with an error: read its crash report and logs, work out the likely cause and show it.
+     * Stays quiet when the player simply killed a long-running game.
+     */
+    private void analyzeExit(int exitCode) {
+        final long startedAt = launchStartMs;
+        appContext.launchService.getBackgroundExecutor().execute(() -> {
+            try {
+                com.astrolauncher.model.LauncherSettings s = appContext.settings;
+                Path mc = com.astrolauncher.diagnostics.DiagnosticsSupport.minecraftDir(s);
+                String versionId = s.defaultVersionId;
+                var found = com.astrolauncher.diagnostics.CrashReportLocator.find(mc, startedAt);
+                java.util.List<String> tail;
+                synchronized (outputTail) { tail = new java.util.ArrayList<>(outputTail); }
+                Integer required = com.astrolauncher.diagnostics.DiagnosticsSupport.requiredJava(mc, versionId);
+                com.astrolauncher.model.JavaInstallation java = appContext.launchService.findJava(s, required == null ? 8 : required);
+                var input = new com.astrolauncher.diagnostics.CrashAnalyzer.Input(exitCode, versionId,
+                        com.astrolauncher.diagnostics.DiagnosticsSupport.loaderOf(versionId),
+                        java == null ? null : java.majorVersion, required, s.maxRamMb,
+                        com.astrolauncher.util.MemoryAdvisor.totalSystemMb(), tail, found.crashReport(), found.latestLog(),
+                        com.astrolauncher.diagnostics.DiagnosticsSupport.modFiles(mc));
+                var report = com.astrolauncher.diagnostics.CrashAnalyzer.analyze(input);
+
+                long ranMs = System.currentTimeMillis() - startedAt;
+                boolean looksLikeUserClosedIt = found.crashReportFile() == null && ranMs > 120_000
+                        && report.findings().stream().allMatch(f -> f.id().equals("unknown") || f.id().equals("native-crash"));
+                if (report.hasFindings() && !looksLikeUserClosedIt) {
+                    Platform.runLater(() -> com.astrolauncher.ui.kit.DiagnosticsDialog.showCrash(report, found.crashReportFile()));
+                }
+            } catch (Throwable t) {
+                AppLogger.get().warn(TAG, "Crash analysis failed: " + t);
+            }
+        });
+>>>>>>> origin/main
     }
 
         private void onStatusUpdate(String message) {

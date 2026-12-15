@@ -1,10 +1,15 @@
 package com.astrolauncher.diagnostics;
 
+<<<<<<< HEAD
 import com.astrolauncher.model.JavaInstallation;
 import com.astrolauncher.model.LauncherSettings;
 import com.astrolauncher.model.manifest.VersionDetail;
 import com.astrolauncher.ui.AppContext;
 import com.astrolauncher.util.MemoryAdvisor;
+=======
+import com.astrolauncher.model.LauncherSettings;
+import com.astrolauncher.model.manifest.VersionDetail;
+>>>>>>> origin/main
 import com.astrolauncher.util.PathResolver;
 import com.google.gson.Gson;
 
@@ -38,6 +43,7 @@ public final class DiagnosticsSupport {
         return PathResolver.launcherDataDir().resolve("backups");
     }
 
+<<<<<<< HEAD
     /**
      * Runs Astro Health exactly the way Settings does: same Java-detection fallback, same inputs. Callers that
      * show the result in a different shell (Labs' own panel, for instance) should use this instead of
@@ -57,6 +63,8 @@ public final class DiagnosticsSupport {
                 0, settings.maxRamMb, MemoryAdvisor.totalSystemMb(), backupRoot(settings)));
     }
 
+=======
+>>>>>>> origin/main
     /** Java major version the version file asks for (follows inheritsFrom, e.g. Fabric -> vanilla), or null if unknown. */
     public static Integer requiredJava(Path minecraftDir, String versionId) {
         String id = versionId;
@@ -86,6 +94,7 @@ public final class DiagnosticsSupport {
         return "vanilla";
     }
 
+<<<<<<< HEAD
     /** Version ids with a real {@code <id>/<id>.json} in {@code <minecraftDir>/versions} \u2014 stray or
      *  half-installed folders without that file are not counted as installed. */
     public static List<String> installedVersionIds(Path minecraftDir) {
@@ -117,6 +126,8 @@ public final class DiagnosticsSupport {
         }
     }
 
+=======
+>>>>>>> origin/main
     /** File names in the mods folder (for crash reports). */
     public static List<String> modFiles(Path gameDir) {
         List<String> out = new ArrayList<>();

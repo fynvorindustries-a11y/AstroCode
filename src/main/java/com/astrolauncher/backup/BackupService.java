@@ -149,6 +149,7 @@ public final class BackupService {
         return new Info(world, dest, now, Files.size(dest));
     }
 
+<<<<<<< HEAD
     // ── import ──────────────────────────────────────────────────────────────────
 
     /**
@@ -212,6 +213,8 @@ public final class BackupService {
         return new Info(world, dest, createdAt, Files.size(dest));
     }
 
+=======
+>>>>>>> origin/main
     // ── verify ──────────────────────────────────────────────────────────────────
 
     public VerifyResult verify(Path backupFile) {

@@ -3,12 +3,12 @@
 .gradle/
 build/
 
-# Compiled Java
+# Compiled files
 *.class
 
 # IDE
 .idea/
-*.iml/
+*.iml
 .vscode/
 
 # OS
@@ -18,5 +18,3 @@ desktop.ini
 
 # Logs
 *.log
-
-.env

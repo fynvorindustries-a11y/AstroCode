@@ -24,6 +24,11 @@ import javafx.scene.control.ButtonType;
 import javafx.scene.control.Label;
 import javafx.scene.control.ProgressIndicator;
 import javafx.scene.control.ScrollPane;
+<<<<<<< HEAD
+=======
+import javafx.scene.control.ToggleButton;
+import javafx.scene.control.ToggleGroup;
+>>>>>>> origin/main
 import javafx.scene.image.Image;
 import javafx.scene.image.ImageView;
 import javafx.scene.image.PixelReader;
@@ -54,6 +59,12 @@ import java.util.Locale;
 import java.util.concurrent.CompletableFuture;
 import java.util.function.Consumer;
 import java.util.stream.Stream;
+<<<<<<< HEAD
+=======
+import java.util.zip.ZipEntry;
+import java.util.zip.ZipInputStream;
+import java.util.zip.ZipOutputStream;
+>>>>>>> origin/main
 import javafx.util.Duration;
 
 /**
@@ -91,7 +102,34 @@ public final class LabsPage {
         VBox root = new VBox(18);
         root.getStyleClass().add("page");
         root.setPadding(new Insets(32));
+<<<<<<< HEAD
         PageHeader header = new PageHeader("Astro Labs", "Your complete Minecraft companion ecosystem.");
+=======
+        PageHeader header = new PageHeader("Astro Labs", "Special things only Astro Launcher does.");
+
+        ToggleGroup group = new ToggleGroup();
+        HBox tabs = new HBox(8);
+        ToggleButton passport = tab("Passport", group);
+        ToggleButton wrapped = tab("Wrapped", group);
+        ToggleButton hub = tab("Server Hub", group);
+        ToggleButton backups = tab("Backups", group);
+        ToggleButton health = tab("Health", group);
+        serversTab = tab("Servers", group);
+        tabs.getChildren().addAll(passport, wrapped, hub, backups, health, serversTab);
+
+        passport.setOnAction(e -> show(passportTab()));
+        wrapped.setOnAction(e -> show(wrappedTab()));
+        hub.setOnAction(e -> show(hubTab()));
+        backups.setOnAction(e -> show(backupsTab()));
+        health.setOnAction(e -> show(healthTab()));
+        serversTab.setOnAction(e -> showServers());
+        group.selectedToggleProperty().addListener((o, was, now) -> {
+            if (now == null && was != null) was.setSelected(true);   // keep one tab selected
+        });
+
+        passport.setSelected(true);
+        show(passportTab());
+>>>>>>> origin/main
 
         credits.getStyleClass().add("labs-credits");
         credits.setTooltip(new javafx.scene.control.Tooltip(
@@ -940,9 +978,18 @@ public final class LabsPage {
                 size.getStyleClass().add("labs-sub");
                 AvButton verify = new AvButton("Verify", AvButton.Kind.GHOST);
                 verify.setOnAction(e -> {
+<<<<<<< HEAD
                     com.astrolauncher.backup.BackupService.VerifyResult r = svc.verify(info.file());
                     Alert result = new Alert(r.ok() ? Alert.AlertType.INFORMATION : Alert.AlertType.ERROR,
                             r.ok() ? "This backup is intact." : String.join("\n", r.problems()));
+=======
+                    java.util.Optional<Boolean> ok = verifyBackup(z);
+                    Alert result = new Alert(ok.isEmpty() ? Alert.AlertType.INFORMATION
+                            : (ok.get() ? Alert.AlertType.INFORMATION : Alert.AlertType.ERROR),
+                            ok.isEmpty() ? "No checksum was recorded for this backup (made before checksums were added), so it can't be verified."
+                                    : (ok.get() ? "Checksum matches \u2014 this backup is intact."
+                                            : "Checksum does NOT match. This backup file may be corrupted."));
+>>>>>>> origin/main
                     result.setTitle("Verify backup");
                     result.showAndWait();
                 });
@@ -970,7 +1017,14 @@ public final class LabsPage {
                 });
                 AvButton del = new AvButton("Delete", AvButton.Kind.GHOST);
                 del.setOnAction(e -> {
+<<<<<<< HEAD
                     svc.delete(info);
+=======
+                    try {
+                        Files.deleteIfExists(z);
+                        Files.deleteIfExists(sha256SidecarFor(z));
+                    } catch (IOException ex) { AppLogger.get().warn(TAG, "Delete failed: " + ex.getMessage()); }
+>>>>>>> origin/main
                     refresh[0].run();
                 });
                 HBox row = new HBox(12, n, size, verify, restore, del);
@@ -1011,6 +1065,154 @@ public final class LabsPage {
         return Path.of(d);
     }
 
+<<<<<<< HEAD
+=======
+    private static Path backupWorld(Path mc, Path world) {
+        try {
+            String stamp = LocalDateTime.now().format(DateTimeFormatter.ofPattern("yyyyMMdd-HHmmss"));
+            Path dir = mc.resolve("astro-backups").resolve(world.getFileName().toString());
+            Files.createDirectories(dir);
+            Path zip = dir.resolve(world.getFileName() + "_" + stamp + ".zip");
+            java.security.MessageDigest digest = sha256();
+            try (OutputStream rawOut = Files.newOutputStream(zip);
+                 OutputStream out = digest != null ? new java.security.DigestOutputStream(rawOut, digest) : rawOut;
+                 ZipOutputStream zos = new ZipOutputStream(out);
+                 Stream<Path> walk = Files.walk(world)) {
+                for (Path p : (Iterable<Path>) walk::iterator) {
+                    if (Files.isDirectory(p)) continue;
+                    if (p.getFileName().toString().equals("session.lock")) continue;   // held open by a running game
+                    String entry = world.getFileName() + "/" + world.relativize(p).toString().replace('\\', '/');
+                    try {
+                        zos.putNextEntry(new ZipEntry(entry));
+                        Files.copy(p, zos);
+                        zos.closeEntry();
+                    } catch (IOException skip) {
+                        AppLogger.get().warn(TAG, "Skipped " + p + ": " + skip.getMessage());
+                    }
+                }
+            }
+            // Record the checksum alongside the zip so "Verify" can detect later corruption/tampering
+            // even after the app restarts. Best-effort: a failure here doesn't invalidate the backup.
+            if (digest != null) {
+                try {
+                    Files.writeString(sha256SidecarFor(zip), toHex(digest.digest()));
+                } catch (IOException e) {
+                    AppLogger.get().warn(TAG, "Could not write checksum for " + zip + ": " + e.getMessage());
+                }
+            }
+            return zip;
+        } catch (IOException e) {
+            AppLogger.get().warn(TAG, "Backup failed: " + e.getMessage());
+            return null;
+        }
+    }
+
+    private static Path sha256SidecarFor(Path zip) {
+        return zip.resolveSibling(zip.getFileName().toString() + ".sha256");
+    }
+
+    private static java.security.MessageDigest sha256() {
+        try {
+            return java.security.MessageDigest.getInstance("SHA-256");
+        } catch (java.security.NoSuchAlgorithmException e) {
+            return null; // every standard JVM has SHA-256; this is just defensive
+        }
+    }
+
+    private static String toHex(byte[] bytes) {
+        StringBuilder sb = new StringBuilder(bytes.length * 2);
+        for (byte b : bytes) sb.append(String.format("%02x", b));
+        return sb.toString();
+    }
+
+    /**
+     * Recomputes a backup zip's SHA-256 and compares it to the checksum recorded at backup time.
+     * Returns empty if there's no recorded checksum to compare against (e.g. a backup made before
+     * this check existed) rather than reporting a false positive or negative.
+     */
+    private static java.util.Optional<Boolean> verifyBackup(Path zip) {
+        Path sidecar = sha256SidecarFor(zip);
+        if (!Files.isRegularFile(sidecar)) return java.util.Optional.empty();
+        try {
+            String recorded = Files.readString(sidecar).strip();
+            java.security.MessageDigest digest = sha256();
+            if (digest == null) return java.util.Optional.empty();
+            try (InputStream in = Files.newInputStream(zip)) {
+                byte[] buf = new byte[8192];
+                int read;
+                while ((read = in.read(buf)) != -1) digest.update(buf, 0, read);
+            }
+            return java.util.Optional.of(toHex(digest.digest()).equalsIgnoreCase(recorded));
+        } catch (IOException e) {
+            AppLogger.get().warn(TAG, "Could not verify " + zip + ": " + e.getMessage());
+            return java.util.Optional.of(false);
+        }
+    }
+
+    private void restoreWorld(Path mc, Path zip, Label status, Runnable refresh) {
+        Alert a = new Alert(Alert.AlertType.CONFIRMATION,
+                "Restore " + zip.getFileName() + "?\nThe current version of that world is backed up first, then replaced.",
+                ButtonType.OK, ButtonType.CANCEL);
+        a.setHeaderText(null);
+        a.setTitle("Restore world");
+        if (a.showAndWait().filter(b -> b == ButtonType.OK).isEmpty()) return;
+        status.setText("Restoring\u2026");
+        CompletableFuture.runAsync(() -> {
+            try {
+                Path saves = mc.resolve("saves").toAbsolutePath().normalize();
+                String worldName = null;
+                try (ZipInputStream zin = new ZipInputStream(Files.newInputStream(zip))) {
+                    ZipEntry e = zin.getNextEntry();
+                    if (e != null) worldName = e.getName().split("/")[0];
+                }
+                if (worldName == null || worldName.isBlank()) throw new IOException("Empty backup");
+                Path target = saves.resolve(worldName).normalize();
+                if (!target.startsWith(saves)) throw new IOException("Unsafe backup");
+                if (Files.isDirectory(target)) {
+                    Path safety = backupWorld(mc, target);
+                    if (safety == null) throw new IOException("Could not back up the current world, so nothing was changed");
+                    deleteTree(target);
+                }
+                try (ZipInputStream zin = new ZipInputStream(Files.newInputStream(zip))) {
+                    ZipEntry e;
+                    while ((e = zin.getNextEntry()) != null) {
+                        Path out = saves.resolve(e.getName()).normalize();
+                        if (!out.startsWith(saves)) throw new IOException("Unsafe entry " + e.getName());
+                        if (e.isDirectory()) {
+                            Files.createDirectories(out);
+                        } else {
+                            Files.createDirectories(out.getParent());
+                            Files.copy(zin, out, StandardCopyOption.REPLACE_EXISTING);
+                        }
+                    }
+                }
+                Platform.runLater(() -> status.setText("Restored " + zip.getFileName()));
+            } catch (Exception ex) {
+                AppLogger.get().warn(TAG, "Restore failed: " + ex.getMessage());
+                Platform.runLater(() -> status.setText("Restore failed: " + ex.getMessage()));
+            }
+            Platform.runLater(refresh);
+        });
+    }
+
+    private static void deleteTree(Path root) throws IOException {
+        try (Stream<Path> w = Files.walk(root)) {
+            List<Path> all = new ArrayList<>();
+            w.forEach(all::add);
+            all.sort(Comparator.reverseOrder());
+            for (Path p : all) Files.deleteIfExists(p);
+        }
+    }
+
+    private static String megabytes(Path p) {
+        try {
+            return String.format(Locale.US, "%.1f MB", Files.size(p) / 1_048_576.0);
+        } catch (IOException e) {
+            return "";
+        }
+    }
+
+>>>>>>> origin/main
     // ─────────────────────────────────────────────────────────── shared bits
 
     private Node scroll(Node n) {

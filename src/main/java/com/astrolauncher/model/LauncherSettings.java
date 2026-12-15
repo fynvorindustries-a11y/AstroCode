@@ -62,9 +62,12 @@ public class LauncherSettings {
     /** Automatic backups skip worlds bigger than this (you can still back them up by hand). 0 = no limit. */
     public int autoBackupMaxWorldMb = 4096;
     public long lastAutoBackupAt;
+<<<<<<< HEAD
     /** Absolute paths of legacy (pre-manifest) backup zips already imported into the new backup store, so they
      *  are not offered again. The original files are never deleted by the importer; this just tracks progress. */
     public java.util.List<String> importedLegacyBackups = new java.util.ArrayList<>();
+=======
+>>>>>>> origin/main
     /** Last release tag the launcher restarted itself to install automatically (guards against restart loops). */
     public String autoUpdateAttemptTag;
     /** Install/load the Astro cape mod when launching Fabric profiles (Store page toggle). */

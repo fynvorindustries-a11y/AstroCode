@@ -42,8 +42,8 @@ public final class AstroClientSupport {
     private static final Pattern SAFE_JAR_NAME = Pattern.compile("^astro-universal-[A-Za-z0-9._-]+\\.jar$");
 
     /** The build that ships inside the launcher. */
-    static final String BUNDLED_VERSION = "0.8.0";
-    static final String BUNDLED_SHA256 = "f6a45a26800f2b484b5949ebd358b056fdd90fd572367c61ec50767109dee03d";
+    static final String BUNDLED_VERSION = "1.1.0";
+    static final String BUNDLED_SHA256 = "51897fc24bc16e4a732af1d7cb698e84ef8a16d78ee50df230bc8189cb3ba0b5";
     private static final String BUNDLED_RESOURCE = "/agent/" + JAR_PREFIX + BUNDLED_VERSION + ".jar";
     /** The jar is still stored in the launcher resources under its original "avero-" name. */
     private static final String BUNDLED_RESOURCE_LEGACY = "/agent/avero-universal-" + BUNDLED_VERSION + ".jar";

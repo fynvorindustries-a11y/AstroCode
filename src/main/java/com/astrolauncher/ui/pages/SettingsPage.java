@@ -455,8 +455,22 @@ public class SettingsPage {
         button.setText("Checking\u2026");
         bg.execute(() -> {
             try {
+<<<<<<< HEAD
                 List<com.astrolauncher.diagnostics.AstroHealth.Check> checks =
                         com.astrolauncher.diagnostics.DiagnosticsSupport.runHealthCheck(appContext);
+=======
+                Path mc = com.astrolauncher.diagnostics.DiagnosticsSupport.minecraftDir(settings);
+                String versionId = settings.defaultVersionId;
+                Integer required = com.astrolauncher.diagnostics.DiagnosticsSupport.requiredJava(mc, versionId);
+                // Prefer a Java that satisfies the version; if there is none, still report the best one that exists
+                // so the result says "Java 17 is installed but this needs 21" instead of "no Java".
+                JavaInstallation j = appContext.launchService.findJava(settings, required == null ? 8 : required);
+                if (j == null) j = appContext.launchService.findJava(settings, 1);
+                List<com.astrolauncher.diagnostics.AstroHealth.Check> checks = com.astrolauncher.diagnostics.AstroHealth.run(
+                        new com.astrolauncher.diagnostics.AstroHealth.Input(mc, mc, versionId, j == null ? null : j.majorVersion, required,
+                                0, settings.maxRamMb, com.astrolauncher.util.MemoryAdvisor.totalSystemMb(),
+                                com.astrolauncher.diagnostics.DiagnosticsSupport.backupRoot(settings)));
+>>>>>>> origin/main
                 Platform.runLater(() -> {
                     button.setDisable(false);
                     button.setText("Run Astro Health");
