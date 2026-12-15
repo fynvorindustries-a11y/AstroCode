@@ -121,7 +121,7 @@ public class HomePage {
         hero.setMaxWidth(Double.MAX_VALUE);
         HBox top = new HBox(20, hero, buildHeroSkin());
         top.setFillHeight(true);
-        root.getChildren().setAll(top, buildCommunity());
+        root.getChildren().setAll(top, buildQuickRow(), buildCommunity());
         loadCape();
     }
 

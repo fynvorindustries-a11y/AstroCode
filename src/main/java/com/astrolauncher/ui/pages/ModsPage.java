@@ -642,21 +642,12 @@ public class ModsPage {
         if (!checkDir()) return;
         setInstalling(btn);
 
-        com.astrolauncher.mods.ModManager.LaunchTarget target = launchTarget();
         String gv = "Any version".equals(versionBox.getValue()) ? null : versionBox.getValue();
         String ldr = "Any loader".equals(loaderBox.getValue()) ? null : loaderBox.getValue();
-        // Mods only load on the loader + Minecraft version they were built for, so when the user
-        // hasn't chosen, default to what the launcher will actually start.
-        if (activeType == ContentType.MOD && target != null) {
-            if (ldr == null) ldr = target.loader();
-            if (gv == null) gv = target.mcVersion();
-        }
-        final String gvF = gv;
-        final String ldrF = ldr;
 
         // Fetch every version for the chosen loader (not just the selected Minecraft version),
         // then let the user pick exactly which one to install.
-        appContext.modrinthService.fetchVersions(hit.project_id, null, ldrF)
+        appContext.modrinthService.fetchVersions(hit.project_id, null, ldr)
                 .thenCompose(versions -> {
                     if (versions == null || versions.isEmpty())
                         throw new RuntimeException("No versions found for the selected loader.");
@@ -672,7 +663,7 @@ public class ModsPage {
                         choices.add(new VersionChoice(label, sub, games, fld(v, "version_type") == null ? "" : String.valueOf(fld(v, "version_type")), v));
                     }
                     if (choices.isEmpty()) throw new RuntimeException("No downloadable files found for this mod.");
-                    return pickVersion(hit.title, choices, gvF, btn).thenCompose(c -> confirmCompatible(hit.title, c, target));
+                    return pickVersion(hit.title, choices, gv, btn);
                 })
                 .thenCompose(choice -> {
                     ModrinthVersion v = (ModrinthVersion) choice.payload();
@@ -701,17 +692,10 @@ public class ModsPage {
         if (!checkDir()) return;
         setInstalling(btn);
 
-        com.astrolauncher.mods.ModManager.LaunchTarget target = launchTarget();
         String gv = "Any version".equals(versionBox.getValue()) ? null : versionBox.getValue();
         Integer loaderType = toCFLoader(loaderBox.getValue());
-        if (activeType == ContentType.MOD && target != null) {
-            if (gv == null) gv = target.mcVersion();
-            if (loaderType == null && target.loader() != null) loaderType = toCFLoader(target.loader());
-        }
-        final String gvF = gv;
-        final Integer loaderTypeF = loaderType;
 
-        appContext.curseForgeService.getFiles(mod.id, null, loaderTypeF)
+        appContext.curseForgeService.getFiles(mod.id, null, loaderType)
                 .thenCompose(fileResp -> {
                     if (fileResp == null || fileResp.data == null || fileResp.data.isEmpty())
                         throw new RuntimeException("No files found for this mod.");
@@ -723,7 +707,7 @@ public class ModsPage {
                         String sub = (games.isEmpty() ? "" : String.join(", ", games) + "  \u00B7  ") + f.fileName;
                         choices.add(new VersionChoice(label, sub, games, type, f));
                     }
-                    return pickVersion(mod.name, choices, gvF, btn).thenCompose(c -> confirmCompatible(mod.name, c, target));
+                    return pickVersion(mod.name, choices, gv, btn);
                 })
                 .thenCompose(choice -> {
                     CurseForgeSearchResponse.LatestFile best = (CurseForgeSearchResponse.LatestFile) choice.payload();
@@ -768,69 +752,6 @@ public class ModsPage {
                         setInstalled(btn, mod.name, activeType.folder);
                     }
                 }));
-    }
-
-    // ── Compatibility with what will actually launch ───────────────────────
-
-    /** The loader + Minecraft version of the version the launcher will start (the last one played/selected). */
-    private com.astrolauncher.mods.ModManager.LaunchTarget launchTarget() {
-        try {
-            return appContext.modManager.describeTarget(appContext.settings.minecraftDirectory,
-                    appContext.settings.defaultVersionId);
-        } catch (Exception e) {
-            return null;
-        }
-    }
-
-    /**
-     * Before installing, checks the chosen file against the version that will launch and, if it
-     * can't load there, asks first. Completes with the same choice, or cancels if the user backs out.
-     */
-    private CompletableFuture<VersionChoice> confirmCompatible(String modName, VersionChoice c,
-                                                               com.astrolauncher.mods.ModManager.LaunchTarget target) {
-        if (activeType != ContentType.MOD || target == null) return CompletableFuture.completedFuture(c);
-
-        List<String> problems = new java.util.ArrayList<>();
-        if (target.loader() == null) {
-            problems.add("Your selected version (" + target.versionId() + ") is plain Minecraft with no mod loader, so no mods will load. "
-                    + "Install Fabric, Forge, NeoForge or Quilt from the Play page and select it.");
-        } else {
-            List<String> modLoaders = new java.util.ArrayList<>();
-            if (c.payload() instanceof ModrinthVersion mv) {
-                modLoaders.addAll(strList(fld(mv, "loaders")));
-            } else {
-                // CurseForge lists the loader among the game versions ("1.20.1", "Fabric", ...).
-                for (String g : c.gameVersions()) {
-                    String low = g.toLowerCase();
-                    if (low.equals("fabric") || low.equals("forge") || low.equals("neoforge") || low.equals("quilt")) modLoaders.add(low);
-                }
-            }
-            if (!com.astrolauncher.mods.ModManager.loaderCompatible(target.loader(), modLoaders)) {
-                problems.add("This file is for " + String.join("/", modLoaders) + ", but " + target.versionId() + " uses " + target.loader() + ".");
-            }
-        }
-        if (!c.gameVersions().isEmpty() && target.mcVersion() != null && !c.gameVersions().contains(target.mcVersion())) {
-            problems.add("This file is for Minecraft " + String.join(", ", c.gameVersions()) + ", but " + target.versionId()
-                    + " runs " + target.mcVersion() + ".");
-        }
-        if (problems.isEmpty()) return CompletableFuture.completedFuture(c);
-
-        CompletableFuture<VersionChoice> out = new CompletableFuture<>();
-        Platform.runLater(() -> {
-            try {
-                Alert a = new Alert(Alert.AlertType.WARNING,
-                        String.join("\n\n", problems) + "\n\nInstall anyway? It probably won't load or may crash the game.",
-                        new ButtonType("Install anyway", ButtonBar.ButtonData.OK_DONE), ButtonType.CANCEL);
-                a.setTitle("Mod may not load");
-                a.setHeaderText(modName + " doesn't match your game");
-                Optional<ButtonType> r = a.showAndWait();
-                if (r.isPresent() && r.get().getButtonData() == ButtonBar.ButtonData.OK_DONE) out.complete(c);
-                else out.completeExceptionally(new java.util.concurrent.CancellationException("cancelled"));
-            } catch (Exception ex) {
-                out.completeExceptionally(ex);
-            }
-        });
-        return out;
     }
 
     // ── Version picker ─────────────────────────────────────────────────────

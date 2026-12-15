@@ -175,41 +175,6 @@ public class ModManager {
         return null;
     }
 
-    /** The loader (null = vanilla) and Minecraft version a launch of {@code versionId} will use. */
-    public record LaunchTarget(String versionId, String loader, String mcVersion) { }
-
-    /**
-     * Works out what the game will actually be: the loader and the Minecraft version, following
-     * {@code inheritsFrom} so a Fabric/Forge profile reports the vanilla version it sits on.
-     * Returns null when no version is known or its json cannot be read.
-     */
-    public LaunchTarget describeTarget(String minecraftDirectory, String versionId) {
-        if (minecraftDirectory == null || minecraftDirectory.isBlank() || versionId == null || versionId.isBlank()) return null;
-        String mc = versionId;
-        try {
-            Path json = Path.of(minecraftDirectory, "versions", versionId, versionId + ".json");
-            if (Files.exists(json)) {
-                com.google.gson.JsonObject o = com.google.gson.JsonParser.parseString(Files.readString(json)).getAsJsonObject();
-                if (o.has("inheritsFrom") && !o.get("inheritsFrom").isJsonNull()) mc = o.get("inheritsFrom").getAsString();
-            }
-        } catch (Exception e) {
-            AppLogger.get().debug(TAG, "Could not read version json for " + versionId + ": " + e.getMessage());
-        }
-        return new LaunchTarget(versionId, detectLoader(minecraftDirectory, versionId), mc);
-    }
-
-    /** True if a mod built for {@code modLoaders} can run on {@code targetLoader} (Quilt also runs Fabric mods). */
-    public static boolean loaderCompatible(String targetLoader, java.util.Collection<String> modLoaders) {
-        if (targetLoader == null || modLoaders == null || modLoaders.isEmpty()) return true;
-        for (String l : modLoaders) {
-            if (l == null) continue;
-            String low = l.toLowerCase();
-            if (low.equals(targetLoader)) return true;
-            if (targetLoader.equals("quilt") && low.equals("fabric")) return true;
-        }
-        return false;
-    }
-
     private Path stripDisabledSuffix(Path disabledPath) {
         String name = disabledPath.getFileName().toString();
         String stripped = name.substring(0, name.length() - ".disabled".length());

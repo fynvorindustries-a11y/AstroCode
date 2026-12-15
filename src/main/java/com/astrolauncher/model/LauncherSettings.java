@@ -62,12 +62,6 @@ public class LauncherSettings {
     /** Automatic backups skip worlds bigger than this (you can still back them up by hand). 0 = no limit. */
     public int autoBackupMaxWorldMb = 4096;
     public long lastAutoBackupAt;
-<<<<<<< HEAD
-    /** Absolute paths of legacy (pre-manifest) backup zips already imported into the new backup store, so they
-     *  are not offered again. The original files are never deleted by the importer; this just tracks progress. */
-    public java.util.List<String> importedLegacyBackups = new java.util.ArrayList<>();
-=======
->>>>>>> origin/main
     /** Last release tag the launcher restarted itself to install automatically (guards against restart loops). */
     public String autoUpdateAttemptTag;
     /** Install/load the Astro cape mod when launching Fabric profiles (Store page toggle). */
@@ -91,8 +85,6 @@ public class LauncherSettings {
     public java.util.List<com.astrolauncher.model.ServerEntry> savedServers = new java.util.ArrayList<>();
     /** Server addresses (host:port, lowercase) starred on the Servers page. Shown first, in the Favorites tab. */
     public java.util.Set<String> favoriteServerAddresses = new java.util.LinkedHashSet<>();
-    /** Absolute paths of screenshots starred on the Astro Screenshots page. */
-    public java.util.Set<String> favoriteScreenshots = new java.util.LinkedHashSet<>();
 
     public LauncherSettings() {
         // Defaults resolved lazily by SettingsService on first load, since

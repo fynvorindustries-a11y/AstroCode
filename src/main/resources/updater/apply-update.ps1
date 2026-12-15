@@ -1,5 +1,5 @@
 <#
- ASTRO update helper.
+ AveroLauncher update helper.
 
  Started by the launcher (from a copy OUTSIDE the install folder) with one argument: a plan.json the launcher
  wrote after it downloaded and verified every file. It takes no commands from anywhere else.
@@ -10,7 +10,7 @@
    3  re-verify staged files (SHA-256) and free disk space  -> nothing in the install folder has been touched yet
    4  back up everything that will be replaced or deleted, write a journal
    5  replace files (copy to a temp name next to the target, then atomic File.Replace/Move), delete removed files
-   6  re-verify the installed files, start the new launcher with ASTRO_UPDATE_HEALTH_FILE set
+   6  re-verify the installed files, start the new launcher with AVERO_UPDATE_HEALTH_FILE set
    7  wait for the launcher's startup-ok signal  -> commit (drop backup)   |  otherwise ROLL BACK and restart the old version
  Compatible with Windows PowerShell 5.1 and PowerShell 7.
 #>
@@ -137,7 +137,7 @@ try {
     New-Item -ItemType Directory -Path (Split-Path -Parent $script:LogFile) -Force | Out-Null
     Write-Log ("helper start: {0} -> {1}" -f $plan.previousVersion, $plan.version)
 
-    $mutex = New-Object System.Threading.Mutex($false, 'Local\AstroLauncherUpdateHelper')
+    $mutex = New-Object System.Threading.Mutex($false, 'Local\AveroLauncherUpdateHelper')
     if (-not $mutex.WaitOne(0)) { Write-Log 'another helper is running'; exit 3 }
 
     # --- validate the plan
@@ -231,8 +231,8 @@ try {
 
     # --- start the new version and wait for its explicit startup signal
     if (Test-Path -LiteralPath $healthFile) { Remove-Item -LiteralPath $healthFile -Force }
-    $env:ASTRO_UPDATE_HEALTH_FILE = $healthFile
-    try { $newProc = Start-Launcher $exe $installDir } finally { Remove-Item Env:\ASTRO_UPDATE_HEALTH_FILE -ErrorAction SilentlyContinue }
+    $env:AVERO_UPDATE_HEALTH_FILE = $healthFile
+    try { $newProc = Start-Launcher $exe $installDir } finally { Remove-Item Env:\AVERO_UPDATE_HEALTH_FILE -ErrorAction SilentlyContinue }
 
     $timeout = [int](Get-Opt $plan 'healthTimeoutSec' 90)
     $grace = [int](Get-Opt $plan 'exitGraceSec' 15)

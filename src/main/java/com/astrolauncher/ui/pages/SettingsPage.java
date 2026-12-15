@@ -455,10 +455,6 @@ public class SettingsPage {
         button.setText("Checking\u2026");
         bg.execute(() -> {
             try {
-<<<<<<< HEAD
-                List<com.astrolauncher.diagnostics.AstroHealth.Check> checks =
-                        com.astrolauncher.diagnostics.DiagnosticsSupport.runHealthCheck(appContext);
-=======
                 Path mc = com.astrolauncher.diagnostics.DiagnosticsSupport.minecraftDir(settings);
                 String versionId = settings.defaultVersionId;
                 Integer required = com.astrolauncher.diagnostics.DiagnosticsSupport.requiredJava(mc, versionId);
@@ -470,7 +466,6 @@ public class SettingsPage {
                         new com.astrolauncher.diagnostics.AstroHealth.Input(mc, mc, versionId, j == null ? null : j.majorVersion, required,
                                 0, settings.maxRamMb, com.astrolauncher.util.MemoryAdvisor.totalSystemMb(),
                                 com.astrolauncher.diagnostics.DiagnosticsSupport.backupRoot(settings)));
->>>>>>> origin/main
                 Platform.runLater(() -> {
                     button.setDisable(false);
                     button.setText("Run Astro Health");

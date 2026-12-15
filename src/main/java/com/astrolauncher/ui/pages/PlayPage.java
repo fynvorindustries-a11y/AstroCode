@@ -17,11 +17,9 @@ import com.astrolauncher.rank.RankService;
 import com.astrolauncher.rank.RankSnapshot;
 import com.astrolauncher.rank.RankStanding;
 import com.astrolauncher.ui.kit.PageHeader;
-import com.astrolauncher.ui.kit.PlayerSkinSource;
 import com.astrolauncher.ui.kit.RankBadge;
 import com.astrolauncher.ui.kit.RankBar;
 import com.astrolauncher.ui.kit.Skeleton;
-import com.astrolauncher.ui.kit.SkinModel3D;
 import com.astrolauncher.ui.kit.StepProgress;
 import javafx.application.Platform;
 import javafx.collections.FXCollections;
@@ -30,6 +28,10 @@ import javafx.geometry.Insets;
 import javafx.geometry.Pos;
 import javafx.scene.Node;
 import javafx.scene.control.ComboBox;
+import javafx.scene.image.Image;
+import javafx.scene.image.ImageView;
+import javafx.scene.image.PixelReader;
+import javafx.scene.image.WritableImage;
 import javafx.scene.control.Label;
 import javafx.scene.control.ListCell;
 import javafx.scene.control.ListView;
@@ -48,12 +50,7 @@ import javafx.scene.layout.Priority;
 import javafx.scene.layout.Region;
 import javafx.scene.layout.StackPane;
 import javafx.scene.layout.VBox;
-import javafx.scene.Group;
-import javafx.scene.paint.Color;
-import javafx.scene.shape.Circle;
-import javafx.scene.shape.Polygon;
 import javafx.scene.shape.Rectangle;
-import javafx.scene.shape.SVGPath;
 import javafx.scene.transform.Scale;
 import javafx.util.Duration;
 
@@ -141,7 +138,6 @@ public class PlayPage {
     private final Label launchFilesLabel = new Label();
     private final Label phaseChip = new Label();
     private final AvButton retryLaunchButton = new AvButton("Try again", AvButton.Kind.GHOST);
-    private final AvButton viewCrashReportButton = new AvButton("Crash report", AvButton.Kind.GHOST);
 
     /** What the launch panel is showing. (Loading the version list is tracked by {@link #versionsLoading}.) */
     private enum Phase { READY, LAUNCHING, RUNNING }
@@ -149,12 +145,6 @@ public class PlayPage {
     private boolean launchFailed;
     private boolean logShown;
     private int launchFiles;
-
-    /** Tail of the running game's output, kept for Astro Crash Analyzer if the process exits non-zero. */
-    private final java.util.Deque<String> recentOutput = new java.util.ArrayDeque<>();
-    private static final int MAX_RECENT_OUTPUT_LINES = 500;
-    /** When the current/last launch began, so the crash analyzer can find the report from this run, not an older one. */
-    private volatile long launchStartMs;
 
     // ── tab tracking ─────────────────────────────────────────────────────────
     private enum Tab { VERSIONS, MODPACKS, BROWSER, DOWNLOADS }
@@ -184,16 +174,14 @@ public class PlayPage {
     private Label typeChip, installChip;
     private final List<String> modpackNames = new ArrayList<>();
     // player card (left) and rank card (right)
-    private SkinModel3D avatarBox;
+    private StackPane avatarBox;
     private Label avatarName, avatarKind;
     private String avatarKey = "";
+    private static final Map<String, Image> HEAD_CACHE = new java.util.concurrent.ConcurrentHashMap<>();
     private Label sessionChip, variantChip;
     private FlowPane playerChips;
     private Label playerUuidLabel, playerOtherLabel;
     private VBox rankCard;
-    private StackPane titleSlotBox;
-    private Circle onlineDot;
-    private AvButton refreshButton;
     private final RankListener rankListener = new RankListener() {
         @Override public void onChanged(RankSnapshot snap) { Platform.runLater(() -> renderRank(snap)); }
     };
@@ -229,10 +217,7 @@ public class PlayPage {
     public VBox build() {
         // Direct children are the page's sections so PageTransition can stagger them in.
         VBox root = new VBox();
-        root.getStyleClass().addAll("av-page-body", "gap-16", "play-neo");
-        // Page-scoped look (violet "neon" cards over the world art). Kept out of the global theme sheets.
-        var neoCss = PlayPage.class.getResource("/css/play-neo.css");
-        if (neoCss != null) root.getStylesheets().add(neoCss.toExternalForm());
+        root.getStyleClass().addAll("av-page-body", "gap-16");
 
         PageHeader header = new PageHeader("Play", "Pick a version or a modpack, then launch.");
         HBox tabBar = buildTabBar();
@@ -295,13 +280,12 @@ public class PlayPage {
         HBox bar = new HBox();
         bar.getStyleClass().add("av-tabs");
         bar.setAlignment(Pos.CENTER);
-        bar.setMaxWidth(Region.USE_PREF_SIZE);
         ToggleGroup group = new ToggleGroup();
         for (Object[] def : new Object[][]{
-                {Tab.VERSIONS, "VERSION", IC_CUBE}, {Tab.MODPACKS, "MODPACKS", IC_PUZZLE},
-                {Tab.BROWSER, "ALL VERSIONS", IC_LIST}, {Tab.DOWNLOADS, "DOWNLOADS", IC_DOWNLOAD}}) {
+                {Tab.VERSIONS, "VERSIONS"}, {Tab.MODPACKS, "MODPACKS"},
+                {Tab.BROWSER, "ALL VERSIONS"}, {Tab.DOWNLOADS, "DOWNLOADS"}}) {
             Tab tab = (Tab) def[0];
-            ToggleButton b = new ToggleButton((String) def[1], ico((String) def[2]));
+            ToggleButton b = new ToggleButton((String) def[1]);
             b.getStyleClass().add("av-tab");
             b.setToggleGroup(group);
             b.setOnAction(e -> switchTab(tab));
@@ -313,48 +297,7 @@ public class PlayPage {
             bar.getChildren().add(b);
         }
         tabButtons.get(Tab.VERSIONS).setSelected(true);
-        HBox row = new HBox(bar);
-        row.setAlignment(Pos.CENTER);
-        return row;
-    }
-
-    // ── small line icons (24x24, stroked by .play-ico in play-neo.css) ──
-    private static final String IC_CUBE = "M12 2.5 L20.5 7.2 L20.5 16.8 L12 21.5 L3.5 16.8 L3.5 7.2 Z M3.5 7.2 L12 12 L20.5 7.2 M12 12 L12 21.5";
-    private static final String IC_PUZZLE = "M5 8 H9 V6 A2 2 0 0 1 13 6 V8 H17 V12 H19 A2 2 0 0 1 19 16 H17 V20 H5 Z";
-    private static final String IC_LIST = "M8 6 H20 M8 12 H20 M8 18 H20 M4 6 H4.1 M4 12 H4.1 M4 18 H4.1";
-    private static final String IC_DOWNLOAD = "M12 3 V15 M7 10.5 L12 15.5 L17 10.5 M4 20 H20";
-    private static final String IC_REFRESH = "M20 11 A8 8 0 1 0 18.5 16.5 M20 4 V11 H13";
-    private static final String IC_GLOBE = "M12 3 A9 9 0 1 0 12 21 A9 9 0 1 0 12 3 M3 12 H21 M12 3 C8 8 8 16 12 21 M12 3 C16 8 16 16 12 21";
-    private static final String IC_MONITOR = "M3 5 H21 V16 H3 Z M9 20 H15 M12 16 V20";
-    private static final String IC_CROWN = "M3 8 L8 12 L12 5 L16 12 L21 8 L19 18 H5 Z";
-
-    private static SVGPath ico(String d) {
-        SVGPath p = new SVGPath();
-        p.setContent(d);
-        p.getStyleClass().add("play-ico");
-        p.setMouseTransparent(true);
-        return p;
-    }
-
-    /** The little isometric grass block shown next to the "Minecraft Version" heading. */
-    private static Node grassBadge() {
-        double s = 30;
-        Polygon top = new Polygon(s / 2, 0, s, s * 0.25, s / 2, s * 0.5, 0, s * 0.25);
-        top.setFill(Color.web("#6fdc5a"));
-        Polygon left = new Polygon(0, s * 0.25, s / 2, s * 0.5, s / 2, s, 0, s * 0.75);
-        left.setFill(Color.web("#8a5a2b"));
-        Polygon right = new Polygon(s, s * 0.25, s / 2, s * 0.5, s / 2, s, s, s * 0.75);
-        right.setFill(Color.web("#6a4223"));
-        Polygon leftGrass = new Polygon(0, s * 0.25, s / 2, s * 0.5, s / 2, s * 0.62, 0, s * 0.37);
-        leftGrass.setFill(Color.web("#3fae3a"));
-        Polygon rightGrass = new Polygon(s, s * 0.25, s / 2, s * 0.5, s / 2, s * 0.62, s, s * 0.37);
-        rightGrass.setFill(Color.web("#2f8f2f"));
-        StackPane badge = new StackPane(new Group(top, left, right, leftGrass, rightGrass));
-        badge.getStyleClass().add("neo-head-badge");
-        badge.setMinSize(52, 52);
-        badge.setPrefSize(52, 52);
-        badge.setMaxSize(52, 52);
-        return badge;
+        return bar;
     }
 
     private void selectTab(Tab tab) {
@@ -406,13 +349,8 @@ public class PlayPage {
         Region scrim = new Region();
         scrim.getStyleClass().add("play-stage-scrim");
 
-        // ── centre card: heading, picker, actions ──
-        eyebrow = new Label("Minecraft Version");
-        eyebrow.getStyleClass().add("neo-title");
-        HBox head = new HBox(14, grassBadge(), eyebrow);
-        head.setAlignment(Pos.CENTER);
-        Region rule = new Region();
-        rule.getStyleClass().add("neo-rule");
+        eyebrow = new Label("MINECRAFT VERSION");
+        eyebrow.getStyleClass().add("play-eyebrow");
 
         titleLabel = new Label();
         titleLabel.getStyleClass().add("play-title");
@@ -420,8 +358,8 @@ public class PlayPage {
         titleLabel.setMaxWidth(Double.MAX_VALUE);
         titleLabel.setAlignment(Pos.CENTER);
         titleSkeleton = Skeleton.block(220, 30);
-        titleSlotBox = new StackPane(titleLabel, titleSkeleton);
-        titleSlotBox.setAlignment(Pos.CENTER);
+        StackPane titleSlot = new StackPane(titleLabel, titleSkeleton);
+        titleSlot.setAlignment(Pos.CENTER);
 
         typeChip = new Label();
         typeChip.getStyleClass().add("av-chip");
@@ -438,128 +376,101 @@ public class PlayPage {
         hintLabel.setMaxWidth(Double.MAX_VALUE);
 
         versionBlock = buildVersionBlock();
-        VBox.setMargin(versionBlock, new Insets(6, 0, 0, 0));
+        VBox.setMargin(versionBlock, new Insets(8, 0, 0, 0));
         packBlock = buildPackBlock();
+        VBox.setMargin(packBlock, new Insets(8, 0, 0, 0));
         progressBox = buildProgressBox();
+        VBox.setMargin(progressBox, new Insets(8, 0, 0, 0));
         statusRow = buildStatusRow();
+        VBox.setMargin(statusRow, new Insets(4, 0, 0, 0));
 
-        VBox card = new VBox(12, head, rule, titleSlotBox, hintLabel, versionBlock, chipsRow, packBlock, progressBox, statusRow);
-        card.getStyleClass().add("neo-card");
+        VBox card = new VBox(6, eyebrow, titleSlot, chipsRow, hintLabel, versionBlock, packBlock, progressBox, statusRow);
+        card.getStyleClass().add("play-card");
         card.setAlignment(Pos.TOP_CENTER);
-        card.setMinWidth(340);
-        card.setPrefWidth(580);
-        card.setMaxWidth(660);
+        card.setMinWidth(320);
+        card.setPrefWidth(420);
+        card.setMaxWidth(480);
         card.setMaxHeight(Region.USE_PREF_SIZE);
 
-        // glowing corner brackets, like the reference art
-        SVGPath cornerTL = new SVGPath();
-        cornerTL.setContent("M0 30 L0 6 Q0 0 6 0 L30 0");
-        SVGPath cornerBR = new SVGPath();
-        cornerBR.setContent("M30 0 L30 24 Q30 30 24 30 L0 30");
-        for (SVGPath c : new SVGPath[]{cornerTL, cornerBR}) {
-            c.getStyleClass().add("neo-corner");
-            c.setMouseTransparent(true);
-        }
-        StackPane cardWrap = new StackPane(card, cornerTL, cornerBR);
-        cardWrap.setMaxHeight(Region.USE_PREF_SIZE);
-        StackPane.setAlignment(cornerTL, Pos.TOP_LEFT);
-        StackPane.setAlignment(cornerBR, Pos.BOTTOM_RIGHT);
-        StackPane.setMargin(cornerTL, new Insets(-2, 0, 0, -2));
-        StackPane.setMargin(cornerBR, new Insets(0, -2, -2, 0));
-
-        // ── PLAY ──
         playButton.getStyleClass().add("play-go");
         playButton.setAccessibleText("Play Minecraft");
-        SVGPath playIcon = new SVGPath();
+        javafx.scene.shape.SVGPath playIcon = new javafx.scene.shape.SVGPath();
         playIcon.setContent("M7 4 L19 12 L7 20 Z");
         playIcon.getStyleClass().add("home-btn-icon");
         playButton.setGraphic(playIcon);
-        playButton.setGraphicTextGap(14);
+        playButton.setGraphicTextGap(12);
         playButton.setDisable(true);
         playButton.setOnAction(e -> onPlayClicked());
         Region glow = new Region();
         glow.getStyleClass().add("play-go-glow");
         glow.setMouseTransparent(true);
         glow.visibleProperty().bind(playButton.disabledProperty().not());
-        StackPane.setMargin(glow, new Insets(-40, -70, -40, -70));
+        StackPane.setMargin(glow, new Insets(-36, -60, -36, -60));
         Motion.pulse(glow, 0.35, 0.9, Duration.millis(1400));
-        StackPane playStack = new StackPane(glow, playButton);
-        playStack.setMaxSize(Region.USE_PREF_SIZE, Region.USE_PREF_SIZE);
-        Rectangle diamondL = diamond();
-        Rectangle diamondR = diamond();
-        HBox playBox = new HBox(10, diamondL, playStack, diamondR);
-        playBox.setAlignment(Pos.CENTER);
+        StackPane playBox = new StackPane(glow, playButton);
         playBox.setMaxSize(Region.USE_PREF_SIZE, Region.USE_PREF_SIZE);
-        playBox.setPadding(new Insets(0, 8, 0, 8));
-        VBox centreCol = new VBox(20, cardWrap, playBox);
+        VBox centreCol = new VBox(18, card, playBox);
         centreCol.setAlignment(Pos.TOP_CENTER);
         centreCol.setPickOnBounds(false);
 
-        // ── player card (left) ── a real 3D bust (head + torso), draggable to turn, same engine as Astro Passport
-        avatarBox = new SkinModel3D(112, 112);
-        avatarBox.setBust(true);
+        // ── player card (left) ──
+        avatarBox = new StackPane();
         avatarBox.getStyleClass().add("play-avatar");
-        onlineDot = new Circle(8);
-        onlineDot.getStyleClass().setAll("neo-dot", "neo-dot-off");
-        StackPane avatarWrap = new StackPane(avatarBox, onlineDot);
-        avatarWrap.setMaxSize(Region.USE_PREF_SIZE, Region.USE_PREF_SIZE);
-        StackPane.setAlignment(onlineDot, Pos.TOP_RIGHT);
-        StackPane.setMargin(onlineDot, new Insets(-3, -3, 0, 0));
-
+        avatarBox.setMinSize(88, 88);
+        avatarBox.setPrefSize(88, 88);
+        avatarBox.setMaxSize(88, 88);
         avatarName = new Label();
         avatarName.getStyleClass().add("play-avatar-name");
         avatarName.setTextOverrun(OverrunStyle.ELLIPSIS);
         avatarName.setMaxWidth(Double.MAX_VALUE);
         avatarName.setAlignment(Pos.CENTER);
         avatarKind = new Label();
-        avatarKind.getStyleClass().add("neo-badge");
-        SVGPath crown = new SVGPath();
-        crown.setContent(IC_CROWN);
-        crown.getStyleClass().add("neo-crown");
-        avatarKind.setGraphic(crown);
-        avatarKind.setGraphicTextGap(8);
+        avatarKind.getStyleClass().add("play-avatar-kind");
         avatarKind.setTextOverrun(OverrunStyle.ELLIPSIS);
+        avatarKind.setMaxWidth(Double.MAX_VALUE);
+        avatarKind.setAlignment(Pos.CENTER);
+        VBox who = new VBox(8, avatarBox, avatarName, avatarKind);
+        who.setAlignment(Pos.CENTER);
+        who.setPadding(new Insets(18, 12, 10, 12));
 
-        // skin-model row (real value from the account: Classic / Slim)
+        // extra detail strip: session/skin-model chips, the account's UUID, and how many other
+        // saved accounts there are — real state pulled straight from the account store, nothing made up
+        sessionChip = new Label();
+        sessionChip.getStyleClass().add("av-chip");
         variantChip = new Label();
-        variantChip.getStyleClass().add("neo-field");
-        variantChip.setGraphic(ico(IC_MONITOR));
-        variantChip.setGraphicTextGap(12);
-        variantChip.setMaxWidth(Double.MAX_VALUE);
-        variantChip.setAlignment(Pos.CENTER_LEFT);
-
+        variantChip.getStyleClass().add("av-chip");
+        playerChips = new FlowPane(6, 6, sessionChip, variantChip);
+        playerChips.setAlignment(Pos.CENTER_LEFT);
         playerUuidLabel = new Label();
-        playerUuidLabel.getStyleClass().add("neo-uuid");
+        playerUuidLabel.getStyleClass().add("play-rail-sub");
         playerUuidLabel.setTextOverrun(OverrunStyle.ELLIPSIS);
         playerUuidLabel.setMaxWidth(Double.MAX_VALUE);
-        playerUuidLabel.setAlignment(Pos.CENTER);
-
-        AvButton manage = new AvButton("Manage Account", AvButton.Kind.GHOST);
-        manage.getStyleClass().addAll("neo-pill", "neo-pill-sm");
-        manage.setGraphic(ico(IC_REFRESH));
-        manage.setGraphicTextGap(10);
-        manage.setMaxWidth(Double.MAX_VALUE);
-        manage.setOnAction(e -> { if (navigator != null) navigator.accept(NavPage.ACCOUNTS); });
-
         playerOtherLabel = new Label();
         playerOtherLabel.getStyleClass().add("play-rail-sub");
         playerOtherLabel.setWrapText(true);
         playerOtherLabel.setMaxWidth(Double.MAX_VALUE);
-        playerOtherLabel.setAlignment(Pos.CENTER);
-        playerOtherLabel.setTextAlignment(javafx.scene.text.TextAlignment.CENTER);
+        VBox detailStrip = new VBox(6, playerChips, playerUuidLabel, playerOtherLabel);
+        detailStrip.getStyleClass().add("play-rail-strip");
+        detailStrip.setPadding(new Insets(10, 12, 12, 12));
 
-        VBox playerCard = new VBox(10, avatarWrap, avatarName, avatarKind, variantChip, playerUuidLabel, manage, playerOtherLabel);
-        playerCard.getStyleClass().add("neo-card");
+        VBox playerCard = new VBox(who, detailStrip);
+        playerCard.getStyleClass().add("play-rail-tile");
         playerCard.setAlignment(Pos.TOP_CENTER);
-        playerCard.setAccessibleText("Playing account");
+        playerCard.setCursor(javafx.scene.Cursor.HAND);
+        playerCard.setFocusTraversable(true);
+        playerCard.setAccessibleText("Playing account, open accounts");
+        playerCard.setOnMouseClicked(e -> { if (navigator != null) navigator.accept(NavPage.ACCOUNTS); });
+        playerCard.setOnKeyPressed(e -> {
+            if ((e.getCode() == KeyCode.ENTER || e.getCode() == KeyCode.SPACE) && navigator != null) navigator.accept(NavPage.ACCOUNTS);
+        });
         VBox leftCol = new VBox(playerCard);
-        leftCol.setMinWidth(252);
-        leftCol.setPrefWidth(252);
-        leftCol.setMaxWidth(252);
+        leftCol.setMinWidth(210);
+        leftCol.setPrefWidth(210);
+        leftCol.setMaxWidth(210);
 
         // ── rank card (right) ──
-        rankCard = new VBox(8);
-        rankCard.getStyleClass().add("neo-card");
+        rankCard = new VBox(6);
+        rankCard.getStyleClass().add("play-rank");
         rankCard.setAlignment(Pos.TOP_CENTER);
         rankCard.setCursor(javafx.scene.Cursor.HAND);
         rankCard.setFocusTraversable(true);
@@ -569,9 +480,9 @@ public class PlayPage {
             if ((e.getCode() == KeyCode.ENTER || e.getCode() == KeyCode.SPACE) && navigator != null) navigator.accept(NavPage.RANKS);
         });
         VBox rightCol = new VBox(rankCard);
-        rightCol.setMinWidth(252);
-        rightCol.setPrefWidth(252);
-        rightCol.setMaxWidth(252);
+        rightCol.setMinWidth(210);
+        rightCol.setPrefWidth(210);
+        rightCol.setMaxWidth(210);
 
         BorderPane content = new BorderPane();
         content.getStyleClass().add("play-stage-content");
@@ -581,18 +492,15 @@ public class PlayPage {
         BorderPane.setAlignment(leftCol, Pos.TOP_LEFT);
         BorderPane.setAlignment(centreCol, Pos.TOP_CENTER);
         BorderPane.setAlignment(rightCol, Pos.TOP_RIGHT);
-        BorderPane.setMargin(centreCol, new Insets(40, 20, 0, 20));
         // Narrow window: drop the side cards so the centre card keeps its room.
         stage.widthProperty().addListener((o, was, w) -> {
             double x = w.doubleValue();
-            setShown(leftCol, x >= 980);
-            setShown(rightCol, x >= 980);
+            setShown(leftCol, x >= 900);
+            setShown(rightCol, x >= 900);
         });
 
         stage.getChildren().addAll(art, scrim, content);
         Rectangle clip = new Rectangle();
-        clip.setArcWidth(52);
-        clip.setArcHeight(52);
         clip.widthProperty().bind(stage.widthProperty());
         clip.heightProperty().bind(stage.heightProperty());
         stage.setClip(clip);
@@ -609,15 +517,6 @@ public class PlayPage {
 
         VBox panel = new VBox(16, stage, logBox);
         return panel;
-    }
-
-    /** Small glowing diamond flanking the PLAY button. Dims with the button when it is disabled. */
-    private Rectangle diamond() {
-        Rectangle r = new Rectangle(13, 13);
-        r.setRotate(45);
-        r.getStyleClass().add("neo-diamond");
-        r.opacityProperty().bind(javafx.beans.binding.Bindings.when(playButton.disabledProperty()).then(0.35).otherwise(1.0));
-        return r;
     }
 
     // ── local version info (Java requirement, jar size, mods folder), read in the background ──
@@ -702,44 +601,101 @@ public class PlayPage {
         Account acct = resolveActiveAccount();
         String name = acct != null && acct.username != null ? acct.username : "No account";
         avatarName.setText(name);
-        avatarKind.setText(acct != null ? accountKind(acct) + " Account" : "Not signed in");
-        String key = acct == null ? "" : acct.id + "|" + name;
-        if (!key.equals(avatarKey)) {
+        avatarKind.setText(acct != null ? accountKind(acct).toUpperCase() + " ACCOUNT" : "NOT SIGNED IN");
+        String skinSrc = null;
+        if (acct != null && acct.offlineSkinId != null && !acct.offlineSkinId.isBlank()) {
+            java.nio.file.Path local = new com.astrolauncher.skins.SkinLibrary().pngPath(acct.offlineSkinId);
+            if (Files.isRegularFile(local)) skinSrc = local.toUri().toString();
+        }
+        if (skinSrc == null && acct != null && acct.skinUrl != null && !acct.skinUrl.isBlank()) skinSrc = acct.skinUrl;
+        final String src = skinSrc;
+        String key = acct == null ? "" : acct.id + "|" + src + "|" + name;
+        if (!(key.equals(avatarKey) && !avatarBox.getChildren().isEmpty())) {
             avatarKey = key;
-            if (acct == null) {
-                avatarBox.showEmpty("No account");
-            } else {
-                avatarBox.showLoading();
-                final Account forKey = acct;
-                PlayerSkinSource.load(() -> forKey).whenComplete((prepared, err) -> Platform.runLater(() -> {
-                    if (!key.equals(avatarKey)) return;   // account changed again before this resolved
-                    if (err != null || prepared == null) { avatarBox.showEmpty("Skin unavailable"); return; }
-                    avatarBox.show(prepared);
-                }));
+            avatarBox.getChildren().setAll(initialTile(name));
+            if (src != null) {
+                com.astrolauncher.ui.kit.SkinFace.load(src, head -> {
+                    if (!key.equals(avatarKey) || head == null) return;
+                    ImageView iv = new ImageView(head);   // 160px face drawn at 80px: sharp blocks, also on HiDPI screens
+                    iv.setFitWidth(80);
+                    iv.setFitHeight(80);
+                    iv.setSmooth(true);
+                    avatarBox.getChildren().setAll(iv);
+                });
             }
         }
 
-        // online dot: green when the session is usable, amber when a Microsoft sign-in has expired
-        boolean expired = acct != null && acct.type == Account.Type.MICROSOFT && !acct.isMinecraftTokenValid();
-        onlineDot.getStyleClass().setAll("neo-dot", acct == null ? "neo-dot-off" : expired ? "neo-dot-warn" : "neo-dot-ok");
-
-        // skin arm model, when known
+        // session status (Microsoft accounts only — whether the saved sign-in still works) and the
+        // skin's arm model, when known
+        if (acct != null && acct.type == Account.Type.MICROSOFT) {
+            boolean valid = acct.isMinecraftTokenValid();
+            sessionChip.setText(valid ? "SIGNED IN" : "SIGN-IN EXPIRED");
+            sessionChip.getStyleClass().setAll("av-chip", valid ? "play-chip-ok" : "play-chip-warn");
+            setShown(sessionChip, true);
+        } else {
+            setShown(sessionChip, false);
+        }
         String variant = acct == null ? null
                 : (acct.type == Account.Type.OFFLINE ? acct.offlineSkinVariant : acct.skinVariant);
-        variantChip.setText(variant == null ? "" : (variant.equalsIgnoreCase("slim") ? "Slim Model" : "Classic Model"));
+        variantChip.setText(variant == null ? "" : (variant.equalsIgnoreCase("slim") ? "SLIM MODEL" : "CLASSIC MODEL"));
         setShown(variantChip, variant != null);
+        setShown(playerChips, acct != null && (sessionChip.isVisible() || variantChip.isVisible()));
 
         if (acct != null && acct.minecraftUuid != null && !acct.minecraftUuid.isBlank()) {
-            playerUuidLabel.setText("UUID: " + acct.minecraftUuid);
+            playerUuidLabel.setText("UUID " + acct.minecraftUuid);
             setShown(playerUuidLabel, true);
         } else {
             setShown(playerUuidLabel, false);
         }
 
+        boolean hasAstro = com.astrolauncher.service.AccountChoice.astro(appContext) != null;
+        boolean hasMs = com.astrolauncher.service.AccountChoice.preferredMicrosoft(appContext) != null;
         if (acct == null) {
-            playerOtherLabel.setText("Sign in with Astro or Microsoft \u2014 open Accounts.");
+            playerOtherLabel.setText("Sign in with Astro or Microsoft \u2014 click to open Accounts.");
+        } else if (hasAstro && hasMs) {
+            playerOtherLabel.setText(acct.type == Account.Type.MICROSOFT
+                    ? "Click to switch to your Astro account." : "Click to switch to your Microsoft account.");
+        } else {
+            playerOtherLabel.setText("Click to manage this account.");
         }
-        setShown(playerOtherLabel, acct == null);
+    }
+
+    /** Fallback avatar: the first letter on a colour derived from the name. */
+    private static Label initialTile(String name) {
+        String letter = name == null || name.isBlank() ? "?" : name.substring(0, 1).toUpperCase();
+        Label l = new Label(letter);
+        l.getStyleClass().add("play-avatar-initial");
+        return l;
+    }
+
+    /** Loads a skin PNG in the background and hands back its 8x8 face (hat layer composited on top). */
+    private static void loadHead(String url, Consumer<Image> done) {
+        Image cached = HEAD_CACHE.get(url);
+        if (cached != null) { done.accept(cached); return; }
+        try {
+            Image skin = new Image(url, true);
+            Runnable finish = () -> {
+                if (skin.isError() || skin.getWidth() < 64) { done.accept(null); return; }
+                PixelReader pr = skin.getPixelReader();
+                if (pr == null) { done.accept(null); return; }
+                WritableImage head = new WritableImage(8, 8);
+                var pw = head.getPixelWriter();
+                for (int y = 0; y < 8; y++) {
+                    for (int x = 0; x < 8; x++) {
+                        int base = pr.getArgb(8 + x, 8 + y);
+                        int hat = pr.getArgb(40 + x, 8 + y);
+                        pw.setArgb(x, y, ((hat >>> 24) & 0xFF) > 0 ? hat : base | 0xFF000000);
+                    }
+                }
+                HEAD_CACHE.put(url, head);
+                done.accept(head);
+            };
+            if (skin.getProgress() >= 1.0) finish.run();
+            else skin.progressProperty().addListener((o, was, now) -> { if (now.doubleValue() >= 1.0) finish.run(); });
+            skin.errorProperty().addListener((o, was, err) -> { if (err) done.accept(null); });
+        } catch (Exception ex) {
+            done.accept(null);
+        }
     }
 
     // ── rank card (right) ────────────────────────────────────────────────────
@@ -747,14 +703,13 @@ public class PlayPage {
     /** Rebuilds the right-hand rank card: badge image, rank name, AP and progress to the next rank. */
     private void renderRank(RankSnapshot snap) {
         if (rankCard == null) return;
-        Label kicker = new Label("GLOBAL RANK", ico(IC_GLOBE));
-        kicker.setGraphicTextGap(10);
-        kicker.getStyleClass().add("neo-kicker");
+        Label kicker = new Label("GLOBAL RANK");
+        kicker.getStyleClass().add("av-section-title");
         kicker.setMaxWidth(Double.MAX_VALUE);
         kicker.setAlignment(Pos.CENTER_LEFT);
 
         RankStanding st = snap.standing();
-        RankBadge badge = new RankBadge(st.tier(), st.division(), 124, true);
+        RankBadge badge = new RankBadge(st.tier(), st.division(), 92, true);
         if (!snap.signedIn()) badge.setOpacity(0.4);
         String accent = RankBadge.accent(st.tier());
 
@@ -791,7 +746,7 @@ public class PlayPage {
     private VBox buildVersionBlock() {
         versionBox.getStyleClass().add("play-select");
         versionBox.setAccessibleText("Minecraft version");
-        versionBox.setPromptText("Select a version to play\u2026");
+        versionBox.setPromptText("Select version");
         versionBox.setConverter(new javafx.util.StringConverter<>() {
             @Override public String toString(VersionManifest.VersionEntry v) {
                 return v == null ? "" : v.id + "  (" + v.type + ")";
@@ -804,11 +759,11 @@ public class PlayPage {
         showSnapshotsBox.setOnAction(e -> applyVersionFilter());
         showModdedBox.setSelected(true);
         showModdedBox.setOnAction(e -> applyVersionFilter());
-        HBox filterRow = new HBox(8, showSnapshotsBox, showModdedBox);
+        HBox filterRow = new HBox(6, showSnapshotsBox, showModdedBox);
         filterRow.setAlignment(Pos.CENTER);
 
         versionBox.setMaxWidth(Double.MAX_VALUE);
-        versionSkeleton = Skeleton.block(0, 54);
+        versionSkeleton = Skeleton.block(0, 44);
         pickerRow = new StackPane(versionBox, versionSkeleton);
         pickerRow.setAlignment(Pos.CENTER);
 
@@ -828,25 +783,13 @@ public class PlayPage {
         errorHolder = new VBox();
         errorHolder.setAlignment(Pos.CENTER);
 
-        refreshButton = new AvButton("Refresh", AvButton.Kind.GHOST);
-        refreshButton.getStyleClass().add("neo-pill");
-        refreshButton.setGraphic(ico(IC_REFRESH));
-        refreshButton.setGraphicTextGap(10);
-        refreshButton.setAccessibleText("Reload the version list");
-        refreshButton.setOnAction(e -> loadVersions());
-
-        installLoaderButton.setText("Modded Loader  \u203A");
-        installLoaderButton.getStyleClass().add("neo-pill");
-        installLoaderButton.setGraphic(ico(IC_PUZZLE));
-        installLoaderButton.setGraphicTextGap(10);
+        installLoaderButton.getStyleClass().add("play-row-btn");
+        installLoaderButton.setMaxWidth(Double.MAX_VALUE);
         installLoaderButton.setAccessibleText("Install Fabric, Quilt, NeoForge or Forge");
         installLoaderButton.setTooltip(new Tooltip("Install Fabric, Quilt, NeoForge or Forge for a Minecraft version"));
         installLoaderButton.setOnAction(e -> openLoaderInstaller());
 
-        HBox actions = new HBox(14, refreshButton, installLoaderButton);
-        actions.setAlignment(Pos.CENTER);
-
-        return new VBox(14, pickerRow, actions, filterRow, noticeRow, errorHolder);
+        return new VBox(10, pickerRow, filterRow, installLoaderButton, noticeRow, errorHolder);
     }
 
     /** Opens the built-in mod loader installer. */
@@ -907,9 +850,7 @@ public class PlayPage {
         phaseChip.getStyleClass().add("av-chip");
         retryLaunchButton.getStyleClass().add("play-row-btn");
         retryLaunchButton.setOnAction(e -> onPlayClicked());
-        viewCrashReportButton.getStyleClass().add("play-row-btn");
-        viewCrashReportButton.setOnAction(e -> showCrashReportDialog());
-        HBox row = new HBox(10, phaseChip, statusLabel, retryLaunchButton, viewCrashReportButton);
+        HBox row = new HBox(10, phaseChip, statusLabel, retryLaunchButton);
         row.setAlignment(Pos.CENTER);
         return row;
     }
@@ -926,7 +867,7 @@ public class PlayPage {
         setShown(tabContent, activeTab != Tab.VERSIONS);
 
         // ── title / hint ──
-        eyebrow.setText(packTab ? "Modpack" : "Minecraft Version");
+        eyebrow.setText(packTab ? "MODPACK" : "MINECRAFT VERSION");
         boolean titleLoading = !packTab && versionsLoading;
         String title;
         if (packTab) {
@@ -942,7 +883,6 @@ public class PlayPage {
         titleLabel.setText(title);
         titleLabel.setVisible(!titleLoading);
         titleSkeleton.setVisible(titleLoading);
-        setShown(titleSlotBox, packTab);   // the picker already shows the chosen version
         hintLabel.setText("Modpacks you download from the Mods page appear below. Pick one, then press Play.");
         setShown(hintLabel, packTab && selectedModpack == null);
 
@@ -955,8 +895,6 @@ public class PlayPage {
         versionBox.setVisible(!versionsLoading);
         versionBox.setDisable(launching);
         installLoaderButton.setDisable(launching);
-        refreshButton.setDisable(launching || versionsLoading);
-        setShown(refreshButton, pickerVisible);
         setShown(installLoaderButton, pickerVisible && !versionsLoading);
         showSnapshotsBox.setDisable(launching || versionsLoading);
         showModdedBox.setDisable(launching || versionsLoading);
@@ -976,7 +914,6 @@ public class PlayPage {
         statusLabel.setManaged(hasStatus);
         boolean showRetry = launchFailed && !launching;
         setShown(retryLaunchButton, showRetry);
-        setShown(viewCrashReportButton, lastCrashReport != null && !launching);
 
         String chip = null;
         String chipClass = null;
@@ -1664,9 +1601,7 @@ public class PlayPage {
                     match.type = "release";
                 }
                 selectedModpackVersion = match;
-                com.astrolauncher.modpack.ModpackSupport.PackInfo shown =
-                        com.astrolauncher.modpack.ModpackSupport.read(pack.path, pack.type);
-                modpackVersionLabel.setText(shown != null ? shown.describe() : detectedId);
+                modpackVersionLabel.setText(detectedId);
                 refreshChrome();
             });
         });
@@ -1675,9 +1610,6 @@ public class PlayPage {
         /** Best-effort detection of a modpack's target MC version from its own files. */
     private String detectModpackMcVersion(InstalledModpack pack) {
         try {
-            com.astrolauncher.modpack.ModpackSupport.PackInfo info =
-                    com.astrolauncher.modpack.ModpackSupport.read(pack.path, pack.type);
-            if (info != null && info.mcVersion() != null) return info.mcVersion();
             if ("mrpack".equals(pack.type) || ("zip".equals(pack.type) && isMrpackZip(pack.path))) {
                 return readMcVersionFromMrpack(pack.path);
             } else if ("folder".equals(pack.type)) {
@@ -1807,55 +1739,34 @@ public class PlayPage {
         }
         if (!guardMinecraftDir()) return;
 
-        final InstalledModpack pack = selectedModpack;
-        final com.astrolauncher.modpack.ModpackSupport.PackInfo info =
-                com.astrolauncher.modpack.ModpackSupport.read(pack.path, pack.type);
-
         lockUI();
-        statusLabel.setText("Preparing modpack: " + pack.displayName + " on MC " + mcVersion.id);
-        AppLogger.get().info(TAG, "Launching modpack " + pack.displayName
-                + " (" + pack.type + ") " + (info != null ? info.describe() : mcVersion.id));
+        statusLabel.setText("Preparing modpack: " + selectedModpack.displayName + " on MC " + mcVersion.id);
+        AppLogger.get().info(TAG, "Launching modpack " + selectedModpack.displayName
+                + " (" + selectedModpack.type + ") with MC " + mcVersion.id);
 
-        if (loaderService == null) loaderService = new LoaderService(appContext.launchService);
-        final LoaderService loaders = loaderService;
-        final com.astrolauncher.model.LauncherSettings settings = appContext.settings;
+        // For .mrpack / zip packs the game directory is set to the pack's own folder so
+        // per-pack saves, configs and mods stay separate from vanilla.  For folder-based
+        // packs the folder itself becomes the game directory.
+        String gameDir = appContext.settings.minecraftDirectory;
+        com.astrolauncher.model.LaunchProfile profile = new com.astrolauncher.model.LaunchProfile();
+        profile.id = "modpack-" + selectedModpack.displayName;
+        profile.name = selectedModpack.displayName;
+        profile.versionId = mcVersion.id;
+        profile.gameDirectoryOverride = gameDir;  // modpack mods live alongside MC data for now
 
-        // Build the pack's own game folder (mods, configs), install its loader, then launch the
-        // loader's version, not plain vanilla (which is why the pack's mods never loaded).
-        CompletableFuture<Process> launch = CompletableFuture
-                .supplyAsync(() -> {
-                    try {
-                        return com.astrolauncher.modpack.ModpackSupport.prepare(pack.path, pack.type, pack.displayName,
-                                info, settings, loaders, appContext.launchService,
-                                this::onStatusUpdate, this::onGameOutput, this::onDownloadTask);
-                    } catch (IOException e) {
-                        throw new java.util.concurrent.CompletionException(e);
-                    }
-                }, appContext.launchService.getBackgroundExecutor())
-                .thenCompose(prep -> {
-                    if (prep.warning() != null) Platform.runLater(() -> statusLabel.setText(prep.warning()));
-                    com.astrolauncher.model.LaunchProfile profile = new com.astrolauncher.model.LaunchProfile();
-                    profile.id = "modpack-" + pack.displayName;
-                    profile.name = pack.displayName;
-                    profile.gameDirectoryOverride = prep.gameDir().toString();
-                    String versionId = prep.versionId() != null ? prep.versionId() : mcVersion.id;
-                    profile.versionId = versionId;
-                    settings.defaultVersionId = versionId;
-                    appContext.settingsRepository.save(settings);
+        appContext.settings.defaultVersionId = mcVersion.id;
+        appContext.settingsRepository.save(appContext.settings);
 
-                    if (prep.modded()) {
-                        return com.astrolauncher.store.CapeSupport.prepare(settings, versionId, resolveActiveAccount())
-                                .thenCompose(ignored -> appContext.launchService.installAndLaunchLocal(
-                                        versionId, settings, profile, resolveActiveAccount(),
-                                        appContext.microsoftAuthService,
-                                        this::onDownloadTask, this::onGameOutput, this::onStatusUpdate));
-                    }
-                    return appContext.launchService.installAndLaunch(
-                            mcVersion, settings, profile, resolveActiveAccount(),
-                            appContext.microsoftAuthService,
-                            this::onDownloadTask, this::onGameOutput, this::onStatusUpdate);
-                });
-        launch.whenComplete((process, ex) -> Platform.runLater(() -> handleLaunchResult(process, ex)));
+        appContext.launchService.installAndLaunch(
+                mcVersion,
+                appContext.settings,
+                profile,
+                resolveActiveAccount(),
+                appContext.microsoftAuthService,
+                this::onDownloadTask,
+                this::onGameOutput,
+                this::onStatusUpdate
+        ).whenComplete((process, ex) -> Platform.runLater(() -> handleLaunchResult(process, ex)));
     }
 
         private boolean guardMinecraftDir() {
@@ -1874,11 +1785,7 @@ public class PlayPage {
     /** Presentation only: switches the panel to its "launching" state with an indeterminate progress bar. */
     private void lockUI() {
         launchStartMs = System.currentTimeMillis();
-<<<<<<< HEAD
-        synchronized (recentOutput) { recentOutput.clear(); }
-=======
         synchronized (outputTail) { outputTail.clear(); }
->>>>>>> origin/main
         startAutomaticBackup();
         phase = Phase.LAUNCHING;
         launchFailed = false;
@@ -1889,19 +1796,6 @@ public class PlayPage {
         outputArea.clear();
         logShown = false;
         refreshChrome();
-    }
-
-    /** World backup at launch (when due). Runs beside the install/launch, never blocks it, never touches a running game. */
-    private void startAutomaticBackup() {
-        appContext.launchService.getBackgroundExecutor().execute(() -> {
-            com.astrolauncher.backup.BackupService.BatchResult r = com.astrolauncher.backup.AutoBackup.runIfDue(appContext.settings, appContext.settingsRepository);
-            if (r != null && !r.backedUp().isEmpty()) {
-                try {
-                    com.astrolauncher.notify.NotificationCenter.get().post("Worlds backed up",
-                            r.backedUp().size() + (r.backedUp().size() == 1 ? " world was" : " worlds were") + " backed up before launch.");
-                } catch (RuntimeException ignored) { }
-            }
-        });
     }
 
     private void handleLaunchResult(Process process, Throwable ex) {
@@ -1922,22 +1816,11 @@ public class PlayPage {
             logShown = true;
             statusLabel.setText("Minecraft is running (PID " + process.pid() + ")");
             refreshChrome();
-            synchronized (recentOutput) { recentOutput.clear(); }
-            lastCrashReport = null; // this run hasn't crashed (yet) - don't show a stale report from a previous run
-            String launchedVersionId = versionBox.getValue() != null ? versionBox.getValue().id : null;
             process.onExit().thenAccept(finished -> Platform.runLater(() -> {
                 if (phase == Phase.RUNNING) phase = Phase.READY;
-                int exitCode = finished.exitValue();
-                statusLabel.setText("Minecraft exited with code " + exitCode);
+                statusLabel.setText("Minecraft exited with code " + finished.exitValue());
                 refreshChrome();
-<<<<<<< HEAD
-                // 0 = normal quit (player closed the game); anything else is worth a look.
-                if (exitCode != 0) {
-                    analyzeCrashAndNotify(launchedVersionId, exitCode);
-                }
-=======
                 if (finished.exitValue() != 0) analyzeExit(finished.exitValue());
->>>>>>> origin/main
             }));
         }
     }
@@ -1962,79 +1845,13 @@ public class PlayPage {
     }
 
         private void onGameOutput(String line) {
-<<<<<<< HEAD
-        synchronized (recentOutput) {
-            recentOutput.addLast(line);
-            while (recentOutput.size() > MAX_RECENT_OUTPUT_LINES) recentOutput.removeFirst();
-=======
         synchronized (outputTail) {
             outputTail.addLast(line);
             while (outputTail.size() > OUTPUT_TAIL_LINES) outputTail.removeFirst();
->>>>>>> origin/main
         }
         Platform.runLater(() -> outputArea.appendText(line + "\n"));
     }
 
-<<<<<<< HEAD
-    /**
-     * Runs Astro Crash Analyzer over the crash report, latest.log and captured output tail after a
-     * non-zero exit, and posts a notification with its best guess. Never blocks the FX thread; never
-     * claims a cause the analyzer didn't actually find. Stays quiet when the player simply killed a
-     * long-running game (no crash report written, ran a while, nothing but a generic finding) rather
-     * than notifying on every ordinary alt-F4.
-     */
-    private void analyzeCrashAndNotify(String versionId, int exitCode) {
-        List<String> capturedOutput;
-        synchronized (recentOutput) {
-            capturedOutput = new ArrayList<>(recentOutput);
-        }
-        final long startedAt = launchStartMs;
-        appContext.modManager.scanInstalledMods(appContext.settings.minecraftDirectory)
-                .exceptionally(ex -> java.util.List.of())
-                .thenApplyAsync(mods -> {
-                    com.astrolauncher.model.LauncherSettings s = appContext.settings;
-                    Path mc = com.astrolauncher.diagnostics.DiagnosticsSupport.minecraftDir(s);
-                    var located = com.astrolauncher.diagnostics.CrashReportLocator.find(mc, startedAt);
-                    Integer required = com.astrolauncher.diagnostics.DiagnosticsSupport.requiredJava(mc, versionId);
-                    com.astrolauncher.model.JavaInstallation java = appContext.launchService.findJava(s, required == null ? 8 : required);
-                    List<String> modNames = mods.stream().map(m -> m.fileName).toList();
-                    var input = new com.astrolauncher.diagnostics.CrashAnalyzer.Input(exitCode, versionId,
-                            com.astrolauncher.diagnostics.DiagnosticsSupport.loaderOf(versionId),
-                            java == null ? null : java.majorVersion, required, s.maxRamMb,
-                            com.astrolauncher.util.MemoryAdvisor.totalSystemMb(), capturedOutput,
-                            located.crashReport(), located.latestLog(), modNames);
-                    var report = com.astrolauncher.diagnostics.CrashAnalyzer.analyze(input);
-                    long ranMs = System.currentTimeMillis() - startedAt;
-                    boolean looksLikeUserClosedIt = located.crashReportFile() == null && ranMs > 120_000
-                            && report.findings().stream().allMatch(f -> f.id().equals("unknown") || f.id().equals("native-crash"));
-                    return looksLikeUserClosedIt ? null : new Object[]{report, located.crashReportFile()};
-                }, appContext.launchService.getBackgroundExecutor())
-                .thenAccept(result -> Platform.runLater(() -> {
-                    if (result == null) return;   // quiet: looked like a normal quit, not a crash
-                    lastCrashReport = (com.astrolauncher.diagnostics.CrashAnalyzer.Report) result[0];
-                    lastCrashReportFile = (Path) result[1];
-                    refreshChrome();
-                    String headline = lastCrashReport.hasFindings()
-                            ? lastCrashReport.findings().get(0).title()
-                            : "The cause wasn't recognized automatically \u2014 tap for details.";
-                    com.astrolauncher.notify.NotificationCenter.get().post("Minecraft stopped unexpectedly", headline);
-                }));
-    }
-
-    /** The most recent Astro Crash Analyzer result, if any, for the "view crash report" button. */
-    private com.astrolauncher.diagnostics.CrashAnalyzer.Report lastCrashReport;
-    private Path lastCrashReportFile;
-
-    /** Full plain-text crash report for the last non-zero exit, or null if nothing has crashed yet. */
-    public String lastCrashReportText() {
-        return lastCrashReport == null ? null : lastCrashReport.toText();
-    }
-
-    /** Shows the last crash analysis in the shared Astro Health/Crash dialog, same as everywhere else it's shown. */
-    private void showCrashReportDialog() {
-        if (lastCrashReport == null) return;
-        com.astrolauncher.ui.kit.DiagnosticsDialog.showCrash(lastCrashReport, lastCrashReportFile);
-=======
     /** World backup at launch (when due). Runs beside the install/launch, never blocks it, never touches a running game. */
     private void startAutomaticBackup() {
         appContext.launchService.getBackgroundExecutor().execute(() -> {
@@ -2081,7 +1898,6 @@ public class PlayPage {
                 AppLogger.get().warn(TAG, "Crash analysis failed: " + t);
             }
         });
->>>>>>> origin/main
     }
 
         private void onStatusUpdate(String message) {

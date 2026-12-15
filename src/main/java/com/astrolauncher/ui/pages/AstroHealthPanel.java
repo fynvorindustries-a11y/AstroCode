@@ -1,13 +1,8 @@
 package com.astrolauncher.ui.pages;
 
-<<<<<<< HEAD
-import com.astrolauncher.diagnostics.AstroHealth;
-import com.astrolauncher.diagnostics.DiagnosticsSupport;
-=======
 import com.astrolauncher.health.AstroHealthService;
 import com.astrolauncher.health.HealthCheckResult;
 import com.astrolauncher.health.HealthStatus;
->>>>>>> origin/main
 import com.astrolauncher.ui.AppContext;
 import com.astrolauncher.ui.Motion;
 import javafx.animation.Interpolator;
@@ -267,11 +262,7 @@ final class AstroHealthPanel {
         spinner.setManaged(true);
         setChip("Checking\u2026", "rgba(255,255,255,0.10)", "#cfe0ff", "rgba(255,255,255,0.18)");
         CompletableFuture
-<<<<<<< HEAD
-                .supplyAsync(() -> DiagnosticsSupport.runHealthCheck(ctx))
-=======
                 .supplyAsync(() -> new AstroHealthService().runGeneralChecks(ctx.settings))
->>>>>>> origin/main
                 .whenComplete((results, err) -> Platform.runLater(() -> {
                     run.setDisable(false);
                     spinner.setVisible(false);
@@ -285,18 +276,6 @@ final class AstroHealthPanel {
                     int pass = 0;
                     int warns = 0;
                     int fails = 0;
-<<<<<<< HEAD
-                    List<Node> rows = new ArrayList<>();
-                    for (AstroHealth.Check c : results) {
-                        switch (c.status()) {
-                            case FAIL -> fails++;
-                            case WARN -> warns++;
-                            case OK -> pass++;
-                        }
-                        rows.add(resultRow(c));
-                    }
-                    showScore(pass, 0, warns, fails);
-=======
                     int info = 0;
                     List<Node> rows = new ArrayList<>();
                     for (HealthCheckResult r : results) {
@@ -309,7 +288,6 @@ final class AstroHealthPanel {
                         rows.add(resultRow(r));
                     }
                     showScore(pass, info, warns, fails);
->>>>>>> origin/main
                     resultsBox.getChildren().setAll(rows);
                     Motion.staggerIn(rows, 10, Duration.millis(160));
                 }));
@@ -443,15 +421,6 @@ final class AstroHealthPanel {
         return l;
     }
 
-<<<<<<< HEAD
-    private Node resultRow(AstroHealth.Check c) {
-        String glyph;
-        String accent;
-        switch (c.status()) {
-            case FAIL -> { glyph = "\u2716"; accent = "#ff8a80"; }
-            case WARN -> { glyph = "!";      accent = "#ffcf66"; }
-            case OK   -> { glyph = "\u2714"; accent = MINT; }
-=======
     private Node resultRow(HealthCheckResult r) {
         String glyph;
         String accent;
@@ -459,7 +428,6 @@ final class AstroHealthPanel {
             case FAIL -> { glyph = "\u2716"; accent = "#ff8a80"; }
             case WARN -> { glyph = "!";      accent = "#ffcf66"; }
             case PASS -> { glyph = "\u2714"; accent = MINT; }
->>>>>>> origin/main
             default   -> { glyph = "i";      accent = "#8ec5ff"; }
         }
         Region bar = new Region();
@@ -476,16 +444,6 @@ final class AstroHealthPanel {
                 + "-fx-border-color: " + accent + "; -fx-border-radius: 99; -fx-border-width: 1.2;");
         badge.setEffect(new DropShadow(10, 0, 0, Color.web(accent, 0.4)));
 
-<<<<<<< HEAD
-        Label title = new Label(c.title());
-        title.setStyle(font(15, "bold") + "-fx-text-fill: " + TEXT + ";");
-        Label message = new Label(c.detail());
-        message.setWrapText(true);
-        message.setStyle(font(13, "normal") + "-fx-text-fill: #c3d5f1;");
-        VBox text = new VBox(3, title, message);
-        if (c.recommendation() != null && !c.recommendation().isBlank()) {
-            Label rec = new Label(c.recommendation());
-=======
         Label title = new Label(r.title);
         title.setStyle(font(15, "bold") + "-fx-text-fill: " + TEXT + ";");
         Label message = new Label(r.message);
@@ -494,7 +452,6 @@ final class AstroHealthPanel {
         VBox text = new VBox(3, title, message);
         if (r.recommendation != null && !r.recommendation.isBlank()) {
             Label rec = new Label(r.recommendation);
->>>>>>> origin/main
             rec.setWrapText(true);
             rec.setStyle(font(12, "normal") + "-fx-text-fill: " + accent + ";");
             text.getChildren().add(rec);

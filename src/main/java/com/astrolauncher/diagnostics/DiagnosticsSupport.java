@@ -1,15 +1,7 @@
 package com.astrolauncher.diagnostics;
 
-<<<<<<< HEAD
-import com.astrolauncher.model.JavaInstallation;
 import com.astrolauncher.model.LauncherSettings;
 import com.astrolauncher.model.manifest.VersionDetail;
-import com.astrolauncher.ui.AppContext;
-import com.astrolauncher.util.MemoryAdvisor;
-=======
-import com.astrolauncher.model.LauncherSettings;
-import com.astrolauncher.model.manifest.VersionDetail;
->>>>>>> origin/main
 import com.astrolauncher.util.PathResolver;
 import com.google.gson.Gson;
 
@@ -43,28 +35,6 @@ public final class DiagnosticsSupport {
         return PathResolver.launcherDataDir().resolve("backups");
     }
 
-<<<<<<< HEAD
-    /**
-     * Runs Astro Health exactly the way Settings does: same Java-detection fallback, same inputs. Callers that
-     * show the result in a different shell (Labs' own panel, for instance) should use this instead of
-     * rebuilding the {@link AstroHealth.Input} themselves, so the two places can never silently disagree about
-     * what "healthy" means. Safe to call off the UI thread; does not touch the UI itself.
-     */
-    public static List<AstroHealth.Check> runHealthCheck(AppContext ctx) {
-        LauncherSettings settings = ctx.settings;
-        Path mc = minecraftDir(settings);
-        String versionId = settings.defaultVersionId;
-        Integer required = requiredJava(mc, versionId);
-        // Prefer a Java that satisfies the version; if there is none, still report the best one that exists
-        // so the result says "Java 17 is installed but this needs 21" instead of "no Java".
-        JavaInstallation j = ctx.launchService.findJava(settings, required == null ? 8 : required);
-        if (j == null) j = ctx.launchService.findJava(settings, 1);
-        return AstroHealth.run(new AstroHealth.Input(mc, mc, versionId, j == null ? null : j.majorVersion, required,
-                0, settings.maxRamMb, MemoryAdvisor.totalSystemMb(), backupRoot(settings)));
-    }
-
-=======
->>>>>>> origin/main
     /** Java major version the version file asks for (follows inheritsFrom, e.g. Fabric -> vanilla), or null if unknown. */
     public static Integer requiredJava(Path minecraftDir, String versionId) {
         String id = versionId;
@@ -94,40 +64,6 @@ public final class DiagnosticsSupport {
         return "vanilla";
     }
 
-<<<<<<< HEAD
-    /** Version ids with a real {@code <id>/<id>.json} in {@code <minecraftDir>/versions} \u2014 stray or
-     *  half-installed folders without that file are not counted as installed. */
-    public static List<String> installedVersionIds(Path minecraftDir) {
-        List<String> out = new ArrayList<>();
-        if (minecraftDir == null) return out;
-        Path versions = minecraftDir.resolve("versions");
-        if (!Files.isDirectory(versions)) return out;
-        try (Stream<Path> s = Files.list(versions)) {
-            for (Path dir : s.filter(Files::isDirectory).toList()) {
-                String id = dir.getFileName().toString();
-                if (Files.isRegularFile(dir.resolve(id + ".json"))) out.add(id);
-            }
-        } catch (IOException ignored) { }
-        return out;
-    }
-
-    /** How many screenshots are in {@code <minecraftDir>/screenshots}. */
-    public static int screenshotCount(Path minecraftDir) {
-        if (minecraftDir == null) return 0;
-        Path dir = minecraftDir.resolve("screenshots");
-        if (!Files.isDirectory(dir)) return 0;
-        try (Stream<Path> s = Files.list(dir)) {
-            return (int) s.filter(p -> {
-                String n = p.getFileName().toString().toLowerCase(Locale.ROOT);
-                return Files.isRegularFile(p) && (n.endsWith(".png") || n.endsWith(".jpg") || n.endsWith(".jpeg"));
-            }).count();
-        } catch (IOException e) {
-            return 0;
-        }
-    }
-
-=======
->>>>>>> origin/main
     /** File names in the mods folder (for crash reports). */
     public static List<String> modFiles(Path gameDir) {
         List<String> out = new ArrayList<>();
