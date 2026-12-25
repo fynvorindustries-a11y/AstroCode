@@ -237,9 +237,9 @@ public class HomePage {
         hero.getChildren().add(stars);
 
         // The planet assembles itself in the sky every time Home is shown.
-        PlanetView planet = new PlanetView(190);
+        PlanetView planet = new PlanetView(155);
         StackPane.setAlignment(planet, Pos.TOP_RIGHT);
-        StackPane.setMargin(planet, new Insets(72, SIDE + 6, 0, 0));
+        StackPane.setMargin(planet, new Insets(60, SIDE + 2, 0, 0));
         hero.getChildren().add(planet);
 
         VBox left = buildHeroLeft();
@@ -574,7 +574,7 @@ public class HomePage {
             VersionName v = VersionName.of(settings.defaultVersionId);
             title.setText(v.title());
             pill = v.loader() != null ? v.loader() : "Selected";
-            hint.setText("Selected version \u2014 click to change.");
+            hint.setText("Click to change.");
         } else {
             title.setText("Pick a version");
             hint.setText("Browse every Minecraft release.");
@@ -653,7 +653,7 @@ public class HomePage {
                     hint.setText("Browse Modrinth and CurseForge.");
                 } else {
                     title.setText(fOn + (fOn == 1 ? " mod on" : " mods on"));
-                    hint.setText("Click to manage your mods.");
+                    hint.setText("Click to manage.");
                     if (fOff > 0) q.setPill(fOff + " off", "idle");
                 }
             });
