@@ -407,3 +407,67 @@
     -fx-background-radius: 12;
     -fx-border-color: rgba(167,139,250,0.45); -fx-border-width: 1; -fx-border-radius: 12;
 }
+
+/* ── Borderless cards: layered surface + soft shadow, no outline line ──
+   (the 1px inset "-av-line" layer that drew a box around every card is gone;
+   cards separate from the page by their lighter gradient surface instead) */
+.av-card, .settings-section, .about-stat-card, .about-hero, .filters-panel, .mod-card, .modpack-card, .astro-auth-card, .ms-hero,
+.play-card, .play-rail-tile, .play-rank, .home-player-card, .labs-card, .labs-panel, .labs-row, .labs-tile,
+.rank-quest, .rank-ladder-cell, .play-pack, .acct-tile, .dashboard-card, .cape-card, .server-card {
+    -fx-background-color: linear-gradient(to bottom, rgba(255,255,255,0.045), rgba(255,255,255,0) 42%), -av-bg-2;
+    -fx-background-insets: 0;
+    -fx-background-radius: 14;
+    -fx-border-color: transparent; -fx-border-width: 0;
+    -fx-effect: null;
+}
+.av-card, .settings-section, .about-hero, .filters-panel, .mod-card, .modpack-card, .astro-auth-card, .ms-hero,
+.play-card, .play-rail-tile, .play-rank, .labs-card, .labs-panel, .cape-card, .server-card, .dashboard-card {
+    -fx-effect: dropshadow(gaussian, rgba(0,0,0,0.30), 18, 0.18, 0, 5);
+}
+.av-card:hover, .mod-card:hover, .modpack-card:hover, .acct-tile:hover, .labs-tile:hover, .play-pack:hover, .play-rail-tile:hover, .play-rank:hover {
+    -fx-background-color: linear-gradient(to bottom, rgba(255,255,255,0.06), rgba(255,255,255,0) 42%), -av-bg-3;
+    -fx-background-insets: 0;
+    -fx-background-radius: 14;
+    -fx-effect: dropshadow(gaussian, rgba(0,0,0,0.38), 20, 0.18, 0, 6);
+}
+.av-card-active, .acct-tile-active, .acct-tile-active:hover, .labs-tile-selected {
+    -fx-background-color: linear-gradient(to right, rgba(124,77,255,0.35), rgba(124,77,255,0.10)), -av-bg-3;
+    -fx-background-insets: 0;
+    -fx-background-radius: 14;
+}
+.store-side, .store-side:hover, .play-side, .play-side:hover, .play-list, .play-dl-row, .av-empty {
+    -fx-background-color: linear-gradient(to bottom, rgba(255,255,255,0.045), rgba(255,255,255,0) 42%), -av-bg-2;
+    -fx-background-insets: 0;
+    -fx-background-radius: 14;
+    -fx-border-color: transparent; -fx-effect: dropshadow(gaussian, rgba(0,0,0,0.28), 18, 0.18, 0, 5);
+}
+.settings-section:hover, .about-stat-card:hover, .astro-auth-card:hover, .ms-hero:hover {
+    -fx-background-color: linear-gradient(to bottom, rgba(255,255,255,0.06), rgba(255,255,255,0) 42%), -av-bg-3;
+    -fx-background-insets: 0;
+}
+.av-bell-panel {
+    -fx-background-color: linear-gradient(to bottom, rgba(255,255,255,0.05), rgba(255,255,255,0) 42%), -av-bg-3;
+    -fx-background-insets: 0;
+    -fx-background-radius: 14;
+    -fx-effect: dropshadow(gaussian, rgba(0,0,0,0.35), 20, 0.2, 0, 6);
+}
+.home-facts {
+    -fx-background-color: linear-gradient(to bottom, rgba(255,255,255,0.05), rgba(255,255,255,0) 45%), -av-bg-2;
+    -fx-background-insets: 0;
+    -fx-background-radius: 14;
+    -fx-effect: dropshadow(gaussian, rgba(0,0,0,0.30), 18, 0.18, 0, 5);
+}
+.home-quick:hover {
+    -fx-background-color: linear-gradient(to bottom, rgba(255,255,255,0.07), rgba(255,255,255,0) 45%), -av-bg-3;
+    -fx-background-insets: 0;
+    -fx-effect: dropshadow(gaussian, rgba(124,77,255,0.35), 18, 0.25, 0, 4);
+}
+.play-stat {
+    -fx-background-color: -av-bg-3;
+    -fx-background-insets: 0;
+    -fx-background-radius: 10;
+    -fx-border-color: transparent;
+}
+.rank-hero-card { -fx-border-color: transparent; -fx-border-width: 0; }
+.rank-ladder-current { -fx-border-color: transparent; -fx-border-width: 0; }
+.av-account { -fx-border-color: transparent; -fx-border-width: 0; }
