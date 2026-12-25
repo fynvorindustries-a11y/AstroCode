@@ -4,8 +4,8 @@ import com.astrolauncher.logging.AppLogger;
 import com.astrolauncher.model.LauncherSettings;
 import com.astrolauncher.repository.SettingsRepository;
 import com.astrolauncher.ui.kit.AvButton;
-import com.astrolauncher.ui.kit.Slash;
 import com.astrolauncher.ui.kit.StepProgress;
+import com.astrolauncher.util.IconRegistry;
 import com.astrolauncher.update.AppVersion;
 import com.astrolauncher.update.UpdateInfo;
 import com.astrolauncher.update.incremental.CancelToken;
@@ -19,7 +19,9 @@ import javafx.scene.control.Hyperlink;
 import javafx.scene.control.Label;
 import javafx.scene.layout.HBox;
 import javafx.scene.layout.Priority;
+import javafx.scene.layout.StackPane;
 import javafx.scene.layout.VBox;
+import javafx.util.Duration;
 import javafx.scene.control.OverrunStyle;
 
 import java.awt.Desktop;
@@ -44,6 +46,7 @@ public final class UpdateBar extends HBox {
     private final LauncherSettings settings;
     private final SettingsRepository settingsRepository;
 
+    private final StackPane iconTile = new StackPane(IconRegistry.download());
     private final Label title = new Label();
     private final Label summary = new Label();
     private final Label status = new Label();
@@ -71,6 +74,12 @@ public final class UpdateBar extends HBox {
         this.settingsRepository = settingsRepository;
 
         getStyleClass().addAll("av-update-bar", "shadow-2", "gap-16");
+
+        iconTile.getStyleClass().add("av-update-icon");
+        iconTile.setMinSize(38, 38);
+        iconTile.setPrefSize(38, 38);
+        iconTile.setMaxSize(38, 38);
+        Motion.breathe(iconTile, 1.0, 1.07, Duration.millis(1400));
         setAlignment(Pos.CENTER_LEFT);
         setMaxHeight(USE_PREF_SIZE);
         setPickOnBounds(false);
@@ -119,7 +128,7 @@ public final class UpdateBar extends HBox {
         dismiss.setAccessibleText("Dismiss");
         dismiss.setOnAction(e -> hide());
 
-        getChildren().addAll(Slash.mark(8, 22), text, progress, status, cancel, action, skip, dismiss);
+        getChildren().addAll(iconTile, text, progress, status, cancel, action, skip, dismiss);
 
         // Fully faded out -> take it out of hit-testing and rendering.
         opacityProperty().addListener((o, was, now) -> {
@@ -150,10 +159,11 @@ public final class UpdateBar extends HBox {
         releaseOnly = true;
         hiding = false;
 
-        title.setText(i.displayName + " is out \u2014 you're on v" + AppVersion.CURRENT);
+        title.setText(i.displayName + " is out");
+        iconTile.getChildren().setAll(IconRegistry.download());
         String s = i.shortSummary();
-        summary.setText(s == null ? "" : s);
-        summary.setVisible(s != null && !s.isBlank());
+        summary.setText("You're on v" + AppVersion.CURRENT + (s == null || s.isBlank() ? "" : "  \u2022  " + s));
+        summary.setVisible(true);
         status.setVisible(false);
         progress.setVisible(false);
         action.setText(releaseOnly ? "View release" : "Download & install");
@@ -221,7 +231,9 @@ public final class UpdateBar extends HBox {
                     releaseOnly = false; // signature + hashes verified: the in-app install is now allowed
                     String size = IncrementalUpdater.formatBytes(p.downloadBytes);
                     String base = i.shortSummary();
-                    summary.setText((base == null || base.isBlank() ? "" : base + "  \u2022  ") + "Update size: about " + size);
+                    summary.setText("You're on v" + AppVersion.CURRENT
+                            + (base == null || base.isBlank() ? "" : "  \u2022  " + base)
+                            + "  \u2022  Update size: about " + size);
                     summary.setVisible(true);
                     action.setText("Update now (" + size + ")");
                     action.setDisable(false);
@@ -276,7 +288,12 @@ public final class UpdateBar extends HBox {
                         });
                     }
                     @Override public void onProgress(long done, long total) {
-                        Platform.runLater(() -> progress.setProgress(Math.min(1.0, done / (double) Math.max(1, total))));
+                        Platform.runLater(() -> {
+                            double p = Math.min(1.0, done / (double) Math.max(1, total));
+                            progress.setProgress(p);
+                            status.setText(Math.round(p * 100) + "%");
+                            status.setVisible(true);
+                        });
                     }
                 });
                 if (!restartAfterDownload) {
@@ -285,8 +302,10 @@ public final class UpdateBar extends HBox {
                     Platform.runLater(() -> {
                         cancel.setVisible(false);
                         progress.setVisible(false);
+                        status.setVisible(false);
                         stagedPlan = plan;
-                        summary.setText("Downloaded and verified \u2014 restart to finish updating");
+                        iconTile.getChildren().setAll(IconRegistry.restart());
+                        summary.setText("Downloaded and verified \u2014 restart to update to " + i.displayName);
                         summary.setVisible(true);
                         action.setText("Restart now");
                         action.setDisable(false);
@@ -295,6 +314,7 @@ public final class UpdateBar extends HBox {
                 }
                 Platform.runLater(() -> {
                     cancel.setVisible(false);
+                    status.setVisible(false);
                     progress.setStep("Restarting\u2026").setIndeterminate(true);
                 });
                 if (i.tagName != null) {

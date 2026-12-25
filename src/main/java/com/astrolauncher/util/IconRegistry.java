@@ -35,6 +35,16 @@ public final class IconRegistry {
         return build("M9 21 H5 A2 2 0 0 1 3 19 V5 A2 2 0 0 1 5 3 H9 M16 17 L21 12 L16 7 M21 12 H9");
     }
 
+    /** Down-arrow into a tray: the update bar's badge while an update downloads. */
+    public static SVGPath download() {
+        return build("M12 3 V13 M7.5 9.5 L12 14 L16.5 9.5 M4 17 V19 A2 2 0 0 0 6 21 H18 A2 2 0 0 0 20 19 V17");
+    }
+
+    /** Circular arrow: "restart to finish updating" in the update bar. */
+    public static SVGPath restart() {
+        return build("M19.5 12 A7.5 7.5 0 1 1 12 4.5 M19.5 3.5 V9 H14");
+    }
+
     /** Small magnifying-glass glyph used inside the top-bar search field. */
     public static SVGPath search() {
         return build("M11 4 A7 7 0 1 0 11.01 4 Z M16.2 16.2 L21 21");

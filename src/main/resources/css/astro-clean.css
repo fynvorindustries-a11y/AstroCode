@@ -287,3 +287,34 @@
 .labs-face-initial { -fx-font-family: "Montserrat"; -fx-font-weight: bold; -fx-font-size: 48px; -fx-text-fill: white; }
 .home-invite { -fx-padding: 18 20 18 24; }
 .home-invite-title { -fx-font-family: "Montserrat"; -fx-font-weight: bold; -fx-font-size: 16px; -fx-text-fill: -av-text; }
+
+/* ── Version labels: sidebar wordmark, Home hero chip, Settings ──────── */
+.av-rail-version { -fx-font-family: "Montserrat"; -fx-font-size: 10px; -fx-font-weight: bold; -fx-text-fill: -av-text-mute; }
+.av-version-label { -fx-font-family: "Montserrat"; -fx-font-size: 13px; -fx-font-weight: bold; -fx-text-fill: -av-ice; }
+.home-version-chip {
+    -fx-font-family: "Montserrat"; -fx-font-size: 10px; -fx-font-weight: bold;
+    -fx-text-fill: #d9ccff;
+    -fx-background-color: rgba(124,77,255,0.28);
+    -fx-background-radius: 999; -fx-padding: 3 9 3 9;
+    -fx-border-color: rgba(185,165,255,0.45); -fx-border-width: 1; -fx-border-radius: 999;
+}
+
+/* ── Update bar: gradient surface, violet border, glowing icon tile ──── */
+.av-update-bar {
+    -fx-background-color: linear-gradient(to right, rgba(124,77,255,0.22), rgba(124,77,255,0.05) 60%, rgba(224,92,240,0.10)), #171221;
+    -fx-background-radius: 14;
+    -fx-border-color: rgba(167,139,250,0.55); -fx-border-width: 1; -fx-border-radius: 14;
+    -fx-padding: 12 16 12 12;
+}
+.av-update-title { -fx-font-size: 14px; }
+.av-update-status { -fx-text-fill: -av-ice; -fx-font-weight: bold; }
+.av-update-icon {
+    -fx-background-color: linear-gradient(to bottom right, #9068ff, #6639e6);
+    -fx-background-radius: 11;
+    -fx-effect: dropshadow(gaussian, rgba(124,77,255,0.55), 12, 0.3, 0, 2);
+}
+.av-update-icon .nav-icon { -fx-stroke: white; -fx-stroke-width: 1.8; }
+
+/* ── Home quick cards: light up on hover ─────────────────────────────── */
+.home-quick:hover { -fx-background-color: -av-line-2, -av-bg-3; -fx-background-insets: 0, 1; }
+.home-quick:hover .home-quick-arrow-box { -fx-background-color: -av-accent; }

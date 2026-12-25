@@ -83,6 +83,13 @@ jobs:
           echo "$F: $(cat "$F")"
           grep -q "app.version=$VERSION" "$F" || {
             echo "::error::Built version is not $VERSION. The version in build.gradle must come from -PappVersion."; exit 1; }
+          # The loose file is not enough: players run the JAR, so the version inside it must match too.
+          MAINJAR=$(ls build/libs/*.jar | grep -v -- '-plain' | head -1)
+          if command -v unzip >/dev/null 2>&1; then
+            unzip -p "$MAINJAR" version.properties | tee /tmp/jar-version.properties
+            grep -q "app.version=$VERSION" /tmp/jar-version.properties || {
+              echo "::error::$MAINJAR does not carry version $VERSION. Refusing to publish a mislabelled update."; exit 1; }
+          fi
 
       - name: Make the Windows app image
         run: |

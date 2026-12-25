@@ -259,6 +259,10 @@ public class HomePage {
         String who = active != null ? active.username : null;
         Label welcome = new Label(who == null || who.isBlank() ? "Welcome to" : "Welcome back, " + who);
         welcome.getStyleClass().add("home-welcome");
+        Label versionChip = new Label("ASTRO v" + com.astrolauncher.update.AppVersion.CURRENT);
+        versionChip.getStyleClass().add("home-version-chip");
+        HBox welcomeRow = new HBox(10, welcome, versionChip);
+        welcomeRow.setAlignment(Pos.CENTER_LEFT);
 
         Label a = new Label("Astro");
         Label b = new Label("Launcher");
@@ -281,12 +285,12 @@ public class HomePage {
         VBox.setMargin(actions, new Insets(18, 0, 0, 0));
         VBox.setMargin(status, new Insets(14, 0, 0, 4));
 
-        VBox left = new VBox(0, welcome, title, actions, status);
+        VBox left = new VBox(0, welcomeRow, title, actions, status);
         left.setAlignment(Pos.TOP_LEFT);
         left.setMinWidth(0);
         left.setMaxHeight(Region.USE_PREF_SIZE);
         left.setPickOnBounds(false);
-        intro.addAll(List.of(welcome, title, actions, status));
+        intro.addAll(List.of(welcomeRow, title, actions, status));
         return left;
     }
 

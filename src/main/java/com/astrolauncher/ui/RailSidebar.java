@@ -1,5 +1,6 @@
 package com.astrolauncher.ui;
 
+import com.astrolauncher.update.AppVersion;
 import com.astrolauncher.util.AppAssets;
 import com.astrolauncher.util.IconRegistry;
 import javafx.css.PseudoClass;
@@ -44,6 +45,7 @@ public final class RailSidebar extends VBox {
     private final Map<NavPage, ToggleButton> buttons = new EnumMap<>(NavPage.class);
     private final List<ToggleButton> order = new ArrayList<>();
     private final Label wordmark = new Label("Astro");
+    private final Label versionLabel = new Label("v" + AppVersion.CURRENT);
     private final HBox brand;
     private boolean compact;
     private boolean clearing;   // true while select() deliberately deselects everything
@@ -55,7 +57,10 @@ public final class RailSidebar extends VBox {
         setMaxHeight(Double.MAX_VALUE);
 
         wordmark.getStyleClass().add("av-rail-brand");
-        brand = new HBox(10, AppAssets.buildLogoMark("brand-mark", "A", 34), wordmark);
+        versionLabel.getStyleClass().add("av-rail-version");
+        VBox brandText = new VBox(1, wordmark, versionLabel);
+        brandText.setAlignment(Pos.CENTER_LEFT);
+        brand = new HBox(10, AppAssets.buildLogoMark("brand-mark", "A", 34), brandText);
         brand.getStyleClass().add("av-rail-brand-row");
         brand.setAlignment(Pos.CENTER_LEFT);
         brand.setOnMouseClicked(e -> {
@@ -150,6 +155,8 @@ public final class RailSidebar extends VBox {
         pseudoClassStateChanged(COMPACT, compact);
         wordmark.setVisible(!compact);
         wordmark.setManaged(!compact);
+        versionLabel.setVisible(!compact);
+        versionLabel.setManaged(!compact);
         brand.setAlignment(compact ? Pos.CENTER : Pos.CENTER_LEFT);
         for (Map.Entry<NavPage, ToggleButton> e : buttons.entrySet()) {
             ToggleButton b = e.getValue();
