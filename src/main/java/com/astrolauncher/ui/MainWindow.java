@@ -170,7 +170,8 @@ public class MainWindow {
         Motion.bind(settings);                      // one live switch for every animation (Low-End Mode)
         ShellState.bind(settings, settingsRepository); // "Pin sidebar open"
 
-        sidebar = new RailSidebar(this::navigateTo, this::focusPage, buildSidebarFooter());
+        sidebar = new RailSidebar(this::navigateTo, this::focusPage, buildSidebarFooter(),
+                () -> ShellState.setPinned(!ShellState.isPinned()));
         updateBar = new UpdateBar(appContext, settings, settingsRepository);
         transition = new PageTransition(pageHost);
 

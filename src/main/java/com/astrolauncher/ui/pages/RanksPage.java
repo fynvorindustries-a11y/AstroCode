@@ -5,6 +5,7 @@ import com.astrolauncher.ui.NavPage;
 import com.astrolauncher.ui.kit.*;
 import javafx.animation.Animation;
 import javafx.animation.KeyFrame;
+import javafx.animation.KeyValue;
 import javafx.animation.Timeline;
 import javafx.application.Platform;
 import javafx.geometry.Insets;
@@ -30,6 +31,8 @@ public final class RanksPage {
     private final Consumer<NavPage> navigator;
     private final Runnable replayRankUp;
     private final VBox content = new VBox(22);
+    private long lastShownAp = -1; // so the AP total can count between renders
+
     private final RankListener listener = new RankListener() {
         @Override public void onChanged(RankSnapshot s) { Platform.runLater(() -> render(s)); }
     };
@@ -97,6 +100,7 @@ public final class RanksPage {
 
         RankBadge badge = new RankBadge(st.tier(), st.division(), 170, true);
         badge.setMinWidth(210);
+        badge.getStyleClass().add("rank-badge-glow");
 
         Label kicker = new Label("Global rank");
         kicker.getStyleClass().add("rank-kicker");
@@ -108,6 +112,17 @@ public final class RanksPage {
 
         Label ap = new Label(NUM.format(s.ap()));
         ap.getStyleClass().add("rank-ap");
+        if (lastShownAp >= 0 && s.ap() != lastShownAp
+                && com.astrolauncher.ui.Motion.enabled()) {
+            javafx.beans.property.SimpleDoubleProperty v =
+                    new javafx.beans.property.SimpleDoubleProperty(lastShownAp);
+            long target = s.ap();
+            v.addListener((o, a, b) -> ap.setText(NUM.format(Math.round(b.doubleValue()))));
+            new Timeline(new KeyFrame(javafx.util.Duration.millis(650),
+                    e -> ap.setText(NUM.format(target)),
+                    new KeyValue(v, (double) target, com.astrolauncher.ui.Motion.EASE))).play();
+        }
+        lastShownAp = s.ap();
         Label unit = new Label("Astro Points");
         unit.getStyleClass().add("rank-ap-unit");
         HBox apRow = new HBox(8, ap, unit);
@@ -128,7 +143,9 @@ public final class RanksPage {
         HBox row = new HBox(28, badge, info);
         row.setAlignment(Pos.CENTER_LEFT);
         row.setPadding(new Insets(22, 28, 22, 24));
-        return new Card(row);
+        Card card = new Card(row);
+        card.getStyleClass().add("rank-hero-card");
+        return card;
     }
 
     private Node trackerStatus(RankSnapshot s) {
@@ -256,6 +273,7 @@ public final class RanksPage {
             VBox cell = new VBox(5, b, name, range);
             cell.setAlignment(Pos.TOP_CENTER);
             cell.getStyleClass().add("rank-ladder-cell");
+            if (current) cell.getStyleClass().add("rank-ladder-current");
             cell.setPrefWidth(0);
             cell.setMaxWidth(Double.MAX_VALUE);
             HBox.setHgrow(cell, Priority.ALWAYS);

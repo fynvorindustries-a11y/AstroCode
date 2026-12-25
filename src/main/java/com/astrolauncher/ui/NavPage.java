@@ -24,18 +24,20 @@ public enum NavPage {
         return label;
     }
 
-    /** Sidebar, top: getting into the game. */
-    public static List<NavPage> primary() {
-        return List.of(HOME, PLAY, MODS, SERVERS);
-    }
+    /** A labelled sidebar group: a small caption over its pages. */
+    public record Group(String title, List<NavPage> pages) {}
 
-    /** Sidebar, middle: everything Astro adds on top. */
-    public static List<NavPage> extras() {
-        return List.of(STORE, RANKS, LABS);
-    }
-
-    /** Sidebar, bottom. Accounts has no row of its own: the account button under these opens it. */
-    public static List<NavPage> utility() {
-        return List.of(ABOUT, SETTINGS);
+    /**
+     * The sidebar, top to bottom. Accounts has no row of its own: the account button in the
+     * sidebar footer opens it. The last group stays pinned above the footer; the rest scroll
+     * with the spring between them.
+     */
+    public static List<Group> groups() {
+        return List.of(
+                new Group("Launcher", List.of(HOME, PLAY)),
+                new Group("Library", List.of(MODS, SERVERS, STORE)),
+                new Group("Progress", List.of(RANKS)),
+                new Group("Discover", List.of(LABS)),
+                new Group("Preferences", List.of(SETTINGS, ABOUT)));
     }
 }

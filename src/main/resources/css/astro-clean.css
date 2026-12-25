@@ -8,9 +8,9 @@
    ============================================================================ */
 .root {
     -av-bg-0: #0d0b15;  -av-bg-1: #110e1c;  -av-bg-2: #181426;  -av-bg-3: #211b33;  -av-bg-4: #2c2444;
-    -av-line:     rgba(255,255,255,0.07);
-    -av-line-2:   rgba(255,255,255,0.13);
-    -av-line-hot: rgba(255,255,255,0.28);
+    -av-line:     rgba(255,255,255,0.06);
+    -av-line-2:   rgba(255,255,255,0.10);
+    -av-line-hot: rgba(255,255,255,0.22);
     -av-text:      #f5f3fb;
     -av-text-dim:  #b7b0ca;
     -av-text-mute: #948da9;
@@ -27,7 +27,7 @@
 }
 
 /* ── Shell ───────────────────────────────────────────────────────────── */
-.av-shell { -fx-background-color: -av-bg-0; }
+.av-shell { -fx-background-color: radial-gradient(center 82% 0%, radius 95%, rgba(124,77,255,0.14) 0%, rgba(124,77,255,0) 55%), radial-gradient(center 8% 100%, radius 80%, rgba(94,234,212,0.05) 0%, rgba(94,234,212,0) 50%), -av-bg-0; }
 .page, .av-page-body { -fx-padding: 32 36 36 36; }
 
 /* ── Sidebar ─────────────────────────────────────────────────────────── */
@@ -36,10 +36,10 @@
     -fx-border-color: transparent; -fx-border-width: 0; -fx-effect: null;
     -fx-padding: 20 12 12 12; -fx-spacing: 0;
 }
-.av-rail-brand-row { -fx-padding: 0 8 22 8; }
-.av-rail:compact .av-rail-brand-row { -fx-padding: 0 0 22 0; }
-.av-rail-brand { -fx-font-family: "Montserrat"; -fx-font-weight: bold; -fx-font-size: 18px; -fx-text-fill: -av-text; }
-.av-rail-section { -fx-spacing: 4; -fx-padding: 0 0 18 0; }
+.av-rail-brand-row { -fx-padding: 0 8 12 8; }
+.av-rail:compact .av-rail-brand-row { -fx-padding: 0 0 12 0; }
+.av-rail-brand { -fx-font-family: "Montserrat"; -fx-font-weight: bold; -fx-font-size: 21px; -fx-text-fill: -av-text; }
+.av-rail-section { -fx-spacing: 4; -fx-padding: 0 0 10 0; }
 .av-rail-item, .av-rail-item:focused {
     -fx-background-color: transparent; -fx-background-radius: 10; -fx-background-insets: 0;
     -fx-border-color: transparent; -fx-border-width: 0; -fx-effect: null;
@@ -172,7 +172,7 @@
 .home-hero-sub { -fx-font-family: "Montserrat"; -fx-font-size: 15px; -fx-text-fill: #d5cfe4; }
 .home-play, .home-cta { -fx-min-height: 52; -fx-pref-height: 52; -fx-min-width: 170; -fx-pref-width: -1; -fx-font-size: 16px; -fx-padding: 0 28 0 28; }
 .home-leaderboard-btn .label { -fx-text-fill: -av-text; -fx-font-size: 13px; -fx-font-weight: bold; -fx-font-family: "Montserrat"; }
-.home-quick-title { -fx-font-size: 16px; }
+.home-quick-title { -fx-font-size: 18px; }
 .home-quick-hint { -fx-font-size: 13px; -fx-text-fill: -av-text-dim; }
 .home-quick-arrow-box { -fx-background-color: -av-bg-4; -fx-border-color: transparent; }
 .home-partner-desc { -fx-font-size: 13px; }
@@ -319,3 +319,91 @@
 .home-quick:hover { -fx-background-color: -av-line-2, -av-bg-3; -fx-background-insets: 0, 1; }
 .home-quick:hover .home-quick-arrow-box { -fx-background-color: -av-accent; }
 .home-quick:hover { -fx-effect: dropshadow(gaussian, rgba(124,77,255,0.35), 18, 0.25, 0, 4); }
+
+/* ── Sidebar: group captions, collapse button, glowing active item ───── */
+.av-rail-caption {
+    -fx-font-family: "Montserrat"; -fx-font-size: 10px; -fx-font-weight: bold;
+    -fx-text-fill: -av-text-mute; -fx-padding: 12 12 5 14;
+}
+.av-rail-collapse {
+    -fx-background-color: transparent; -fx-background-radius: 10;
+    -fx-padding: 8 12 8 14; -fx-graphic-text-gap: 12;
+    -fx-font-family: "Montserrat"; -fx-font-size: 12px; -fx-font-weight: bold;
+    -fx-text-fill: -av-text-mute; -fx-alignment: center-left; -fx-cursor: hand;
+}
+.av-rail-collapse:hover { -fx-background-color: -av-line; -fx-text-fill: -av-text; }
+.av-rail-collapse .nav-icon {
+    -fx-fill: transparent; -fx-stroke: -av-text-mute; -fx-stroke-width: 1.8;
+    -fx-stroke-line-cap: round; -fx-stroke-line-join: round;
+}
+.av-rail-item:selected, .av-rail-item:selected:hover, .av-rail-item:selected:focused {
+    -fx-background-color: linear-gradient(to right, rgba(124,77,255,0.40), rgba(124,77,255,0.13) 60%, rgba(224,92,240,0.10)), -av-bg-3;
+    -fx-background-insets: 0;
+    -fx-border-color: transparent transparent transparent #a78bfa;
+    -fx-border-width: 0 0 0 3;
+    -fx-padding: 0 12 0 9;
+}
+
+/* ── Sidebar profile footer: gradient surface + avatar ring ──────────── */
+.av-account {
+    -fx-background-color: linear-gradient(to right, rgba(124,77,255,0.22), rgba(124,77,255,0.05)), -av-bg-2;
+    -fx-background-radius: 12;
+    -fx-border-color: rgba(167,139,250,0.28); -fx-border-width: 1; -fx-border-radius: 12;
+    -fx-padding: 8;
+}
+.av-account:hover {
+    -fx-background-color: linear-gradient(to right, rgba(124,77,255,0.32), rgba(124,77,255,0.10)), -av-bg-3;
+}
+.avatar-circle {
+    -fx-border-color: rgba(167,139,250,0.55); -fx-border-width: 1.5;
+    -fx-background-radius: 10; -fx-border-radius: 10;
+}
+
+/* ── Depth: gradient-topped cards with one consistent radius ─────────── */
+.home-quick {
+    -fx-background-color: linear-gradient(to bottom, rgba(255,255,255,0.05), rgba(255,255,255,0) 45%), -av-bg-2;
+    -fx-background-radius: 14;
+}
+.home-facts {
+    -fx-background-color: linear-gradient(to bottom, rgba(255,255,255,0.05), rgba(255,255,255,0) 45%), -av-line, -av-bg-2;
+    -fx-background-insets: 0, 0, 1;
+    -fx-background-radius: 14, 14, 13;
+}
+.play-card {
+    -fx-background-color: linear-gradient(to bottom, rgba(255,255,255,0.05), rgba(255,255,255,0) 40%), -av-line-2, -av-bg-2;
+    -fx-background-insets: 0, 0, 1;
+    -fx-background-radius: 14, 14, 13;
+    -fx-effect: dropshadow(gaussian, rgba(0,0,0,0.35), 24, 0.2, 0, 8);
+}
+
+/* ── Bigger primary actions + taller version selector ────────────────── */
+.home-launch { -fx-min-width: 215; -fx-min-height: 58; -fx-font-size: 22px; }
+.play-go { -fx-min-width: 280; -fx-pref-width: 280; -fx-min-height: 58; -fx-font-size: 20px; }
+.play-select { -fx-min-height: 52; -fx-font-size: 16px; }
+.play-filter:selected {
+    -fx-background-color: linear-gradient(to right, #7c4dff, #9068ff);
+    -fx-text-fill: white;
+}
+.play-stat {
+    -fx-background-color: -av-line, -av-bg-3;
+    -fx-background-insets: 0, 1;
+    -fx-background-radius: 10, 9;
+    -fx-padding: 7 10 7 10;
+    -fx-min-width: 84;
+}
+.play-stat-name { -fx-font-family: "Montserrat"; -fx-font-size: 9px; -fx-font-weight: bold; -fx-text-fill: -av-text-mute; }
+.play-stat-value { -fx-font-family: "Montserrat"; -fx-font-size: 14px; -fx-font-weight: bold; -fx-text-fill: -av-text; }
+
+/* ── Ranks: glowing hero card, badge halo, lit current ladder cell ───── */
+.rank-hero-card {
+    -fx-background-color: linear-gradient(to right, rgba(124,77,255,0.20), rgba(124,77,255,0.04) 55%, rgba(94,234,212,0.06)), -av-bg-2;
+    -fx-background-radius: 14;
+    -fx-border-color: rgba(167,139,250,0.35); -fx-border-width: 1; -fx-border-radius: 14;
+    -fx-effect: dropshadow(gaussian, rgba(0,0,0,0.35), 24, 0.2, 0, 8);
+}
+.rank-badge-glow { -fx-effect: dropshadow(gaussian, rgba(124,77,255,0.50), 26, 0.35, 0, 0); }
+.rank-ladder-current {
+    -fx-background-color: linear-gradient(to bottom, rgba(124,77,255,0.22), rgba(124,77,255,0.06)), -av-bg-3;
+    -fx-background-radius: 12;
+    -fx-border-color: rgba(167,139,250,0.45); -fx-border-width: 1; -fx-border-radius: 12;
+}

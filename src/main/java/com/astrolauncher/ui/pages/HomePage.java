@@ -345,7 +345,8 @@ public class HomePage {
         if (active == null) return "Sign in with Astro or Microsoft to play";
         double gb = settings.maxRamMb / 1024.0;
         String ram = gb == Math.rint(gb) ? String.valueOf((long) gb) : String.format(java.util.Locale.US, "%.1f", gb);
-        return "Ready to launch  \u00B7  " + ram + " GB memory";
+        String loader = VersionName.of(settings.defaultVersionId).loader();
+        return "Ready to launch  \u00B7  " + (loader != null ? loader + "  \u00B7  " : "") + ram + " GB memory";
     }
 
     private HBox buildHeroActions(Account active) {
@@ -573,7 +574,7 @@ public class HomePage {
             VersionName v = VersionName.of(settings.defaultVersionId);
             title.setText(v.title());
             pill = v.loader() != null ? v.loader() : "Selected";
-            hint.setText("Change version.");
+            hint.setText("Selected version \u2014 click to change.");
         } else {
             title.setText("Pick a version");
             hint.setText("Browse every Minecraft release.");
@@ -630,7 +631,7 @@ public class HomePage {
 
     private Card modsCard() {
         Label title = new Label("Your mods");
-        Label hint = new Label("Manage or add more.");
+        Label hint = new Label("Loading your mods\u2026");
         QuickCard q = quickCard("/images/themes/clockwork-night.jpg", null, "idle", title, hint, () -> navigator.accept(NavPage.MODS));
         if (!mcDirExists()) return q.card;
         Path dir = Path.of(settings.minecraftDirectory, "mods");
@@ -652,6 +653,7 @@ public class HomePage {
                     hint.setText("Browse Modrinth and CurseForge.");
                 } else {
                     title.setText(fOn + (fOn == 1 ? " mod on" : " mods on"));
+                    hint.setText("Click to manage your mods.");
                     if (fOff > 0) q.setPill(fOff + " off", "idle");
                 }
             });

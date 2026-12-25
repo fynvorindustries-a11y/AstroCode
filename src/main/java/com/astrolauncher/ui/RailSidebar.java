@@ -6,6 +6,7 @@ import com.astrolauncher.util.IconRegistry;
 import javafx.css.PseudoClass;
 import javafx.geometry.Pos;
 import javafx.scene.Node;
+import javafx.scene.control.Button;
 import javafx.scene.control.ContentDisplay;
 import javafx.scene.control.Label;
 import javafx.scene.control.ToggleButton;
@@ -21,6 +22,7 @@ import javafx.scene.layout.VBox;
 
 import java.util.ArrayList;
 import java.util.EnumMap;
+import java.util.Locale;
 import java.util.List;
 import java.util.Map;
 import java.util.function.Consumer;
@@ -37,7 +39,7 @@ public final class RailSidebar extends VBox {
     public static final double WIDE_W = 216;
     public static final double COMPACT_W = 72;
 
-    private static final double ITEM_H = 42;
+    private static final double ITEM_H = 40;
     private static final PseudoClass KBD = PseudoClass.getPseudoClass("kbd");
     private static final PseudoClass COMPACT = PseudoClass.getPseudoClass("compact");
 
@@ -46,13 +48,19 @@ public final class RailSidebar extends VBox {
     private final List<ToggleButton> order = new ArrayList<>();
     private final Label wordmark = new Label("Astro");
     private final Label versionLabel = new Label("v" + AppVersion.CURRENT);
+    private final Button collapseBtn = new Button();
+    private final javafx.scene.shape.SVGPath collapseChevron = IconRegistry.chevronLeft();
+    private final List<Label> captions = new ArrayList<>();
     private final HBox brand;
     private boolean compact;
     private boolean clearing;   // true while select() deliberately deselects everything
     private Runnable logoHandler;
 
-    /** @param footer the account area pinned to the bottom (built by MainWindow, which owns its state) */
-    public RailSidebar(Consumer<NavPage> onNavigate, Runnable onEscape, Node footer) {
+    /**
+     * @param footer the account area pinned to the bottom (built by MainWindow, which owns its state)
+     * @param onToggleCompact collapse/expand the sidebar (MainWindow flips the pinned setting)
+     */
+    public RailSidebar(Consumer<NavPage> onNavigate, Runnable onEscape, Node footer, Runnable onToggleCompact) {
         getStyleClass().add("av-rail");
         setMaxHeight(Double.MAX_VALUE);
 
@@ -60,21 +68,29 @@ public final class RailSidebar extends VBox {
         versionLabel.getStyleClass().add("av-rail-version");
         VBox brandText = new VBox(1, wordmark, versionLabel);
         brandText.setAlignment(Pos.CENTER_LEFT);
-        brand = new HBox(10, AppAssets.buildLogoMark("brand-mark", "A", 34), brandText);
+        brand = new HBox(10, AppAssets.buildLogoMark("brand-mark", "A", 42), brandText);
         brand.getStyleClass().add("av-rail-brand-row");
         brand.setAlignment(Pos.CENTER_LEFT);
         brand.setOnMouseClicked(e -> {
             if (logoHandler != null) logoHandler.run();
         });
 
+        collapseBtn.getStyleClass().add("av-rail-collapse");
+        collapseBtn.setGraphic(collapseChevron);
+        collapseBtn.setMaxWidth(Double.MAX_VALUE);
+        collapseBtn.setOnAction(e -> { if (onToggleCompact != null) onToggleCompact.run(); });
+
         Region spring = new Region();
         VBox.setVgrow(spring, Priority.ALWAYS);
-        getChildren().addAll(brand,
-                section(NavPage.primary(), onNavigate),
-                section(NavPage.extras(), onNavigate),
-                spring,
-                section(NavPage.utility(), onNavigate),
-                footer);
+        List<NavPage.Group> groups = NavPage.groups();
+        List<Node> kids = new ArrayList<>();
+        kids.add(brand);
+        for (int i = 0; i < groups.size() - 1; i++) kids.add(section(groups.get(i), onNavigate));
+        kids.add(spring);
+        kids.add(section(groups.get(groups.size() - 1), onNavigate));
+        kids.add(collapseBtn);
+        kids.add(footer);
+        getChildren().addAll(kids);
 
         // A selected ToggleButton can be toggled off by clicking it again; navigation never wants that.
         group.selectedToggleProperty().addListener((o, was, now) -> {
@@ -95,10 +111,14 @@ public final class RailSidebar extends VBox {
         this.logoHandler = r;
     }
 
-    private VBox section(List<NavPage> pages, Consumer<NavPage> onNavigate) {
+    private VBox section(NavPage.Group group, Consumer<NavPage> onNavigate) {
+        Label caption = new Label(group.title().toUpperCase(Locale.ROOT));
+        caption.getStyleClass().add("av-rail-caption");
+        captions.add(caption);
         VBox box = new VBox();
         box.getStyleClass().add("av-rail-section");
-        for (NavPage p : pages) box.getChildren().add(createItem(p, onNavigate));
+        box.getChildren().add(caption);
+        for (NavPage p : group.pages()) box.getChildren().add(createItem(p, onNavigate));
         return box;
     }
 
@@ -118,6 +138,18 @@ public final class RailSidebar extends VBox {
         icon.setPrefSize(24, 24);
         icon.setMaxSize(24, 24);
         b.setGraphic(icon);
+        icon.setMouseTransparent(true);
+        // The icon lifts and grows a touch while the item is hovered.
+        b.setOnMouseEntered(e -> {
+            Motion.animate(icon.translateYProperty(), -2.0, Motion.HOVER);
+            Motion.animate(icon.scaleXProperty(), 1.14, Motion.HOVER);
+            Motion.animate(icon.scaleYProperty(), 1.14, Motion.HOVER);
+        });
+        b.setOnMouseExited(e -> {
+            Motion.animate(icon.translateYProperty(), 0.0, Motion.HOVER);
+            Motion.animate(icon.scaleXProperty(), 1.0, Motion.HOVER);
+            Motion.animate(icon.scaleYProperty(), 1.0, Motion.HOVER);
+        });
 
         b.setOnAction(e -> onNavigate.accept(page));
         b.addEventFilter(KeyEvent.KEY_PRESSED, e -> onKey(e, b));
@@ -157,6 +189,11 @@ public final class RailSidebar extends VBox {
         wordmark.setManaged(!compact);
         versionLabel.setVisible(!compact);
         versionLabel.setManaged(!compact);
+        for (Label c : captions) { c.setVisible(!compact); c.setManaged(!compact); }
+        collapseBtn.setText(compact ? "" : "Collapse sidebar");
+        collapseBtn.setAccessibleText(compact ? "Expand sidebar" : "Collapse sidebar");
+        collapseBtn.setTooltip(compact ? new Tooltip("Expand sidebar") : null);
+        collapseChevron.setRotate(compact ? 180 : 0);
         brand.setAlignment(compact ? Pos.CENTER : Pos.CENTER_LEFT);
         for (Map.Entry<NavPage, ToggleButton> e : buttons.entrySet()) {
             ToggleButton b = e.getValue();
