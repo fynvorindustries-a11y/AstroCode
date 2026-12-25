@@ -10,7 +10,12 @@ import com.astrolauncher.ui.NavPage;
 import com.astrolauncher.ui.kit.AvButton;
 import com.astrolauncher.ui.kit.Card;
 import com.astrolauncher.ui.kit.ErrorState;
+import com.astrolauncher.ui.kit.PlanetView;
+import javafx.animation.KeyFrame;
+import javafx.animation.KeyValue;
 import javafx.animation.PauseTransition;
+import javafx.animation.Timeline;
+import javafx.beans.property.SimpleDoubleProperty;
 import javafx.application.Platform;
 import javafx.beans.binding.Bindings;
 import javafx.beans.binding.DoubleBinding;
@@ -82,6 +87,9 @@ public class HomePage {
     private final VBox root = new VBox();
     private final List<Consumer<CapeState>> capeViews = new ArrayList<>();
     private final List<Consumer<com.astrolauncher.rank.RankSnapshot>> rankViews = new ArrayList<>();
+    // Last numbers shown in the progress facts, so they can count to the new values instead of snapping.
+    private double shownPlayed, shownToday, shownQuests; // start at 0: the first values count up
+    private Timeline playedAnim, todayAnim, questsAnim;
     private final List<Node> intro = new ArrayList<>();   // glide in, in this order
     private javafx.animation.Timeline introAnim;
     private final com.astrolauncher.rank.RankListener rankListener = new com.astrolauncher.rank.RankListener() {
@@ -196,6 +204,43 @@ public class HomePage {
                 shade(hero, new LinearGradient(0, 0, 0, 1, true, CycleMethod.NO_CYCLE,
                         new Stop(0.00, fade(page, 0.25)), new Stop(0.25, fade(page, 0)),
                         new Stop(0.60, fade(page, 0)), new Stop(0.97, page), new Stop(1.00, page))));
+
+        // A soft violet glow that follows the pointer across the artwork.
+        javafx.scene.shape.Circle glow = new javafx.scene.shape.Circle(150);
+        glow.setFill(new javafx.scene.paint.RadialGradient(0, 0, 0.5, 0.5, 0.5, true, CycleMethod.NO_CYCLE,
+                new Stop(0, fade(Color.web("#8b5cf6"), 0.28)), new Stop(1, fade(Color.web("#8b5cf6"), 0))));
+        glow.setMouseTransparent(true);
+        glow.setManaged(false);
+        glow.setOpacity(0);
+        hero.getChildren().add(glow);
+        hero.addEventFilter(javafx.scene.input.MouseEvent.MOUSE_MOVED, e -> {
+            glow.setOpacity(1);
+            Motion.animate(glow.layoutXProperty(), e.getX(), Motion.DRIFT);
+            Motion.animate(glow.layoutYProperty(), e.getY(), Motion.DRIFT);
+        });
+        hero.addEventFilter(javafx.scene.input.MouseEvent.MOUSE_EXITED_TARGET, e -> {
+            if (!hero.isHover()) Motion.animate(glow.opacityProperty(), 0.0, Motion.DRIFT);
+        });
+
+        // A sprinkle of stars over the artwork's sky (right side), under the text.
+        Group stars = new Group();
+        stars.setMouseTransparent(true);
+        stars.setManaged(false);
+        java.util.Random srnd = new java.util.Random(42);
+        for (int i = 0; i < 26; i++) {
+            javafx.scene.shape.Circle star = new javafx.scene.shape.Circle(
+                    0.8 + srnd.nextDouble() * 1.3, Color.web("#e6dcff", 0.22 + srnd.nextDouble() * 0.5));
+            star.layoutXProperty().bind(hero.widthProperty().multiply(0.52 + srnd.nextDouble() * 0.46));
+            star.layoutYProperty().bind(hero.heightProperty().multiply(0.04 + srnd.nextDouble() * 0.40));
+            stars.getChildren().add(star);
+        }
+        hero.getChildren().add(stars);
+
+        // The planet assembles itself in the sky every time Home is shown.
+        PlanetView planet = new PlanetView(190);
+        StackPane.setAlignment(planet, Pos.TOP_RIGHT);
+        StackPane.setMargin(planet, new Insets(72, SIDE + 6, 0, 0));
+        hero.getChildren().add(planet);
 
         VBox left = buildHeroLeft();
         StackPane.setAlignment(left, Pos.TOP_LEFT);
@@ -645,13 +690,23 @@ public class HomePage {
         rankViews.add(snap -> {
             var life = com.astrolauncher.rank.RankService.get().lifetime();
             double h = life.verifiedMs() / 3_600_000.0;
-            played[0].setText(h >= 100 ? number(Math.round(h)) + " h" : String.format(java.util.Locale.US, "%.1f h", h));
+            if (playedAnim != null) playedAnim.stop();
+            playedAnim = countTo(played[0], shownPlayed, h,
+                    v -> v >= 100 ? number(Math.round(v)) + " h" : String.format(java.util.Locale.US, "%.1f h", v));
+            shownPlayed = h;
             played[1].setText(number(life.sessions()) + (life.sessions() == 1 ? " session" : " sessions"));
-            today[0].setText(number(snap.dayPlaytimeAp()) + " / " + number(snap.dailyCapAp()));
+            if (todayAnim != null) todayAnim.stop();
+            int cap = snap.dailyCapAp();
+            todayAnim = countTo(today[0], shownToday, snap.dayPlaytimeAp(),
+                    v -> number(Math.round(v)) + " / " + number(cap));
+            shownToday = snap.dayPlaytimeAp();
             today[1].setText(snap.capReached() ? "Daily limit reached" : number(snap.dailyRemainingAp()) + " left to earn");
             int total = snap.quests() == null ? 0 : snap.quests().size();
             long done = total == 0 ? 0 : snap.quests().stream().filter(com.astrolauncher.rank.QuestView::complete).count();
-            quests[0].setText(done + " / " + total);
+            if (questsAnim != null) questsAnim.stop();
+            int tot = total;
+            questsAnim = countTo(quests[0], shownQuests, done, v -> Math.round(v) + " / " + tot);
+            shownQuests = done;
             quests[1].setText(number(life.questsDone()) + " completed in total");
         });
         capeViews.add(st -> {
@@ -686,6 +741,21 @@ public class HomePage {
             invite.setManaged(!snap.signedIn());
         });
         return new VBox(10, heading, row, invite);
+    }
+
+    /** Counts a label's number to its new value (or just sets it when animations are off / unchanged). */
+    private static Timeline countTo(Label label, double from, double to, java.util.function.DoubleFunction<String> format) {
+        double start = Math.max(0, from);
+        if (!Motion.enabled() || Math.abs(start - to) < 0.001) {
+            label.setText(format.apply(to));
+            return null;
+        }
+        SimpleDoubleProperty v = new SimpleDoubleProperty(start);
+        v.addListener((o, a, b) -> label.setText(format.apply(b.doubleValue())));
+        Timeline t = new Timeline(new KeyFrame(Duration.millis(750), e -> label.setText(format.apply(to)),
+                new KeyValue(v, to, Motion.EASE)));
+        t.play();
+        return t;
     }
 
     private static Label[] fact() {

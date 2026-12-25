@@ -318,3 +318,4 @@
 /* ── Home quick cards: light up on hover ─────────────────────────────── */
 .home-quick:hover { -fx-background-color: -av-line-2, -av-bg-3; -fx-background-insets: 0, 1; }
 .home-quick:hover .home-quick-arrow-box { -fx-background-color: -av-accent; }
+.home-quick:hover { -fx-effect: dropshadow(gaussian, rgba(124,77,255,0.35), 18, 0.25, 0, 4); }
