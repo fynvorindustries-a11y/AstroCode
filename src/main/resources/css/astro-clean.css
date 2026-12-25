@@ -1,0 +1,289 @@
+/* ============================================================================
+   ASTRO CLEAN (loaded LAST)
+   One quiet look for every page: flat dark surfaces, one accent, sentence case, readable sizes.
+   This sheet decides the final appearance of shared pieces. Change a colour in .root here and the
+   whole launcher follows.
+
+     page  #0d0b15   sidebar #110e1c   card #181426   raised #211b33   accent #7c4dff
+   ============================================================================ */
+.root {
+    -av-bg-0: #0d0b15;  -av-bg-1: #110e1c;  -av-bg-2: #181426;  -av-bg-3: #211b33;  -av-bg-4: #2c2444;
+    -av-line:     rgba(255,255,255,0.07);
+    -av-line-2:   rgba(255,255,255,0.13);
+    -av-line-hot: rgba(255,255,255,0.28);
+    -av-text:      #f5f3fb;
+    -av-text-dim:  #b7b0ca;
+    -av-text-mute: #948da9;
+    -av-accent: #7c4dff;  -av-accent-hot: #9068ff;  -av-accent-press: #6639e6;
+    -av-accent-soft: rgba(124,77,255,0.18);
+    -av-accent-glow: transparent;
+    -av-ice: #b9a5ff;  -av-ice-soft: rgba(185,165,255,0.14);
+
+    -mc-panel: #181426;  -mc-panel-hi: #181426;  -mc-panel-lo: #181426;
+    -mc-slot: #110e1c;   -mc-slot-hi: #110e1c;   -mc-slot-lo: #110e1c;
+    -av-glass-base: #181426;  -av-glass-base-hover: #211b33;
+    -av-glass-border: rgba(255,255,255,0.07);  -av-glass-border-hot: rgba(255,255,255,0.28);
+    -fx-font-family: "Montserrat", "Segoe UI", sans-serif;
+}
+
+/* ── Shell ───────────────────────────────────────────────────────────── */
+.av-shell { -fx-background-color: -av-bg-0; }
+.page, .av-page-body { -fx-padding: 32 36 36 36; }
+
+/* ── Sidebar ─────────────────────────────────────────────────────────── */
+.av-rail {
+    -fx-background-color: -av-line, -av-bg-1; -fx-background-insets: 0, 0 1 0 0; -fx-background-radius: 0;
+    -fx-border-color: transparent; -fx-border-width: 0; -fx-effect: null;
+    -fx-padding: 20 12 12 12; -fx-spacing: 0;
+}
+.av-rail-brand-row { -fx-padding: 0 8 22 8; }
+.av-rail:compact .av-rail-brand-row { -fx-padding: 0 0 22 0; }
+.av-rail-brand { -fx-font-family: "Montserrat"; -fx-font-weight: bold; -fx-font-size: 18px; -fx-text-fill: -av-text; }
+.av-rail-section { -fx-spacing: 4; -fx-padding: 0 0 18 0; }
+.av-rail-item, .av-rail-item:focused {
+    -fx-background-color: transparent; -fx-background-radius: 10; -fx-background-insets: 0;
+    -fx-border-color: transparent; -fx-border-width: 0; -fx-effect: null;
+    -fx-padding: 0 12 0 12; -fx-graphic-text-gap: 12; -fx-cursor: hand;
+    -fx-font-family: "Montserrat"; -fx-font-weight: bold; -fx-font-size: 14px; -fx-text-fill: -av-text-dim;
+}
+.av-rail:compact .av-rail-item { -fx-padding: 0; }
+.av-rail-item:hover { -fx-background-color: -av-line; -fx-text-fill: -av-text; }
+.av-rail-item:selected { -fx-background-color: -av-accent-soft; -fx-text-fill: -av-text; }
+.root:kbd .av-rail-item:focused, .root:kbd .av-account:focused { -fx-background-color: -av-ice, -av-bg-3; -fx-background-insets: 0, 2; }
+.av-rail-item .nav-icon { -fx-fill: transparent; -fx-stroke: -av-text-dim; -fx-stroke-width: 1.7; -fx-stroke-line-cap: round; -fx-stroke-line-join: round; -fx-effect: null; }
+.av-rail-item:hover .nav-icon { -fx-stroke: -av-text; }
+.av-rail-item:selected .nav-icon { -fx-stroke: -av-ice; }
+.av-rail-item .nav-icon-fill { -fx-fill: -av-text-dim; }
+.av-rail-item:hover .nav-icon-fill { -fx-fill: -av-text; }
+.av-rail-item:selected .nav-icon-fill { -fx-fill: -av-ice; }
+
+.av-rail-footer { -fx-border-color: -av-line transparent transparent transparent; -fx-border-width: 1 0 0 0; -fx-padding: 12 0 0 0; }
+.av-account { -fx-background-color: transparent; -fx-background-radius: 10; -fx-padding: 6; -fx-cursor: hand; }
+.av-account:hover { -fx-background-color: -av-line; }
+.av-account:current { -fx-background-color: -av-accent-soft; }
+.account-name { -fx-font-family: "Montserrat"; -fx-font-weight: bold; -fx-font-size: 13px; -fx-text-fill: -av-text; -fx-effect: null; }
+.account-tag  { -fx-background-color: transparent; -fx-border-color: transparent; -fx-padding: 0; -fx-font-family: "Montserrat"; -fx-font-weight: normal; -fx-font-size: 11px; -fx-text-fill: -av-text-mute; }
+.avatar-circle { -fx-background-color: -av-bg-4; -fx-background-radius: 9; -fx-border-color: transparent; -fx-min-width: 34; -fx-min-height: 34; -fx-pref-width: 34; -fx-pref-height: 34; -fx-max-width: 34; -fx-max-height: 34; -fx-effect: null; }
+.avatar-initial { -fx-text-fill: -av-text; -fx-font-size: 14px; -fx-font-weight: bold; }
+.av-bell-btn { -fx-background-color: transparent; -fx-background-radius: 10; -fx-border-color: transparent; -fx-padding: 9; -fx-effect: null; }
+.av-bell-btn:hover { -fx-background-color: -av-line; -fx-border-color: transparent; }
+.av-bell-icon { -fx-stroke: -av-text-dim; }
+.av-bell-panel { -fx-background-color: -av-line-2, -av-bg-3; -fx-background-insets: 0, 1; -fx-background-radius: 14, 13; -fx-border-color: transparent; }
+
+/* ── Type ────────────────────────────────────────────────────────────── */
+.av-page-title, .page-title { -fx-font-family: "Montserrat"; -fx-font-weight: bold; -fx-font-size: 28px; -fx-text-fill: -av-text; -fx-effect: null; }
+.av-page-sub, .page-subtitle { -fx-font-family: "Montserrat"; -fx-font-size: 14px; -fx-text-fill: -av-text-dim; }
+.section-header, .av-section-title, .card-title, .rank-hero-tag {
+    -fx-font-family: "Montserrat"; -fx-font-weight: bold; -fx-font-size: 16px; -fx-text-fill: -av-text; -fx-effect: null;
+    -fx-border-color: transparent; -fx-padding: 0;
+}
+.astro-section-label, .play-eyebrow, .rank-kicker, .labs-kicker, .labs-stat-label, .home-field-label,
+.about-stat-title, .about-path-label, .about-stat-subvalue, .play-avatar-kind, .play-rail-sub, .play-count,
+.rank-ap-unit, .rank-caption, .rank-ladder-range, .play-card-hint, .play-status, .about-mirror-note, .mod-card-author {
+    -fx-font-family: "Montserrat"; -fx-font-weight: normal; -fx-font-size: 12px; -fx-text-fill: -av-text-mute; -fx-effect: null;
+}
+.about-stat-value { -fx-font-family: "Montserrat"; -fx-font-weight: bold; -fx-font-size: 15px; -fx-text-fill: -av-text; }
+
+/* ── Surfaces: one card ──────────────────────────────────────────────── */
+.av-card, .settings-section, .about-stat-card, .about-hero, .filters-panel, .mod-card, .modpack-card, .astro-auth-card, .ms-hero,
+.play-card, .play-rail-tile, .play-rank, .home-player-card, .labs-card, .labs-panel, .labs-row, .labs-tile,
+.rank-quest, .rank-ladder-cell, .play-pack, .acct-tile, .dashboard-card, .cape-card, .server-card {
+    -fx-background-color: -av-line, -av-bg-2; -fx-background-insets: 0, 1; -fx-background-radius: 14, 13;
+    -fx-border-color: transparent; -fx-border-width: 0; -fx-effect: null;
+}
+.av-card:hover, .mod-card:hover, .modpack-card:hover, .acct-tile:hover, .labs-tile:hover, .play-pack:hover, .play-rail-tile:hover, .play-rank:hover {
+    -fx-background-color: -av-line-2, -av-bg-3; -fx-background-insets: 0, 1; -fx-effect: null;
+}
+.acct-tile-active, .acct-tile-active:hover, .labs-tile-selected { -fx-background-color: -av-accent, -av-bg-3; -fx-background-insets: 0, 1.5; }
+.about-stat-card { -fx-padding: 16 18 16 18; }
+.settings-section { -fx-padding: 22 24 24 24; }
+
+/* ── Buttons: primary, secondary, nothing else ───────────────────────── */
+.button, .secondary-button, .av-btn-ghost, .home-learn, .home-leaderboard-btn, .play-rail-btn {
+    -fx-background-color: -av-bg-4; -fx-background-insets: 0; -fx-background-radius: 10;
+    -fx-border-color: transparent; -fx-border-width: 0; -fx-effect: null;
+    -fx-text-fill: -av-text; -fx-font-family: "Montserrat"; -fx-font-weight: bold; -fx-font-size: 13px;
+    -fx-padding: 10 16 10 16; -fx-cursor: hand;
+}
+.button:hover, .secondary-button:hover, .av-btn-ghost:hover, .home-learn:hover, .home-leaderboard-btn:hover {
+    -fx-background-color: #3a3058; -fx-background-insets: 0; -fx-border-color: transparent; -fx-effect: null; -fx-text-fill: -av-text;
+}
+.button:pressed, .secondary-button:pressed, .av-btn-ghost:pressed { -fx-background-color: -av-bg-3; }
+.av-btn-primary, .av-btn-play, .primary-cta-button, .login-button, .ms-hero-button, .play-button, .home-play, .home-cta, .play-go {
+    -fx-background-color: -av-accent; -fx-background-insets: 0; -fx-background-radius: 10;
+    -fx-border-color: transparent; -fx-border-width: 0; -fx-effect: null;
+    -fx-text-fill: white; -fx-font-family: "Montserrat"; -fx-font-weight: bold; -fx-font-size: 14px; -fx-padding: 11 20 11 20;
+}
+.av-btn-primary:hover, .av-btn-play:hover, .primary-cta-button:hover, .login-button:hover, .ms-hero-button:hover, .play-button:hover {
+    -fx-background-color: -av-accent-hot; -fx-background-insets: 0; -fx-border-color: transparent; -fx-effect: null; -fx-text-fill: white;
+}
+.av-btn-primary:pressed, .av-btn-play:pressed, .primary-cta-button:pressed, .login-button:pressed, .ms-hero-button:pressed, .play-button:pressed {
+    -fx-background-color: -av-accent-press; -fx-background-insets: 0; -fx-effect: null;
+}
+.button:disabled { -fx-opacity: 0.45; }
+.av-btn-play-stud, .home-play-glow, .play-go-glow { visibility: hidden; }
+.root:kbd .button:focused, .root:kbd .toggle-button:focused { -fx-border-color: -av-ice; -fx-border-width: 2; -fx-border-radius: 10; -fx-border-insets: -2; }
+
+/* ── Tabs and filters: one segmented control ─────────────────────────── */
+.av-tabs, .play-tab-bar, .content-type-tabs, .source-toggle-bar {
+    -fx-background-color: transparent; -fx-border-color: transparent; -fx-border-width: 0; -fx-padding: 0; -fx-spacing: 6; -fx-effect: null;
+}
+.av-tab, .labs-tab, .play-tab-button, .type-tab-button, .source-toggle-button, .play-filter, .store-switch {
+    -fx-background-color: transparent; -fx-background-insets: 0; -fx-background-radius: 10;
+    -fx-border-color: transparent; -fx-border-width: 0; -fx-effect: null;
+    -fx-text-fill: -av-text-dim; -fx-font-family: "Montserrat"; -fx-font-weight: bold; -fx-font-size: 13px;
+    -fx-padding: 9 14 9 14; -fx-cursor: hand;
+}
+.av-tab:hover, .labs-tab:hover, .play-tab-button:hover, .type-tab-button:hover, .source-toggle-button:hover, .play-filter:hover, .store-switch:hover {
+    -fx-background-color: -av-line; -fx-background-insets: 0; -fx-text-fill: -av-text; -fx-border-color: transparent; -fx-effect: null;
+}
+.av-tab:selected, .labs-tab:selected, .play-tab-button:selected, .type-tab-button:selected, .source-toggle-button:selected, .play-filter:selected, .store-switch:selected {
+    -fx-background-color: -av-bg-4; -fx-background-insets: 0; -fx-text-fill: -av-text; -fx-border-color: transparent; -fx-effect: null;
+}
+
+/* ── Chips ───────────────────────────────────────────────────────────── */
+.av-chip, .home-player-chip, .home-pill, .about-badge, .about-tag, .mod-tag, .skin-stage-chip, .astro-badge {
+    -fx-font-family: "Montserrat"; -fx-font-weight: bold; -fx-font-size: 11px; -fx-text-fill: -av-text-dim;
+    -fx-background-color: -av-line-2; -fx-background-insets: 0; -fx-background-radius: 7;
+    -fx-border-color: transparent; -fx-border-width: 0; -fx-padding: 3 8 3 8; -fx-effect: null;
+}
+.home-pill-ok,  .play-chip-ok   { -fx-text-fill: #7be3a2; -fx-background-color: rgba(52,199,120,0.16); }
+.home-pill-bad, .play-chip-err  { -fx-text-fill: #ff9fb2; -fx-background-color: rgba(255,86,120,0.16); }
+.play-chip-warn { -fx-text-fill: #f3cd7a; -fx-background-color: rgba(243,190,80,0.15); }
+.play-chip-ice  { -fx-text-fill: -av-ice; -fx-background-color: -av-ice-soft; }
+
+/* ── Inputs ──────────────────────────────────────────────────────────── */
+.text-field, .password-field, .store-field, .search-field, .combo-box, .spinner {
+    -fx-background-color: -av-line-2, -av-bg-1; -fx-background-insets: 0, 1; -fx-background-radius: 10, 9;
+    -fx-border-color: transparent; -fx-border-width: 0; -fx-effect: null;
+    -fx-text-fill: -av-text; -fx-prompt-text-fill: -av-text-mute; -fx-font-family: "Montserrat"; -fx-font-size: 13px;
+}
+.text-field, .password-field, .store-field, .search-field { -fx-padding: 10 14 10 14; }
+.text-field:focused, .password-field:focused, .store-field:focused, .search-field:focused, .combo-box:hover, .combo-box:showing {
+    -fx-background-color: -av-accent-hot, -av-bg-1; -fx-background-insets: 0, 1.5; -fx-border-color: transparent; -fx-effect: null;
+}
+.check-box { -fx-font-family: "Montserrat"; -fx-font-size: 13px; -fx-text-fill: -av-text; -fx-graphic-text-gap: 10; -fx-label-padding: 0 0 0 8; }
+
+.slider .track { -fx-background-color: -av-bg-4; -fx-background-insets: 0; -fx-background-radius: 3; -fx-pref-height: 6; -fx-padding: 0; -fx-effect: null; }
+.slider .thumb { -fx-background-color: white; -fx-background-insets: 0; -fx-background-radius: 9; -fx-pref-width: 18; -fx-pref-height: 18; -fx-padding: 0; -fx-effect: null; }
+
+/* ── Home ────────────────────────────────────────────────────────────── */
+.home-welcome  { -fx-font-family: "Montserrat"; -fx-font-weight: bold; -fx-font-size: 15px; -fx-text-fill: -av-ice; }
+.home-hero-sub { -fx-font-family: "Montserrat"; -fx-font-size: 15px; -fx-text-fill: #d5cfe4; }
+.home-play, .home-cta { -fx-min-height: 52; -fx-pref-height: 52; -fx-min-width: 170; -fx-pref-width: -1; -fx-font-size: 16px; -fx-padding: 0 28 0 28; }
+.home-leaderboard-btn .label { -fx-text-fill: -av-text; -fx-font-size: 13px; -fx-font-weight: bold; -fx-font-family: "Montserrat"; }
+.home-quick-title { -fx-font-size: 16px; }
+.home-quick-hint { -fx-font-size: 13px; -fx-text-fill: -av-text-dim; }
+.home-quick-arrow-box { -fx-background-color: -av-bg-4; -fx-border-color: transparent; }
+.home-partner-desc { -fx-font-size: 13px; }
+
+/* ── Play ────────────────────────────────────────────────────────────── */
+.play-stage { -fx-background-color: transparent; -fx-border-color: transparent; -fx-effect: null; }
+.play-stage-art, .play-stage-scrim { visibility: hidden; }
+.play-stage-content { -fx-padding: 0; }
+.play-card { -fx-padding: 24; }
+.play-title { -fx-font-family: "Montserrat"; -fx-font-weight: bold; -fx-font-size: 26px; -fx-text-fill: -av-text; -fx-effect: null; }
+.play-go { -fx-min-height: 54; -fx-pref-height: 54; -fx-min-width: 260; -fx-font-size: 17px; }
+.play-rail-strip { -fx-background-color: transparent; -fx-border-color: -av-line transparent transparent transparent; -fx-border-width: 1 0 0 0; }
+
+/* ── About ───────────────────────────────────────────────────────────── */
+.about-app-name { -fx-font-family: "Montserrat"; -fx-font-weight: bold; -fx-font-size: 26px; -fx-text-fill: -av-text; -fx-effect: null; }
+.about-tagline { -fx-font-family: "Montserrat"; -fx-font-size: 14px; -fx-text-fill: -av-text-dim; }
+
+/* ── Empty and error states ──────────────────────────────────────────── */
+.av-empty-title { -fx-font-family: "Montserrat"; -fx-font-weight: bold; -fx-font-size: 16px; -fx-text-fill: -av-text; }
+.av-empty-body  { -fx-font-family: "Montserrat"; -fx-font-size: 13px; -fx-text-fill: -av-text-dim; }
+
+/* ── Overrides for older, more specific rules ────────────────────────── */
+.av-rail-item { -fx-alignment: center-left; }
+.av-rail:compact .av-rail-item { -fx-alignment: center; }
+.av-rail-item:selected, .av-rail-item:selected:hover, .av-rail-item:selected:focused {
+    -fx-background-color: -av-accent-soft; -fx-background-insets: 0; -fx-background-radius: 10; -fx-border-color: transparent; -fx-effect: null;
+}
+.root:kbd .av-rail-item:selected:focused { -fx-background-color: -av-ice, -av-bg-3; -fx-background-insets: 0, 2; -fx-background-radius: 10; }
+.av-rail-item:selected .nav-icon, .av-rail-item:selected .nav-icon-fill { -fx-effect: null; }
+.button.av-bell-btn { -fx-background-color: transparent; -fx-padding: 9; }
+.button.av-bell-btn:hover { -fx-background-color: -av-line-2; }
+
+/* Same border box in every state, so a tab never moves when it is picked. */
+.av-tab, .labs-tab, .play-tab-button, .type-tab-button, .source-toggle-button, .play-filter, .store-switch,
+.av-tab:selected, .labs-tab:selected, .play-tab-button:selected, .type-tab-button:selected, .source-toggle-button:selected, .play-filter:selected, .store-switch:selected {
+    -fx-border-width: 0; -fx-border-insets: 0; -fx-background-radius: 10; -fx-padding: 9 14 9 14;
+}
+
+.mods-toolbar { -fx-background-color: transparent; -fx-border-color: transparent; -fx-padding: 0; -fx-effect: null; }
+.store-side, .store-side:hover, .play-side, .play-side:hover, .play-list, .play-dl-row {
+    -fx-background-color: -av-line, -av-bg-2; -fx-background-insets: 0, 1; -fx-background-radius: 14, 13;
+    -fx-border-color: transparent; -fx-effect: null;
+}
+.settings-section:hover, .about-stat-card:hover, .astro-auth-card:hover, .ms-hero:hover {
+    -fx-background-color: -av-line, -av-bg-2; -fx-background-insets: 0, 1; -fx-border-color: transparent; -fx-effect: null;
+}
+.av-empty { -fx-background-color: -av-line, -av-bg-2; -fx-background-insets: 0, 1; -fx-background-radius: 14, 13; -fx-min-height: 260; }
+.play-card .av-empty { -fx-background-color: transparent; -fx-min-height: 0; -fx-padding: 12; }
+
+.av-btn:disabled, .av-btn-play:disabled, .av-btn-primary:disabled, .av-btn-ghost:disabled, .button:disabled {
+    -fx-background-color: -av-bg-4; -fx-background-insets: 0; -fx-background-radius: 10; -fx-border-color: transparent; -fx-effect: null;
+    -fx-text-fill: -av-text-dim; -fx-opacity: 0.6;
+}
+.av-btn-play, .av-btn-play:hover, .av-btn-play:armed { -fx-background-insets: 0; -fx-background-radius: 10; -fx-border-width: 0; -fx-effect: null; }
+.play-avatar { -fx-background-color: -av-bg-4; -fx-background-insets: 0; -fx-background-radius: 14; -fx-effect: null; }
+.player-name-grad { -fx-text-fill: -av-text; }
+.home-discord-join { -fx-background-color: #5865f2; }
+.home-discord-join:hover { -fx-background-color: #6f7bf5; }
+
+.av-btn.av-btn-play, .av-btn.av-btn-play:hover, .av-btn.av-btn-play:armed, .av-btn.av-btn-play:disabled {
+    -fx-background-color: -av-accent; -fx-background-insets: 0; -fx-background-radius: 10;
+    -fx-border-color: transparent; -fx-border-width: 0; -fx-effect: null; -fx-text-fill: white;
+}
+.av-btn.av-btn-play:hover { -fx-background-color: -av-accent-hot; }
+.av-btn.av-btn-play:armed { -fx-background-color: -av-accent-press; }
+.av-btn.av-btn-play:disabled { -fx-background-color: -av-bg-4; -fx-text-fill: -av-text-dim; }
+.av-btn.av-btn-play .text, .home-btn-icon { -fx-effect: null; }
+.about-path-value { -fx-background-color: transparent; -fx-border-color: transparent; -fx-padding: 0; -fx-font-size: 13px; -fx-text-fill: -av-text; }
+.av-btn.av-btn-play, .av-btn.av-btn-play:hover, .av-btn.av-btn-play:armed { -fx-padding: 0 24 0 24; -fx-label-padding: 0; }
+.play-notice { -fx-background-color: rgba(243,190,80,0.10); -fx-background-radius: 10; -fx-border-color: transparent; }
+.check-box:selected .box { -fx-background-color: #7c4dff; -fx-border-color: #7c4dff; }
+.check-box:selected .mark { -fx-background-color: white; }
+.spinner .increment-arrow-button, .spinner .decrement-arrow-button { -fx-background-color: #2a2342; -fx-border-color: transparent; -fx-background-radius: 6; }
+.spinner .increment-arrow-button:hover, .spinner .decrement-arrow-button:hover { -fx-background-color: #7c4dff; }
+
+/* ── Home hero ───────────────────────────────────────────────────────── */
+.av-page-body.home-page { -fx-padding: 0 0 40 0; -fx-spacing: 0; }
+.home-stage { -fx-background-color: -av-bg-0; }
+.home-welcome { -fx-font-size: 16px; -fx-text-fill: #d5cfe4; }
+.home-title { -fx-font-family: "Montserrat"; -fx-font-weight: bold; -fx-font-size: 66px; -fx-text-fill: white; }
+.home-hero-sub { -fx-font-size: 14px; -fx-text-fill: #d5cfe4; }
+.home-ready-led { -fx-min-width: 8; -fx-min-height: 8; -fx-max-width: 8; -fx-max-height: 8; -fx-background-radius: 4; -fx-background-color: #f3be50; }
+.home-ready-led.ready { -fx-background-color: #4fd68a; }
+
+.home-launch-glow { -fx-background-color: rgba(190,60,230,0.55); -fx-background-radius: 999; -fx-background-insets: 2; -fx-effect: dropshadow(gaussian, rgba(205,70,235,0.85), 26, 0.25, 0, 0); }
+.home-launch-ring { -fx-background-color: linear-gradient(to right, #ee4fa6 0%, #b63df0 55%, #7c4dff 100%); -fx-background-radius: 999; }
+.home-launch, .home-launch:hover, .home-launch:focused, .home-launch:pressed {
+    -fx-background-color: white; -fx-background-insets: 0; -fx-background-radius: 999;
+    -fx-border-color: transparent; -fx-effect: null; -fx-padding: 0 20 0 20;
+    -fx-font-family: "Montserrat"; -fx-font-weight: bold; -fx-font-size: 21px; -fx-text-fill: #1b1030; -fx-alignment: center;
+}
+.home-launch:hover { -fx-background-color: #f7f1ff; }
+.root:kbd .home-launch:focused { -fx-border-color: #7c4dff; -fx-border-width: 3; -fx-border-radius: 999; }
+.home-launch-icon { -fx-fill: #1b1030; }
+
+.home-rank { -fx-padding: 6 10 6 6; -fx-background-radius: 14; }
+.root:kbd .home-rank:focused { -fx-background-color: rgba(255,255,255,0.12); }
+.home-rank-name { -fx-font-family: "Montserrat"; -fx-font-weight: bold; -fx-font-size: 18px; -fx-text-fill: white; }
+.home-rank-hint { -fx-font-family: "Montserrat"; -fx-font-size: 13px; -fx-text-fill: #d5cfe4; }
+.home-rank-track { -fx-background-color: rgba(255,255,255,0.22); -fx-background-radius: 4; }
+.home-rank-fill { -fx-background-color: linear-gradient(to right, #9068ff, #e05cf0); -fx-background-radius: 4; }
+
+.home-facts { -fx-background-color: -av-line, -av-bg-2; -fx-background-insets: 0, 1; -fx-background-radius: 14, 13; -fx-padding: 6; }
+.home-fact { -fx-padding: 12 18 12 18; -fx-background-radius: 10; }
+.home-fact:hover { -fx-background-color: -av-bg-3; }
+.home-fact-line { -fx-background-color: -av-line; -fx-min-width: 1; -fx-max-width: 1; }
+.home-fact-name { -fx-font-size: 12px; -fx-text-fill: -av-text-dim; }
+.home-fact-value { -fx-font-family: "Montserrat"; -fx-font-weight: bold; -fx-font-size: 19px; -fx-text-fill: -av-text; }
+.home-fact-note { -fx-font-size: 12px; -fx-text-fill: -av-text-mute; }
+
+.labs-face { -fx-background-color: -av-bg-4; -fx-background-radius: 14; }
+.labs-face-initial { -fx-font-family: "Montserrat"; -fx-font-weight: bold; -fx-font-size: 48px; -fx-text-fill: white; }
+.home-invite { -fx-padding: 18 20 18 24; }
+.home-invite-title { -fx-font-family: "Montserrat"; -fx-font-weight: bold; -fx-font-size: 16px; -fx-text-fill: -av-text; }

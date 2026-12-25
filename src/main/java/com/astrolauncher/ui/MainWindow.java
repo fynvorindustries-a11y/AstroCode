@@ -8,7 +8,6 @@ import com.astrolauncher.repository.AccountRepository;
 import com.astrolauncher.repository.SettingsRepository;
 import com.astrolauncher.service.LaunchService;
 import com.astrolauncher.service.ModrinthService;
-import com.astrolauncher.ui.kit.AvButton;
 import com.astrolauncher.ui.kit.FocusRing;
 import com.astrolauncher.ui.kit.LeaderboardOverlay;
 import com.astrolauncher.ui.kit.RankToast;
@@ -25,6 +24,7 @@ import javafx.scene.Parent;
 import javafx.scene.Scene;
 import javafx.scene.control.Label;
 import javafx.scene.control.ScrollPane;
+import javafx.scene.control.Tooltip;
 import javafx.scene.input.KeyCode;
 import javafx.scene.input.KeyCodeCombination;
 import javafx.scene.input.KeyCombination;
@@ -45,10 +45,9 @@ import java.util.Map;
  * Builds and owns the main application window. The shell is a stack of layers:
  *
  * <pre>
- *   column   top bar + page area (left inset = rail width, so pages never sit under the rail)
+ *   column   page area, inset on the left by the sidebar's width
  *     page area   = pages (PageTransition)  +  update bar floating over the bottom
- *   scrim    dims the column while the rail is expanded over it
- *   sidebar  RailSidebar: 72 px icon rail that slides open to 240 px over everything above
+ *   sidebar  RailSidebar: all navigation plus the account button and notifications
  * </pre>
  *
  * Pages are constructed lazily on first visit to keep startup fast and idle memory low.
@@ -56,8 +55,10 @@ import java.util.Map;
 public class MainWindow {
 
     private static final String TAG = "MainWindow";
-    /** Opacity of the scrim at full strength (it is further multiplied by the -av-scrim token's alpha). */
-    private static final double SCRIM_ALPHA = 0.8;
+    /** Below this window width the sidebar drops its labels, so pages keep enough room. */
+    private static final double COMPACT_BELOW = 1120;
+
+    private static final PseudoClass CURRENT = PseudoClass.getPseudoClass("current");
 
     private final Stage stage;
     private final LauncherSettings settings;
@@ -66,7 +67,6 @@ public class MainWindow {
 
     private final StackPane pageHost = new StackPane();
     private final Map<NavPage, Parent> pageCache = new EnumMap<>(NavPage.class);
-    private final Region scrim = new Region();
     private final BorderPane column = new BorderPane();
     private RailSidebar sidebar;
     private PageTransition transition;
@@ -75,16 +75,19 @@ public class MainWindow {
     private RankUpOverlay rankUpOverlay;
     private LeaderboardOverlay leaderboardOverlay;
 
-    // Top-bar account chip — refreshed on every navigation so it reflects account changes.
+    // Sidebar account button — refreshed on every navigation so it reflects account changes.
     private Label topBarAccountName;
     private Label topBarAccountTag;
     private Label topBarAvatarInitial;
     private StackPane topBarAvatar;
     private String topBarHeadKey = "";
     private int topBarHeadTicket;
-    private AvButton topBarLoginButton;
-    private final Map<NavPage, javafx.scene.control.Button> topNavButtons = new EnumMap<>(NavPage.class);
-    private LabsPage labsPage;
+    private HBox accountChip;
+    private final Tooltip accountTip = new Tooltip("Account");
+    private VBox accountText;
+    private final StackPane sidebarFooter = new StackPane();
+    private com.astrolauncher.notify.NotificationBell bell;
+    private PlayPage playPage;
 
     public MainWindow(Stage stage, LauncherSettings settings, SettingsRepository settingsRepository, LaunchService launchService,
                        ModrinthService modrinthService, com.astrolauncher.service.CurseForgeService curseForgeService,
@@ -167,7 +170,7 @@ public class MainWindow {
         Motion.bind(settings);                      // one live switch for every animation (Low-End Mode)
         ShellState.bind(settings, settingsRepository); // "Pin sidebar open"
 
-        sidebar = new RailSidebar(this::navigateTo, this::focusPage);
+        sidebar = new RailSidebar(this::navigateTo, this::focusPage, buildSidebarFooter());
         updateBar = new UpdateBar(appContext, settings, settingsRepository);
         transition = new PageTransition(pageHost);
 
@@ -190,24 +193,7 @@ public class MainWindow {
         StackPane.setMargin(rankToast, new Insets(0, 24, 24, 24));
         installRankToasts();
 
-        column.setTop(buildTopBar());
         column.setCenter(pageLayer);
-        applyColumnInset(ShellState.isPinned());
-
-        // Scrim: dims the page while the rail is open over it; a click on it closes the rail.
-        scrim.getStyleClass().add("av-scrim");
-        scrim.setOpacity(0);
-        scrim.setVisible(false);
-        scrim.setMouseTransparent(true);
-        scrim.opacityProperty().addListener((o, was, now) -> scrim.setVisible(now.doubleValue() > 0.001));
-        scrim.setOnMousePressed(e -> sidebar.collapseNow());
-
-        sidebar.expandedProperty().addListener((o, was, now) -> syncScrim());
-        ShellState.pinnedProperty().addListener((o, was, pinned) -> {
-            applyColumnInset(pinned);   // pinned is a deliberate choice, so the page makes room for it
-            sidebar.setPinned(pinned);
-            syncScrim();
-        });
 
         // Full-screen cinematic rank-up: sits above everything (sidebar included), built once and
         // reused for every promotion so it reads as one modal moment regardless of the current page.
@@ -217,17 +203,19 @@ public class MainWindow {
         // included) so it fully masks the shell underneath while it plays, then removes itself.
         com.astrolauncher.ui.kit.SplashScreen splash = new com.astrolauncher.ui.kit.SplashScreen();
 
-        StackPane shell = new StackPane(column, scrim, sidebar, rankUpOverlay, splash);
+        StackPane shell = new StackPane(column, sidebar, rankUpOverlay, splash);
         shell.getStyleClass().add("av-shell");
         StackPane.setAlignment(sidebar, Pos.TOP_LEFT);
-        sidebar.setPinned(ShellState.isPinned());
-        ValText.watch(shell); // sidebar + top bar (pages are watched as they are shown)
+        ShellState.pinnedProperty().addListener((o, was, now) -> syncSidebarWidth(shell.getWidth()));
+        shell.widthProperty().addListener((o, was, now) -> syncSidebarWidth(now.doubleValue()));
+        syncSidebarWidth(1280);
+        ValText.watch(shell); // sidebar (pages are watched as they are shown)
 
         Scene scene = new Scene(shell, 1280, 720);
         // Belt-and-suspenders against the Scene's own default WHITE fill showing through at the edges.
-        scene.setFill(javafx.scene.paint.Color.web("#0b0726"));
+        scene.setFill(javafx.scene.paint.Color.web("#0d0b15"));
         // Order matters: legacy sheet first, then the design system on top of it, then shell and per-page styles.
-        for (String name : new String[] {"dark-theme", "tokens", "components", "shell", "pages", "rank", "rankup", "mc-theme", "splash", "astro-violet"}) {
+        for (String name : new String[] {"dark-theme", "tokens", "components", "shell", "pages", "rank", "rankup", "mc-theme", "splash", "astro-violet", "astro-clean"}) {
             var css = getClass().getResource("/css/" + name + ".css");
             if (css != null) {
                 scene.getStylesheets().add(css.toExternalForm());
@@ -255,7 +243,7 @@ public class MainWindow {
     private void installShortcuts(Scene scene) {
         // Fixed order so Ctrl+1..8 keep their original meaning; pages added later take the remaining numbers.
         NavPage[] pages = {NavPage.HOME, NavPage.PLAY, NavPage.MODS, NavPage.SERVERS, NavPage.STORE,
-                NavPage.ACCOUNTS, NavPage.SETTINGS, NavPage.ABOUT, NavPage.RANKS}; // SERVERS opens Astro Labs > Servers
+                NavPage.ACCOUNTS, NavPage.SETTINGS, NavPage.ABOUT, NavPage.RANKS};
         for (int i = 0; i < pages.length && i < 9; i++) {
             NavPage p = pages[i];
             scene.getAccelerators().put(
@@ -268,15 +256,12 @@ public class MainWindow {
                 new KeyCodeCombination(KeyCode.R, KeyCombination.CONTROL_DOWN, KeyCombination.SHIFT_DOWN), this::replayRankUp);
     }
 
-    /** The page area keeps a fixed left inset equal to the rail, so an overlaying rail never reflows it. */
-    private void applyColumnInset(boolean pinned) {
-        column.setPadding(new Insets(0, 0, 0, RailSidebar.RAIL_W)); // icon-only rail
-    }
-
-    private void syncScrim() {
-        boolean dim = sidebar.expandedProperty().get() && !ShellState.isPinned();
-        scrim.setMouseTransparent(!dim);
-        Motion.animate(scrim.opacityProperty(), dim ? SCRIM_ALPHA : 0.0, Motion.PANEL);
+    /** Labels are shown when the player wants them and the window has room; the page area follows the width. */
+    private void syncSidebarWidth(double windowWidth) {
+        boolean compact = !ShellState.isPinned() || (windowWidth > 0 && windowWidth < COMPACT_BELOW);
+        sidebar.setCompact(compact);
+        layoutSidebarFooter(compact);
+        column.setPadding(new Insets(0, 0, 0, compact ? RailSidebar.COMPACT_W : RailSidebar.WIDE_W));
     }
 
     /** Esc in the rail: give focus back to the page area. */
@@ -289,14 +274,10 @@ public class MainWindow {
     }
 
     private void navigateTo(NavPage page) {
-        // Servers no longer has its own page: it is a tab inside Astro Labs.
-        boolean serversTab = page == NavPage.SERVERS;
-        if (serversTab) page = NavPage.LABS;
         Parent panel = pageCache.computeIfAbsent(page, this::wrapScrollable);
-        if (serversTab && labsPage != null) labsPage.showServers();
         ValText.watch(panel);
         sidebar.select(page);
-        syncTopNav(page);
+        accountChip.pseudoClassStateChanged(CURRENT, page == NavPage.ACCOUNTS);
         refreshTopBarAccount();
         transition.show(panel);
         AppLogger.get().debug(TAG, "Navigated to " + page);
@@ -350,6 +331,12 @@ public class MainWindow {
         }
     }
 
+    /** Home's Play button: opens the Play page and launches the saved version as soon as it is ready. */
+    private void playNow() {
+        navigateTo(NavPage.PLAY);
+        if (playPage != null) playPage.launchDefault();
+    }
+
     /** The Home page's leaderboard button: slides the live leaderboard in as a semipage drawer. */
     private void openLeaderboard() {
         if (leaderboardOverlay != null) leaderboardOverlay.open();
@@ -364,7 +351,7 @@ public class MainWindow {
     }
 
     /**
-     * Refreshes the top-bar account chip. It reflects BOTH sign-ins: the active Minecraft account and
+     * Refreshes the sidebar account button. It reflects BOTH sign-ins: the active Minecraft account and
      * the Astro ID. "Not signed in / SIGN IN" only shows when the player really isn't signed in to anything.
      */
     private void refreshTopBarAccount() {
@@ -377,26 +364,22 @@ public class MainWindow {
         boolean astroIn = astro != null;
 
         String name, tag;
-        boolean showSignIn;
         if (active != null) {
             name = active.username;
-            tag = active.type == com.astrolauncher.model.Account.Type.MICROSOFT ? "Microsoft account" : "Astro account";
-            showSignIn = false;
+            tag = active.type == com.astrolauncher.model.Account.Type.MICROSOFT ? "Microsoft" : "Astro ID";
         } else if (astroIn) {
             name = astro.username != null && !astro.username.isBlank() ? astro.username : "Astro ID";
-            tag = "Astro account";
-            showSignIn = false;
+            tag = "Astro ID";
         } else {
-            name = "Not signed in";
-            tag = "No account";
-            showSignIn = true;
+            name = "Sign in";
+            tag = "No account yet";
         }
+        boolean guest = active == null && !astroIn;
         topBarAccountName.setText(name);
         topBarAccountTag.setText(tag);
-        String initial = (name != null && !name.isBlank() && !"Not signed in".equals(name)) ? name.substring(0, 1).toUpperCase() : "G";
+        String initial = !guest && name != null && !name.isBlank() ? name.substring(0, 1).toUpperCase() : "?";
         topBarAvatarInitial.setText(initial);
-        topBarLoginButton.setVisible(showSignIn);
-        topBarLoginButton.setManaged(showSignIn);
+        accountTip.setText(guest ? "Sign in" : name + " \u00B7 " + tag);
         updateTopBarHead(active);
     }
 
@@ -421,47 +404,22 @@ public class MainWindow {
         }));
     }
 
-    /**
-     * Compact (~56 px) top bar: page buttons on the left (Astro Labs as a lettered button, then Ranks, Mods and
-     * About), account chip on the right. Home, Play, Store and Settings stay in the sidebar.
-     */
-    private HBox buildTopBar() {
-        HBox bar = new HBox();
-        bar.getStyleClass().addAll("av-topbar", "gap-16");
-        bar.setAlignment(Pos.CENTER_LEFT);
-
-        HBox navRow = new HBox(6);
-        navRow.getStyleClass().add("av-topnav-row");
-        navRow.setAlignment(Pos.CENTER_LEFT);
-        for (NavPage p : NavPage.topBar()) {
-            javafx.scene.control.Button b = new javafx.scene.control.Button(
-                    p == NavPage.LABS ? p.label().toUpperCase() : p.label());
-            b.getStyleClass().add(p == NavPage.LABS ? "av-topnav-labs" : "av-topnav");
-            b.setMnemonicParsing(false);
-            b.setMinWidth(Region.USE_PREF_SIZE);
-            b.setAccessibleText(p.label());
-            b.setOnAction(e -> navigateTo(p));
-            topNavButtons.put(p, b);
-            navRow.getChildren().add(b);
-        }
-        // The account chip opens Accounts, which has no button of its own up here.
-        syncTopNav(null);
-
-        HBox spacer = new HBox();
-        HBox.setHgrow(spacer, Priority.ALWAYS);
-
+    /** Bottom of the sidebar: who is playing (opens Accounts) and the notification bell. */
+    private javafx.scene.Node buildSidebarFooter() {
         topBarAccountName = new Label();
-        topBarAccountName.getStyleClass().addAll("account-name", "player-name-grad");
+        topBarAccountName.getStyleClass().add("account-name");
         topBarAccountTag = new Label();
         topBarAccountTag.getStyleClass().add("account-tag");
-        VBox accountText = new VBox(1, topBarAccountName, topBarAccountTag);
+        accountText = new VBox(1, topBarAccountName, topBarAccountTag);
+        accountText.setMinWidth(0);
+        accountText.setAlignment(Pos.CENTER_LEFT);
 
         StackPane avatar = avatarCircle();
         topBarAvatarInitial = (Label) avatar.getChildren().get(0); // avatarCircle's sole child
         topBarAvatar = avatar;
 
-        HBox accountChip = new HBox(10, avatar, accountText);
-        accountChip.getStyleClass().add("account-chip");
+        accountChip = new HBox(10, avatar, accountText);
+        accountChip.getStyleClass().add("av-account");
         accountChip.setAlignment(Pos.CENTER_LEFT);
         accountChip.setFocusTraversable(true);
         accountChip.setAccessibleText("Account");
@@ -469,28 +427,36 @@ public class MainWindow {
         accountChip.setOnKeyPressed(e -> {
             if (e.getCode() == KeyCode.ENTER || e.getCode() == KeyCode.SPACE) navigateTo(NavPage.ACCOUNTS);
         });
+        Tooltip.install(accountChip, accountTip);
 
-        // Only shown when there is no account at all; otherwise the chip is the shortcut to Accounts.
-        topBarLoginButton = new AvButton("Sign in", AvButton.Kind.GHOST);
-        topBarLoginButton.setOnAction(e -> navigateTo(NavPage.ACCOUNTS));
-
-        bar.getChildren().addAll(navRow, spacer, accountChip, topBarLoginButton, new com.astrolauncher.notify.NotificationBell());
+        bell = new com.astrolauncher.notify.NotificationBell();
+        sidebarFooter.getStyleClass().add("av-rail-footer");
+        layoutSidebarFooter(false);
         refreshTopBarAccount();
-        // Sign-in / sign-out / session restore finishing in the background all update the chip immediately.
+        // Sign-in / sign-out / session restore finishing in the background all update the button immediately.
         com.astrolauncher.store.AstroId.get().addListener(() -> Platform.runLater(this::refreshTopBarAccount));
-        // Switching "Playing as" on the Accounts page updates the chip straight away.
+        // Switching "Playing as" on the Accounts page updates it straight away.
         com.astrolauncher.service.AccountChoice.addListener(() -> Platform.runLater(this::refreshTopBarAccount));
-        return bar;
+        return sidebarFooter;
     }
 
-    /** Marks the top-bar button of the page being shown (none for pages that live in the sidebar). */
-    private void syncTopNav(NavPage current) {
-        for (Map.Entry<NavPage, javafx.scene.control.Button> e : topNavButtons.entrySet()) {
-            if (e.getKey() == current) {
-                if (!e.getValue().getStyleClass().contains("av-topnav-current")) e.getValue().getStyleClass().add("av-topnav-current");
-            } else {
-                e.getValue().getStyleClass().remove("av-topnav-current");
-            }
+    /** Wide: account and bell side by side. Compact: bell above the avatar. */
+    private void layoutSidebarFooter(boolean compact) {
+        accountText.setVisible(!compact);
+        accountText.setManaged(!compact);
+        accountChip.setAlignment(compact ? Pos.CENTER : Pos.CENTER_LEFT);
+        // Take both out of the old box first: a node can only have one parent.
+        if (accountChip.getParent() instanceof javafx.scene.layout.Pane old) old.getChildren().clear();
+        if (compact) {
+            VBox box = new VBox(8, bell, accountChip);
+            box.setAlignment(Pos.CENTER);
+            sidebarFooter.getChildren().setAll(box);
+        } else {
+            HBox box = new HBox(4, accountChip, bell);
+            box.setAlignment(Pos.CENTER_LEFT);
+            HBox.setHgrow(accountChip, Priority.ALWAYS);
+            accountChip.setMinWidth(0);
+            sidebarFooter.getChildren().setAll(box);
         }
     }
 
@@ -523,18 +489,30 @@ public class MainWindow {
     /**
      * JavaFX's default ScrollPane wheel step is a tiny fraction of the content height, which reads
      * as sluggish on tall pages (e.g. the Store's cape grid). This intercepts the wheel event, scales
-     * the distance by {@link #SCROLL_SPEED_FACTOR} and applies it directly, instead of the skin's
-     * built-in handler.
+     * the distance by {@link #SCROLL_SPEED_FACTOR} and glides there, instead of the skin's built-in
+     * jump. Quick wheel turns add up: each one extends the glide already under way.
      */
     private static void speedUpScrolling(ScrollPane scroll, Parent content) {
+        final double[] target = { 0 };
+        final javafx.animation.Timeline glide = new javafx.animation.Timeline();
         content.addEventFilter(ScrollEvent.SCROLL, e -> {
             double contentHeight = content.getBoundsInLocal().getHeight();
             double viewportHeight = scroll.getViewportBounds().getHeight();
             double range = contentHeight - viewportHeight;
             if (range <= 0) return; // nothing to scroll; let the event pass through
             double deltaY = e.getDeltaY() * SCROLL_SPEED_FACTOR;
-            double newVvalue = scroll.getVvalue() - deltaY / range;
-            scroll.setVvalue(Math.max(0, Math.min(1, newVvalue)));
+            boolean gliding = glide.getStatus() == javafx.animation.Animation.Status.RUNNING;
+            double from = gliding ? target[0] : scroll.getVvalue();
+            target[0] = Math.max(0, Math.min(1, from - deltaY / range));
+            glide.stop();
+            // Touchpads already send a smooth stream of small steps, so follow those directly.
+            if (!Motion.enabled() || Math.abs(e.getDeltaY()) < 12) {
+                scroll.setVvalue(target[0]);
+            } else {
+                glide.getKeyFrames().setAll(new javafx.animation.KeyFrame(Motion.SCROLL,
+                        new javafx.animation.KeyValue(scroll.vvalueProperty(), target[0], Motion.EASE)));
+                glide.playFromStart();
+            }
             e.consume();
         });
     }
@@ -543,20 +521,20 @@ public class MainWindow {
         switch (page) {
             case HOME:
                 return new HomePage(settings, this::navigateTo, appContext.accountRepository, settingsRepository,
-                        this::openLeaderboard).build();
+                        this::openLeaderboard, this::playNow).build();
             case PLAY:
-                return new PlayPage(appContext, this::navigateTo).build();
+                playPage = new PlayPage(appContext, this::navigateTo);
+                return playPage.build();
             case MODS:
                 return new ModsPage(appContext).build();
-            case SERVERS:   // never built on its own any more: navigateTo() sends it to Astro Labs > Servers
+            case SERVERS:
                 return new ServersPage(appContext).build();
             case STORE:
                 return new StorePage(appContext, this::navigateTo).build();
             case RANKS:
                 return new RanksPage(this::navigateTo, this::replayRankUp).build();
             case LABS:
-                labsPage = new LabsPage(appContext, this::navigateTo);
-                return labsPage.build();
+                return new LabsPage(appContext, this::navigateTo).build();
             case ACCOUNTS:
                 return new AccountsPage(appContext).build();
             case SETTINGS:

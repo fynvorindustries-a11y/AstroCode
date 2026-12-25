@@ -93,10 +93,10 @@ public class PlayPage {
 
     // ── version-tab controls ─────────────────────────────────────────────────
     private final ComboBox<VersionManifest.VersionEntry> versionBox = new ComboBox<>();
-    private final ToggleButton showSnapshotsBox = filterToggle("SNAPSHOTS");
-    private final ToggleButton showModdedBox = filterToggle("MODDED (LOCAL)");
+    private final ToggleButton showSnapshotsBox = filterToggle("Snapshots");
+    private final ToggleButton showModdedBox = filterToggle("Modded");
     private final AvButton retryVersionsButton = new AvButton("Retry", AvButton.Kind.GHOST);
-    private final AvButton installLoaderButton = new AvButton("+  INSTALL MOD LOADER", AvButton.Kind.GHOST);
+    private final AvButton installLoaderButton = new AvButton("Install mod loader", AvButton.Kind.GHOST);
     private LoaderService loaderService;   // created on first use
     private final List<VersionManifest.VersionEntry> allVersions = new ArrayList<>();
     private boolean versionsLoading = true;
@@ -115,9 +115,9 @@ public class PlayPage {
 
     // ── version-browser tab controls ─────────────────────────────────────────
     private final ListView<VersionManifest.VersionEntry> browserList = new ListView<>();
-    private final ToggleButton browserReleases = filterToggle("RELEASES");
-    private final ToggleButton browserSnapshots = filterToggle("SNAPSHOTS");
-    private final ToggleButton browserModded = filterToggle("MODDED (LOCAL)");
+    private final ToggleButton browserReleases = filterToggle("Releases");
+    private final ToggleButton browserSnapshots = filterToggle("Snapshots");
+    private final ToggleButton browserModded = filterToggle("Modded");
     private final Label browserStatusLabel = new Label();
 
     // ── downloads tab controls ───────────────────────────────────────────────
@@ -131,7 +131,7 @@ public class PlayPage {
     private EmptyState downloadsEmpty;
 
     // ── shared play controls (reused for the launch tabs) ─────────────────────
-    private final AvButton playButton = new AvButton("PLAY", AvButton.Kind.PLAY);
+    private final AvButton playButton = new AvButton("Play", AvButton.Kind.PLAY);
     private final Label statusLabel = new Label();
     private final TextArea outputArea = new TextArea();
     private final StepProgress progress = new StepProgress();
@@ -143,6 +143,7 @@ public class PlayPage {
     private enum Phase { READY, LAUNCHING, RUNNING }
     private Phase phase = Phase.READY;
     private boolean launchFailed;
+    private boolean launchWhenReady;   // set by Home's Play button while versions are still loading
     private boolean logShown;
     private int launchFiles;
 
@@ -234,6 +235,7 @@ public class PlayPage {
             if (now == null) {
                 RankService.get().removeListener(rankListener);
                 stale = true;
+                launchWhenReady = false;              // left before it started: never launch behind their back
             } else {
                 RankService.get().addListener(rankListener);
                 renderRank(RankService.get().snapshot());
@@ -268,6 +270,7 @@ public class PlayPage {
             scanLocalModdedVersions();
             applyVersionFilter();                 // re-selects settings.defaultVersionId
             applyBrowserFilter();
+            consumePendingLaunch();
         }
         loadModpacks();
     }
@@ -279,11 +282,11 @@ public class PlayPage {
     private HBox buildTabBar() {
         HBox bar = new HBox();
         bar.getStyleClass().add("av-tabs");
-        bar.setAlignment(Pos.CENTER);
+        bar.setAlignment(Pos.CENTER_LEFT);
         ToggleGroup group = new ToggleGroup();
         for (Object[] def : new Object[][]{
-                {Tab.VERSIONS, "VERSIONS"}, {Tab.MODPACKS, "MODPACKS"},
-                {Tab.BROWSER, "ALL VERSIONS"}, {Tab.DOWNLOADS, "DOWNLOADS"}}) {
+                {Tab.VERSIONS, "Versions"}, {Tab.MODPACKS, "Modpacks"},
+                {Tab.BROWSER, "All versions"}, {Tab.DOWNLOADS, "Downloads"}}) {
             Tab tab = (Tab) def[0];
             ToggleButton b = new ToggleButton((String) def[1]);
             b.getStyleClass().add("av-tab");
@@ -349,7 +352,7 @@ public class PlayPage {
         Region scrim = new Region();
         scrim.getStyleClass().add("play-stage-scrim");
 
-        eyebrow = new Label("MINECRAFT VERSION");
+        eyebrow = new Label("Minecraft version");
         eyebrow.getStyleClass().add("play-eyebrow");
 
         titleLabel = new Label();
@@ -401,13 +404,7 @@ public class PlayPage {
         playButton.setGraphicTextGap(12);
         playButton.setDisable(true);
         playButton.setOnAction(e -> onPlayClicked());
-        Region glow = new Region();
-        glow.getStyleClass().add("play-go-glow");
-        glow.setMouseTransparent(true);
-        glow.visibleProperty().bind(playButton.disabledProperty().not());
-        StackPane.setMargin(glow, new Insets(-36, -60, -36, -60));
-        Motion.pulse(glow, 0.35, 0.9, Duration.millis(1400));
-        StackPane playBox = new StackPane(glow, playButton);
+        StackPane playBox = new StackPane(playButton);
         playBox.setMaxSize(Region.USE_PREF_SIZE, Region.USE_PREF_SIZE);
         VBox centreCol = new VBox(18, card, playBox);
         centreCol.setAlignment(Pos.TOP_CENTER);
@@ -506,7 +503,7 @@ public class PlayPage {
         stage.setClip(clip);
 
         // ── game log (shown once Minecraft is running; below the stage) ──
-        Label logTitle = new Label("GAME LOG");
+        Label logTitle = new Label("Game log");
         logTitle.getStyleClass().add("av-section-title");
         outputArea.getStyleClass().add("play-log");
         outputArea.setEditable(false);
@@ -601,7 +598,7 @@ public class PlayPage {
         Account acct = resolveActiveAccount();
         String name = acct != null && acct.username != null ? acct.username : "No account";
         avatarName.setText(name);
-        avatarKind.setText(acct != null ? accountKind(acct).toUpperCase() + " ACCOUNT" : "NOT SIGNED IN");
+        avatarKind.setText(acct != null ? accountKind(acct) + " account" : "Not signed in");
         String skinSrc = null;
         if (acct != null && acct.offlineSkinId != null && !acct.offlineSkinId.isBlank()) {
             java.nio.file.Path local = new com.astrolauncher.skins.SkinLibrary().pngPath(acct.offlineSkinId);
@@ -629,7 +626,7 @@ public class PlayPage {
         // skin's arm model, when known
         if (acct != null && acct.type == Account.Type.MICROSOFT) {
             boolean valid = acct.isMinecraftTokenValid();
-            sessionChip.setText(valid ? "SIGNED IN" : "SIGN-IN EXPIRED");
+            sessionChip.setText(valid ? "Signed in" : "Sign-in expired");
             sessionChip.getStyleClass().setAll("av-chip", valid ? "play-chip-ok" : "play-chip-warn");
             setShown(sessionChip, true);
         } else {
@@ -637,7 +634,7 @@ public class PlayPage {
         }
         String variant = acct == null ? null
                 : (acct.type == Account.Type.OFFLINE ? acct.offlineSkinVariant : acct.skinVariant);
-        variantChip.setText(variant == null ? "" : (variant.equalsIgnoreCase("slim") ? "SLIM MODEL" : "CLASSIC MODEL"));
+        variantChip.setText(variant == null ? "" : (variant.equalsIgnoreCase("slim") ? "Slim model" : "Classic model"));
         setShown(variantChip, variant != null);
         setShown(playerChips, acct != null && (sessionChip.isVisible() || variantChip.isVisible()));
 
@@ -703,7 +700,7 @@ public class PlayPage {
     /** Rebuilds the right-hand rank card: badge image, rank name, AP and progress to the next rank. */
     private void renderRank(RankSnapshot snap) {
         if (rankCard == null) return;
-        Label kicker = new Label("GLOBAL RANK");
+        Label kicker = new Label("Global rank");
         kicker.getStyleClass().add("av-section-title");
         kicker.setMaxWidth(Double.MAX_VALUE);
         kicker.setAlignment(Pos.CENTER_LEFT);
@@ -713,7 +710,7 @@ public class PlayPage {
         if (!snap.signedIn()) badge.setOpacity(0.4);
         String accent = RankBadge.accent(st.tier());
 
-        Label name = new Label(snap.signedIn() ? st.label().toUpperCase() : "UNRANKED");
+        Label name = new Label(snap.signedIn() ? st.label() : "Unranked");
         name.getStyleClass().add("play-rank-name");
         if (snap.signedIn()) name.setStyle("-fx-text-fill: " + accent + ";");
         name.setMaxWidth(Double.MAX_VALUE);
@@ -850,6 +847,8 @@ public class PlayPage {
         phaseChip.getStyleClass().add("av-chip");
         retryLaunchButton.getStyleClass().add("play-row-btn");
         retryLaunchButton.setOnAction(e -> onPlayClicked());
+        phaseChip.setMinWidth(Region.USE_PREF_SIZE);
+        retryLaunchButton.setMinWidth(Region.USE_PREF_SIZE);
         HBox row = new HBox(10, phaseChip, statusLabel, retryLaunchButton);
         row.setAlignment(Pos.CENTER);
         return row;
@@ -867,7 +866,7 @@ public class PlayPage {
         setShown(tabContent, activeTab != Tab.VERSIONS);
 
         // ── title / hint ──
-        eyebrow.setText(packTab ? "MODPACK" : "MINECRAFT VERSION");
+        eyebrow.setText(packTab ? "Modpack" : "Minecraft version");
         boolean titleLoading = !packTab && versionsLoading;
         String title;
         if (packTab) {
@@ -917,9 +916,9 @@ public class PlayPage {
 
         String chip = null;
         String chipClass = null;
-        if (launching)                      { chip = "LAUNCHING"; chipClass = "play-chip-ice"; }
-        else if (phase == Phase.RUNNING)    { chip = "RUNNING";   chipClass = "play-chip-ok"; }
-        else if (launchFailed)              { chip = "FAILED";    chipClass = "play-chip-err"; }
+        if (launching)                      { chip = "Launching"; chipClass = "play-chip-ice"; }
+        else if (phase == Phase.RUNNING)    { chip = "Running";   chipClass = "play-chip-ok"; }
+        else if (launchFailed)              { chip = "Failed";    chipClass = "play-chip-err"; }
         phaseChip.getStyleClass().setAll("av-chip");
         if (chipClass != null) phaseChip.getStyleClass().add(chipClass);
         if (chip != null) phaseChip.setText(chip);
@@ -938,10 +937,10 @@ public class PlayPage {
         requestInfo(infoId);
         boolean installed = infoId != null && isVersionInstalled(infoId);
 
-        String type = packTab ? (selectedModpack != null ? selectedModpack.type.toUpperCase() : null)
-                : (cur == null ? null : ("local-modded".equals(cur.type) ? "MODDED" : cur.type.toUpperCase()));
+        String type = packTab ? (selectedModpack != null ? sentence(selectedModpack.type) : null)
+                : (cur == null ? null : ("local-modded".equals(cur.type) ? "Modded" : sentence(cur.type)));
         typeChip.setText(type == null ? "" : type);
-        installChip.setText(infoId == null ? "" : installed ? "INSTALLED" : "NEEDS DOWNLOAD");
+        installChip.setText(infoId == null ? "" : installed ? "Installed" : "Needs download");
         installChip.getStyleClass().setAll("av-chip", installed ? "play-chip-ok" : "play-chip-warn");
         setShown(typeChip, type != null);
         setShown(installChip, infoId != null);
@@ -1072,7 +1071,7 @@ public class PlayPage {
             idLabel.setMinWidth(120);
             idLabel.setPrefWidth(220);
 
-            Label typeLabel = new Label(isModded ? "MODDED" : entry.type.toUpperCase());
+            Label typeLabel = new Label(isModded ? "Modded" : sentence(entry.type));
             typeLabel.getStyleClass().add("av-chip");
 
             Region spacer = new Region();
@@ -1105,7 +1104,7 @@ public class PlayPage {
     }
 
     private static void setInstalledChip(Label chip, boolean installed) {
-        chip.setText(installed ? "INSTALLED" : "NOT INSTALLED");
+        chip.setText(installed ? "Installed" : "Not installed");
         chip.getStyleClass().setAll("av-chip");
         if (installed) chip.getStyleClass().add("play-chip-ok");
     }
@@ -1354,6 +1353,7 @@ public class PlayPage {
 
                     statusLabel.setText(com.astrolauncher.download.MirrorRouter.isMirrorActive()
                             ? com.astrolauncher.download.MirrorRouter.notice() : "");
+                    consumePendingLaunch();
                 }))
                 .exceptionally(ex -> {
                     AppLogger.get().error(TAG, "Failed to load versions", ex);
@@ -1377,6 +1377,7 @@ public class PlayPage {
                                 ? ErrorState.of(ex, "Mojang", this::loadVersions)
                                 : new EmptyState("No versions match", "Turn on a filter above to see more."));
                         refreshChrome();
+                        consumePendingLaunch();
                     });
                     return null;
                 });
@@ -1682,7 +1683,32 @@ public class PlayPage {
     // Launch
     // ─────────────────────────────────────────────────────────────────────────
 
-        private void onPlayClicked() {
+    /** Home's Play button: launch the saved version now, or as soon as the version list has loaded. */
+    public void launchDefault() {
+        if (phase != Phase.READY) return;       // already starting or running: just show the page
+        selectTab(Tab.VERSIONS);
+        launchWhenReady = true;
+        if (!stale) consumePendingLaunch();     // a page being re-shown refreshes first, then launches
+    }
+
+    /** Runs a launch asked for by {@link #launchDefault} once loading is over. Only ever the saved version. */
+    private void consumePendingLaunch() {
+        if (!launchWhenReady || versionsLoading) return;
+        VersionManifest.VersionEntry v = versionBox.getValue();
+        if (v == null) return;                  // nothing loaded yet: a successful retry picks this up
+        launchWhenReady = false;
+        if (phase == Phase.READY && activeTab == Tab.VERSIONS && v != null
+                && v.id.equals(appContext.settings.defaultVersionId)) {
+            launchVersion();
+        }
+    }
+
+    private static String sentence(String raw) {
+        if (raw == null || raw.isBlank()) return "";
+        return Character.toUpperCase(raw.charAt(0)) + raw.substring(1).toLowerCase().replace('_', ' ');
+    }
+
+    private void onPlayClicked() {
         if (activeTab == Tab.VERSIONS) {
             launchVersion();
         } else {

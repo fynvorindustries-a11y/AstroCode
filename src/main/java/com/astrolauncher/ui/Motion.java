@@ -35,9 +35,17 @@ public final class Motion {
     public static final Interpolator EASE = Interpolator.SPLINE(0.22, 1, 0.36, 1);
 
     public static final Duration PRESS   = Duration.millis(90);
-    public static final Duration HOVER   = Duration.millis(140);
+    public static final Duration HOVER   = Duration.millis(200);
+    /** Larger things reacting to the pointer (the Play button, emblems). */
+    public static final Duration SMOOTH  = Duration.millis(320);
+    /** Artwork zooming inside its frame. */
+    public static final Duration ZOOM    = Duration.millis(700);
+    /** Backgrounds following the pointer. */
+    public static final Duration DRIFT   = Duration.millis(1100);
+    /** Mouse-wheel scrolling. */
+    public static final Duration SCROLL  = Duration.millis(340);
     public static final Duration PANEL   = Duration.millis(240);
-    public static final Duration PAGE    = Duration.millis(300);
+    public static final Duration PAGE    = Duration.millis(460);
 
     /** Vertical travel of page transitions, px. */
     public static final double SLIDE = 12;
@@ -116,6 +124,48 @@ public final class Motion {
         Timeline t = new Timeline(frames.toArray(new KeyFrame[0]));
         t.play();
         return t;
+    }
+
+    /**
+     * A slower, softer {@link #staggerIn} for a page's opening moment: each node fades in while gliding
+     * up {@code fromY} px, {@code gapMs} after the one before. Returns {@code null} when animations are off.
+     */
+    public static Timeline glideIn(List<? extends Node> nodes, double fromY, double gapMs, Duration each) {
+        if (!enabled() || nodes.isEmpty()) {
+            settle(nodes);
+            return null;
+        }
+        Timeline t = new Timeline();
+        double at = 0;
+        for (Node n : nodes) {
+            n.setOpacity(0);
+            n.setTranslateY(fromY);
+            t.getKeyFrames().add(new KeyFrame(Duration.millis(at),
+                    new KeyValue(n.opacityProperty(), 0), new KeyValue(n.translateYProperty(), fromY)));
+            t.getKeyFrames().add(new KeyFrame(Duration.millis(at).add(each),
+                    new KeyValue(n.opacityProperty(), 1, EASE), new KeyValue(n.translateYProperty(), 0, EASE)));
+            at += gapMs;
+        }
+        t.play();
+        return t;
+    }
+
+    /** Very slow zoom in and out, for artwork. Same on-screen/enabled rules as {@link #pulse}; rests at {@code lo}. */
+    public static void breathe(Node n, double lo, double hi, Duration half) {
+        Timeline t = new Timeline(
+                new KeyFrame(Duration.ZERO, new KeyValue(n.scaleXProperty(), lo, Interpolator.EASE_BOTH),
+                        new KeyValue(n.scaleYProperty(), lo, Interpolator.EASE_BOTH)),
+                new KeyFrame(half, new KeyValue(n.scaleXProperty(), hi, Interpolator.EASE_BOTH),
+                        new KeyValue(n.scaleYProperty(), hi, Interpolator.EASE_BOTH)));
+        t.setAutoReverse(true);
+        t.setCycleCount(Timeline.INDEFINITE);
+        ChangeListener<Boolean> sync = (o, a, b) -> {
+            if (enabled() && n.getScene() != null) { t.play(); } else { t.stop(); n.setScaleX(lo); n.setScaleY(lo); }
+        };
+        n.sceneProperty().addListener((o, was, now) -> {
+            if (now != null) ENABLED.addListener(sync); else ENABLED.removeListener(sync);
+            sync.changed(null, null, null);
+        });
     }
 
     /** Puts nodes in their resting state (fully visible, no offset). */

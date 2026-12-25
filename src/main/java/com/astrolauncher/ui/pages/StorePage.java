@@ -170,14 +170,14 @@ public class StorePage {
         // ── gallery (left) ──
         grid.getStyleClass().add("gap-12");
         galleryBody.getStyleClass().add("gap-12");
-        Label galleryTitle = new Label("CAPES");
+        Label galleryTitle = new Label("Capes");
         galleryTitle.getStyleClass().add("av-section-title");
 
         themeGrid.getStyleClass().add("gap-12");
         themeBody.getStyleClass().add("gap-12");
         themeChips.getStyleClass().add("store-cat-row");
         capeChips.getStyleClass().add("store-cat-row");
-        Label themeTitle = new Label("BACKGROUNDS");
+        Label themeTitle = new Label("Backgrounds");
         themeTitle.getStyleClass().add("av-section-title");
         Label themeHint = new Label("Astro Labs card backgrounds. Buy here; pick which one is active on the Labs page.");
         themeHint.getStyleClass().add("store-side-sub");
@@ -295,7 +295,7 @@ public class StorePage {
 
     private VBox buildSide() {
         // Astro ID (compact: full profile management lives on Accounts)
-        Label idTitle = new Label("ASTRO ID");
+        Label idTitle = new Label("Astro ID");
         idTitle.getStyleClass().add("av-section-title");
         idName = new Label();
         idName.getStyleClass().add("store-side-big");
@@ -311,7 +311,7 @@ public class StorePage {
         VBox idBox = sideCard(idTitle, new HBox(8, idName, idChip), idSub, idButton);
 
         // Redeem a code
-        Label codeTitle = new Label("GIFT OR PROMO CODE");
+        Label codeTitle = new Label("Gift or promo code");
         codeTitle.getStyleClass().add("av-section-title");
         codeField = new TextField();
         codeField.getStyleClass().add("store-field");
@@ -324,13 +324,13 @@ public class StorePage {
         VBox codeBox = sideCard(codeTitle, codeField, redeemBtn);
 
         // In-game rendering
-        Label modTitle = new Label("IN-GAME CAPES");
+        Label modTitle = new Label("In-game capes");
         modTitle.getStyleClass().add("av-section-title");
         capesSwitch = new ToggleButton();
         capesSwitch.getStyleClass().add("store-switch");
         capesSwitch.setAccessibleText("Add the Astro cape mod when launching a Fabric profile");
         capesSwitch.setSelected(appContext.settings.astroCapesEnabled);
-        capesSwitch.textProperty().bind(javafx.beans.binding.Bindings.when(capesSwitch.selectedProperty()).then("ON").otherwise("OFF"));
+        capesSwitch.textProperty().bind(javafx.beans.binding.Bindings.when(capesSwitch.selectedProperty()).then("On").otherwise("Off"));
         capesSwitch.setOnAction(e -> {
             appContext.settings.astroCapesEnabled = capesSwitch.isSelected();
             appContext.settingsRepository.save(appContext.settings);
@@ -344,8 +344,8 @@ public class StorePage {
         HBox.setHgrow(modLabel, Priority.ALWAYS);
         HBox modRow = new HBox(12, modLabel, capesSwitch);
         modRow.setAlignment(Pos.CENTER_LEFT);
-        Label ingame = new Label("Microsoft accounts don’t allow custom capes in vanilla, so ASTRO’s small "
-                + "cape mod renders your cape client-side for Fabric profiles. Players on ASTRO see it; "
+        Label ingame = new Label("Microsoft accounts don’t allow custom capes in vanilla, so Astro’s small "
+                + "cape mod renders your cape client-side for Fabric profiles. Players on Astro see it; "
                 + "others see your normal Mojang cape.");
         ingame.getStyleClass().add("store-side-sub");
         ingame.setWrapText(true);
@@ -627,7 +627,7 @@ public class StorePage {
         boolean signedIn = astro.isSignedIn();
 
         featuredPreview.showCape(cape.id, cape.name, cape.previewUrl);
-        stateChip.setText(equipped ? "EQUIPPED" : owned ? "OWNED" : "NOT OWNED");
+        stateChip.setText(equipped ? "Equipped" : owned ? "Owned" : "Not owned");
         stateChip.getStyleClass().setAll("av-chip", equipped ? "store-chip-ok" : owned ? "store-chip-ice" : "store-chip-mute");
         setShown(stateChip, true);
         featuredName.setText(cape.name);
@@ -679,13 +679,13 @@ public class StorePage {
 
         Label state = new Label();
         if (equipped) {
-            state.setText("EQUIPPED");
+            state.setText("Equipped");
             state.getStyleClass().addAll("av-chip", "store-chip-ok");
         } else if (owned) {
-            state.setText("OWNED");
+            state.setText("Owned");
             state.getStyleClass().addAll("av-chip", "store-chip-ice");
         } else {
-            state.setText(cape.priceCents <= 0 ? "FREE" : cape.priceLabel().toUpperCase());
+            state.setText(cape.priceCents <= 0 ? "Free" : cape.priceLabel().toUpperCase());
             state.getStyleClass().addAll("av-chip", "store-chip-price");
         }
         FlowPane chips = new FlowPane(6, 6, state);
@@ -800,7 +800,7 @@ public class StorePage {
         name.setTextOverrun(OverrunStyle.ELLIPSIS);
         name.setMaxWidth(Double.MAX_VALUE);
 
-        Label state = new Label(owned ? "OWNED" : theme.priceCents <= 0 ? "FREE" : theme.priceLabel().toUpperCase());
+        Label state = new Label(owned ? "Owned" : theme.priceCents <= 0 ? "Free" : theme.priceLabel().toUpperCase());
         state.getStyleClass().addAll("av-chip", owned ? "store-chip-ice" : "store-chip-price");
         FlowPane chips = new FlowPane(6, 6, state);
 

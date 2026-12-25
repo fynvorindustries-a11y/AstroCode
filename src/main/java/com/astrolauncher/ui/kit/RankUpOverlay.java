@@ -142,6 +142,7 @@ public final class RankUpOverlay extends StackPane {
     private Rectangle shimmer;
 
     public RankUpOverlay() {
+        setMinSize(0, 0);   // never grow past the window: that pushed the title and buttons off its top edge
         getStyleClass().add("rankup-overlay");
         setPickOnBounds(true);
         setVisible(false);
@@ -406,6 +407,7 @@ public final class RankUpOverlay extends StackPane {
         Region spring = new Region();
         HBox.setHgrow(spring, Priority.ALWAYS);
         HBox topBar = new HBox(18, brand, spring, skip, close);
+        topBar.setMaxHeight(Region.USE_PREF_SIZE);   // otherwise it fills the overlay and its buttons float mid-screen
         topBar.getStyleClass().add("rankup-topbar");
         topBar.setAlignment(Pos.CENTER_LEFT);
         topBar.setMaxWidth(Double.MAX_VALUE);

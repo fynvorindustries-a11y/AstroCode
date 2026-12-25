@@ -7,8 +7,6 @@ import com.astrolauncher.service.AccountChoice;
 import com.astrolauncher.store.AstroId;
 import com.astrolauncher.ui.DialogStyler;
 import com.astrolauncher.ui.AppContext;
-import com.astrolauncher.ui.NavPage;
-import com.astrolauncher.util.UiAccents;
 import javafx.application.Platform;
 import javafx.geometry.Insets;
 import javafx.geometry.Pos;
@@ -65,19 +63,8 @@ public class AccountsPage {
         root.setPadding(new Insets(22, 32, 20, 32));
 
         // ── Page header ──
-        Label title = new Label("Accounts");
-        title.getStyleClass().add("page-title");
-        HBox titleRow = new HBox(14, UiAccents.pageBadge(NavPage.ACCOUNTS, 40), title);
-        titleRow.setAlignment(Pos.CENTER_LEFT);
-
-        Label subtitle = new Label(
-                "Two separate sign-ins. Your Astro account is your launcher identity (rank, credits, capes, "
-                + "backgrounds) and works on any server that accepts offline-mode players. Your Microsoft account "
-                + "is your real Minecraft account, for premium servers.");
-        subtitle.getStyleClass().add("page-subtitle");
-        subtitle.setWrapText(true);
-
-        root.getChildren().addAll(titleRow, UiAccents.pageUnderline(), subtitle);
+        root.getChildren().add(new com.astrolauncher.ui.kit.PageHeader("Accounts",
+                "Astro is your launcher identity: rank, credits and capes. Microsoft is your real Minecraft account, for premium servers."));
 
         // ══ LEFT column: the two sign-in cards, compact enough to fit without scrolling ══
 
@@ -96,7 +83,7 @@ public class AccountsPage {
         heroTitle.setWrapText(true);                  // wrap instead of cutting off with "..." on a narrow window
         heroTitle.setMinHeight(Region.USE_PREF_SIZE);
         Label heroSub = new Label("One click: your browser opens and the code is copied for you. "
-                + "ASTRO never sees your password.");
+                + "Astro never sees your password.");
         heroSub.getStyleClass().add("ms-hero-sub");
         heroSub.setWrapText(true);
         heroSub.setMinHeight(Region.USE_PREF_SIZE);
@@ -115,7 +102,7 @@ public class AccountsPage {
         statusLabel.setManaged(false);
 
         // Saved Microsoft sessions sit under the Microsoft card; the list hides itself when there are none.
-        savedSessionsHeader = sectionLabel("SAVED MICROSOFT SESSIONS");
+        savedSessionsHeader = sectionLabel("Saved Microsoft sessions");
         refreshAccountList();
 
         // Astro sign-in / sign-out changes what "Playing as" offers.
@@ -127,13 +114,13 @@ public class AccountsPage {
         astroCard.setStyle("-fx-padding: 16 18 16 18;");
 
         VBox.setMargin(savedSessionsHeader, new Insets(4, 0, 0, 0));
-        VBox left = new VBox(10, sectionLabel("SIGN IN"), hero, statusLabel, savedSessionsHeader, accountListBox,
+        VBox left = new VBox(10, sectionLabel("Sign in"), hero, statusLabel, savedSessionsHeader, accountListBox,
                 orDivider(), astroCard);
         left.setMinWidth(0);
 
         // ══ RIGHT column: the account list (it decides whose skin is edited) and the skins ══
-        Node accountsHeader = sectionLabel("PLAYING AS");
-        Node skinsHeader = sectionLabel("SKINS");
+        Node accountsHeader = sectionLabel("Playing as");
+        Node skinsHeader = sectionLabel("Skins");
         VBox.setMargin(skinsHeader, new Insets(8, 0, 0, 0));
         skinsPanel = new SkinsPanel(appContext, this::rebuildAccountRows);
 
@@ -220,7 +207,7 @@ public class AccountsPage {
         boolean astroKind = kind == AccountChoice.Kind.ASTRO;
         boolean ready = account != null;
 
-        Label tag = new Label(astroKind ? "ASTRO ACCOUNT" : "MICROSOFT ACCOUNT");
+        Label tag = new Label(astroKind ? "Astro account" : "Microsoft account");
         tag.getStyleClass().addAll("acct-tile-tag", astroKind ? "acct-tag-astro" : "acct-tag-ms");
 
         Label name;
@@ -256,11 +243,12 @@ public class AccountsPage {
         tile.setMaxWidth(Double.MAX_VALUE);
 
         if (selected) {
-            Label badge = new Label("PLAYING");
+            Label badge = new Label("Playing");
+            badge.setMinWidth(Region.USE_PREF_SIZE);
             badge.getStyleClass().add("acct-tile-badge");
             tile.getChildren().add(badge);
         } else if (ready) {
-            Label use = new Label("USE");
+            Label use = new Label("Use");
             use.getStyleClass().add("acct-tile-use");
             tile.getChildren().add(use);
             Runnable choose = () -> {
@@ -323,7 +311,7 @@ public class AccountsPage {
         name.getStyleClass().add("acct-tile-name");
         name.setMinWidth(0);
 
-        Label tag = new Label("MICROSOFT");
+        Label tag = new Label("Microsoft");
         tag.getStyleClass().addAll("acct-tile-tag", "acct-tag-ms");
         HBox tagRow = new HBox(8, tag);
         tagRow.setAlignment(Pos.CENTER_LEFT);
@@ -336,15 +324,16 @@ public class AccountsPage {
         tile.setAlignment(Pos.CENTER_LEFT);
         tile.getStyleClass().add("acct-tile");
         if (isActive) tile.getStyleClass().add("acct-tile-active");
-        tile.setPrefWidth(246);
-        tile.setMinWidth(246);
+        tile.setPrefWidth(320);
+        tile.setMinWidth(320);
 
         if (isActive) {
-            Label badge = new Label("PLAYING");
+            Label badge = new Label("Playing");
+            badge.setMinWidth(Region.USE_PREF_SIZE);
             badge.getStyleClass().add("acct-tile-badge");
             tile.getChildren().add(badge);
         } else {
-            Label use = new Label("USE");
+            Label use = new Label("Use");
             use.getStyleClass().add("acct-tile-use");
             tile.getChildren().add(use);
             Runnable choose = () -> {

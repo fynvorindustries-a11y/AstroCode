@@ -71,7 +71,9 @@ public final class NotificationBell extends StackPane {
     private void toggle(Region anchor) {
         if (popup.isShowing()) { popup.hide(); return; }
         var b = anchor.localToScreen(anchor.getBoundsInLocal());
-        popup.show(anchor, b.getMaxX() - 340, b.getMaxY() + 8);
+        // The bell sits at the bottom of the sidebar, so the list opens upwards from it.
+        popup.setAnchorLocation(javafx.stage.PopupWindow.AnchorLocation.CONTENT_BOTTOM_LEFT);
+        popup.show(anchor, b.getMinX(), b.getMinY() - 8);
         center.markAllRead();   // opening the list counts as reading it
     }
 

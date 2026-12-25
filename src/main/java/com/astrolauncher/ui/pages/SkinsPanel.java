@@ -66,7 +66,7 @@ public class SkinsPanel extends VBox {
         this.ctx = ctx;
         this.onAccountChanged = onAccountChanged;
 
-        Button fromFile = new Button("\uFF0B  Add from file");
+        Button fromFile = new Button("Add from file");
         fromFile.getStyleClass().add("primary-cta-button");
         fromFile.setOnAction(e -> addFromFile());
         Button fromName = new Button("From a player\u2019s name");
@@ -206,7 +206,7 @@ public class SkinsPanel extends VBox {
             if (active.offlineSkinId == null) return;
             String shown = library.list().stream().filter(x -> x.id.equals(active.offlineSkinId))
                     .map(x -> x.name).findFirst().orElse("a saved skin");
-            Label t = new Label("WORN BY " + active.username.toUpperCase());
+            Label t = new Label("Worn by " + active.username);
             t.getStyleClass().add("card-title");
             Label l = new Label("\u201C" + shown + "\u201D \u2014 applied the next time you press Play.");
             l.getStyleClass().add("play-card-hint");
@@ -230,7 +230,7 @@ public class SkinsPanel extends VBox {
         }
         if (active == null) return;
 
-        Label title = new Label("CURRENT SKIN ON " + active.username.toUpperCase());
+        Label title = new Label("Current skin on " + active.username);
         title.getStyleClass().add("card-title");
         Label loading = new Label("Loading\u2026");
         loading.getStyleClass().add("play-card-hint");
@@ -302,7 +302,7 @@ public class SkinsPanel extends VBox {
 
         Label who = new Label(acc.username);
         who.getStyleClass().add("skin-stage-name");
-        Label chip = new Label(slim ? "SLIM MODEL" : "CLASSIC MODEL");
+        Label chip = new Label(slim ? "Slim model" : "Classic model");
         chip.getStyleClass().add("skin-stage-chip");
         Label note = new Label("Set on your Minecraft profile, so it shows in-game everywhere.");
         note.getStyleClass().add("play-card-hint");

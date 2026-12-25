@@ -98,7 +98,7 @@ public final class RanksPage {
         RankBadge badge = new RankBadge(st.tier(), st.division(), 170, true);
         badge.setMinWidth(210);
 
-        Label kicker = new Label("GLOBAL RANK");
+        Label kicker = new Label("Global rank");
         kicker.getStyleClass().add("rank-kicker");
         Label name = new Label(st.label());
         name.getStyleClass().add("rank-hero-name");
@@ -108,7 +108,7 @@ public final class RanksPage {
 
         Label ap = new Label(NUM.format(s.ap()));
         ap.getStyleClass().add("rank-ap");
-        Label unit = new Label("ASTRO POINTS");
+        Label unit = new Label("Astro Points");
         unit.getStyleClass().add("rank-ap-unit");
         HBox apRow = new HBox(8, ap, unit);
         apRow.setAlignment(Pos.BASELINE_LEFT);
@@ -136,7 +136,7 @@ public final class RanksPage {
         String kind = "";
         PlaytimeTracker.Status t = s.tracker();
         if (s.capReached() && t.playing()) { text = "DAILY CAP REACHED, PLAYTIME NO LONGER EARNS AP TODAY"; kind = "warn"; }
-        else if (!t.playing()) text = "NOT IN GAME";
+        else if (!t.playing()) text = "Not in game";
         else switch (t.verdict()) {
             case ACTIVE -> { text = "EARNING: VERIFIED PLAYTIME"; kind = "ok"; }
             case UNVERIFIED_ALLOWED -> { text = "EARNING"; kind = "ok"; }
@@ -148,7 +148,7 @@ public final class RanksPage {
             case SUSPENDED_GAP -> text = "RESUMING";
             case DUPLICATE_INSTANCE -> text = "ANOTHER INSTANCE IS ALREADY EARNING";
             case UNVERIFIED_DENIED -> { text = "CAN'T VERIFY ACTIVITY ON THIS SYSTEM"; kind = "warn"; }
-            default -> text = "NOT IN GAME";
+            default -> text = "Not in game";
         }
         Label chip = new Label(text);
         chip.getStyleClass().add("rank-status");
@@ -188,7 +188,7 @@ public final class RanksPage {
 
     private Node questsSection(RankSnapshot s) {
         VBox sec = new VBox(14);
-        sec.getChildren().add(sectionTitle("QUESTS"));
+        sec.getChildren().add(sectionTitle("Quests"));
         for (String type : new String[]{"DAILY", "WEEKLY", "SPECIAL"}) {
             List<QuestView> qs = s.quests().stream().filter(q -> q.type().equals(type)).toList();
             if (qs.isEmpty()) continue;
@@ -236,7 +236,7 @@ public final class RanksPage {
 
     private Node ladder(RankSnapshot s, boolean showTitle) {
         VBox sec = new VBox(12);
-        sec.getChildren().add(sectionTitle("RANK LADDER"));
+        sec.getChildren().add(sectionTitle("Rank ladder"));
         // Laid out like the rank chart: a row of five, then the rest, every cell the same width.
         List<RankConfig.Tier> tiers = s.config().ranks;
         VBox grid = new VBox(6);

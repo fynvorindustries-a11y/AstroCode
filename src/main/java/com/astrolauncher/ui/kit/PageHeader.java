@@ -10,7 +10,7 @@ import javafx.scene.layout.VBox;
 
 /**
  * The compact header every page uses instead of the old banner + icon-square + title block:
- * slash mark, condensed title, optional one-line subtitle, and a slot on the right for page-level
+ * title, optional one-line subtitle, and a slot on the right for page-level
  * actions. About 64 px tall.
  */
 public final class PageHeader extends HBox {
@@ -38,7 +38,7 @@ public final class PageHeader extends HBox {
         actions.getStyleClass().add("gap-8");
         actions.setAlignment(Pos.CENTER_RIGHT);
 
-        getChildren().addAll(Slash.mark(10, 30), text, spring, actions);
+        getChildren().addAll(text, spring, actions);
     }
 
     public PageHeader actions(Node... nodes) {

@@ -240,17 +240,6 @@
 .home-play, .home-cta { -fx-font-size: 18px; }
 
 
-/* ── Sidebar artwork: violet flame image behind the rail (cropped from the supplied art, the
-   hairline on its right edge is drawn by .av-rail-edge). Scaled to cover, anchored top-left so the
-   collapsed 72px rail shows the glowing top-left corner. */
-.av-rail {
-    -fx-background-color: #070418;
-    -fx-background-image: url("../images/sidebar-bg.jpg");
-    -fx-background-size: cover;
-    -fx-background-position: left top;
-    -fx-background-repeat: no-repeat;
-}
-
 /* Avatars and radio dots stay circular; the shared groups above are now rounded rectangles. */
 .avatar-circle, .profile-avatar, .astro-avatar, .astro-brand-mark { -fx-background-radius: 999; }
 .radio-button .radio, .radio-button > .radio { -fx-background-radius: 999; }
