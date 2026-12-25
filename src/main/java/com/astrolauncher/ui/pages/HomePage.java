@@ -4,17 +4,12 @@ import com.astrolauncher.model.Account;
 import com.astrolauncher.model.LauncherSettings;
 import com.astrolauncher.repository.AccountRepository;
 import com.astrolauncher.repository.SettingsRepository;
-import com.astrolauncher.skins.SkinLibrary;
-import com.astrolauncher.skins.SkinService;
 import com.astrolauncher.store.AstroId;
 import com.astrolauncher.ui.Motion;
 import com.astrolauncher.ui.NavPage;
-import com.astrolauncher.ui.ValDeco;
 import com.astrolauncher.ui.kit.AvButton;
-import com.astrolauncher.ui.kit.SkinModel3D;
 import com.astrolauncher.ui.kit.Card;
 import com.astrolauncher.ui.kit.ErrorState;
-import com.astrolauncher.ui.kit.Skeleton;
 import javafx.animation.PauseTransition;
 import javafx.application.Platform;
 import javafx.beans.binding.Bindings;
@@ -40,6 +35,10 @@ import javafx.scene.layout.StackPane;
 import javafx.scene.layout.VBox;
 import javafx.beans.InvalidationListener;
 import javafx.scene.shape.Polygon;
+import javafx.scene.paint.Color;
+import javafx.scene.paint.CycleMethod;
+import javafx.scene.paint.LinearGradient;
+import javafx.scene.paint.Stop;
 import javafx.scene.shape.Rectangle;
 import javafx.util.Duration;
 
@@ -54,21 +53,24 @@ import java.util.function.Consumer;
 import java.util.stream.Stream;
 
 /**
- * Home. A bold hero ("Ready when you are", the player's name, a big PLAY button with a version
- * selector, and the equipped cape), three quick cards (continue / servers / cape) and the
- * community partners.
+ * Home. A full-width hero (title, one big Play button, rank progress), three cards over its lower edge
+ * (version, server, mods), a row of progress facts and the community partners.
  *
- * <p>PLAY here only navigates to the Play page, exactly as the old hero button did; launching stays
- * in PlayPage/LaunchService. The version selector writes {@code defaultVersionId} the same way
- * PlayPage does. All styling is in {@code pages.css}; the only motion is the page transition, the
- * Play glow pulse and a very slow drifting light behind the hero, all through {@link Motion}.
+ * <p>Styling is in {@code astro-clean.css}. All motion goes through {@link Motion}, so Low-End Mode and
+ * "animations off" are honoured, and only opacity, position and scale are animated.
  *
  * <p>Pages are cached, so the content is rebuilt each time Home is shown again. That way a changed
- * Minecraft folder, default version, account or cape is reflected without restarting.
+ * Minecraft folder, default version, account, rank or cape is reflected without restarting.
  */
 public class HomePage {
 
-    private static final double HERO_H = 400;
+    private static final double HERO_MIN = 430, HERO_MAX = 560;   // taller on wide windows, see heroHeight()
+    private static final double CARD_OVERLAP = 62;   // how far the cards reach up over the artwork
+    private static final double SIDE = 32;           // page side margin
+    private static final double PHOTO_SHARE = 0.76;  // part of the hero's width the artwork covers
+    private static final double LAUNCH_W = 252, LAUNCH_H = 72;
+    private static final String[] RANK_IMAGES =
+            {"copper", "stone", "iron", "gold", "emerald", "sapphire", "amethyst", "obsidian", "celestial"};
     private static final String COPY_IP = "play.pinoy-craft.com";
 
     private final LauncherSettings settings;
@@ -79,18 +81,27 @@ public class HomePage {
 
     private final VBox root = new VBox();
     private final List<Consumer<CapeState>> capeViews = new ArrayList<>();
-    private Label continueTitle;
+    private final List<Consumer<com.astrolauncher.rank.RankSnapshot>> rankViews = new ArrayList<>();
+    private final List<Node> intro = new ArrayList<>();   // glide in, in this order
+    private javafx.animation.Timeline introAnim;
+    private final com.astrolauncher.rank.RankListener rankListener = new com.astrolauncher.rank.RankListener() {
+        @Override public void onChanged(com.astrolauncher.rank.RankSnapshot snapshot) {
+            Platform.runLater(() -> publishRank(snapshot));
+        }
+    };
     private CapeState lastCape;   // last known cape, shown instantly on a revisit
     private int capeTicket;
+    private final Runnable playNow;
     private boolean stale;
 
     public HomePage(LauncherSettings settings, Consumer<NavPage> navigator,
                     AccountRepository accountRepository, SettingsRepository settingsRepository,
-                    Runnable openLeaderboard) {
+                    Runnable openLeaderboard, Runnable playNow) {
         this.settings = settings;
         this.navigator = navigator;
         this.accountRepository = accountRepository;
         this.settingsRepository = settingsRepository;
+        this.playNow = playNow;
         this.openLeaderboard = openLeaderboard != null ? openLeaderboard : () -> { };
     }
 
@@ -99,14 +110,19 @@ public class HomePage {
     // ─────────────────────────────────────────────────────────────────────────
 
     public VBox build() {
-        root.getStyleClass().addAll("av-page-body", "gap-24");
+        root.getStyleClass().addAll("av-page-body", "home-page");
         rebuild();
         root.sceneProperty().addListener((o, was, now) -> {
             if (now == null) {
                 stale = true;                 // left the screen: refresh next time it is shown
-            } else if (stale) {
-                stale = false;
-                rebuild();
+                com.astrolauncher.rank.RankService.get().removeListener(rankListener);
+            } else {
+                com.astrolauncher.rank.RankService.get().addListener(rankListener);
+                if (stale) {
+                    stale = false;
+                    rebuild();
+                }
+                playIntro();
             }
         });
         return root;
@@ -114,15 +130,49 @@ public class HomePage {
 
     private void rebuild() {
         capeViews.clear();
-        // The 3D player now stands in its own card beside the hero instead of inside it.
+        rankViews.clear();
+        intro.clear();
+
         StackPane hero = buildHero();
-        HBox.setHgrow(hero, Priority.ALWAYS);
-        hero.setMinWidth(0);
-        hero.setMaxWidth(Double.MAX_VALUE);
-        HBox top = new HBox(20, hero, buildHeroSkin());
-        top.setFillHeight(true);
-        root.getChildren().setAll(top, buildQuickRow(), buildCommunity());
+        HBox cards = buildQuickRow();
+        // The three cards sit over the bottom edge of the artwork.
+        StackPane top = new StackPane(hero, cards);
+        top.setAlignment(Pos.TOP_CENTER);
+        followWidth(top, w -> {
+            double h = heroHeight(w);
+            hero.setMinHeight(h);
+            hero.setPrefHeight(h);
+            hero.setMaxHeight(h);
+            StackPane.setMargin(cards, new Insets(h - CARD_OVERLAP, SIDE, 0, SIDE));
+        });
+
+        Node progress = buildProgress();
+        Node community = buildCommunity();
+        VBox.setMargin(progress, new Insets(24, SIDE, 0, SIDE));
+        VBox.setMargin(community, new Insets(24, SIDE, 0, SIDE));
+        root.getChildren().setAll(top, progress, community);
+        publishRank(com.astrolauncher.rank.RankService.get().snapshot());
         loadCape();
+    }
+
+    private static double heroHeight(double width) {
+        return Math.max(HERO_MIN, Math.min(HERO_MAX, Math.rint(width * 0.31)));
+    }
+
+    /** Runs {@code resize} now and whenever the width changes, outside the layout pass that changed it. */
+    private void followWidth(Region r, java.util.function.DoubleConsumer resize) {
+        resize.accept(r.getWidth());
+        r.widthProperty().addListener((o, was, now) -> Platform.runLater(() -> resize.accept(now.doubleValue())));
+    }
+
+    // ─────────────────────────────────────────────────────────────────────────
+    // Motion
+    // ─────────────────────────────────────────────────────────────────────────
+
+    /** Hero text and cards glide in one after another each time Home is opened. */
+    private void playIntro() {
+        if (introAnim != null) introAnim.stop();
+        introAnim = Motion.glideIn(intro, 22, 70, Duration.millis(720));
     }
 
     // ─────────────────────────────────────────────────────────────────────────
@@ -131,50 +181,52 @@ public class HomePage {
 
     private StackPane buildHero() {
         StackPane hero = new StackPane();
-        hero.getStyleClass().add("home-hero");
-        hero.setMinHeight(HERO_H);
-        hero.setPrefHeight(HERO_H);
-        hero.setMaxHeight(HERO_H);
-
-        Region base = new Region();
-        base.getStyleClass().add("home-hero-base");
-        hero.getChildren().add(base);
+        hero.getStyleClass().add("home-stage");
+        hero.setMinWidth(0);
 
         Node photo = buildHeroPhoto(hero);
         if (photo != null) hero.getChildren().add(photo);
 
-        Region light = new Region();           // ambient light: the only looping motion on Home
-        light.getStyleClass().add("home-hero-light");
-        light.setMouseTransparent(true);
-        light.setPrefWidth(640);
-        light.setMaxWidth(640);
-        StackPane.setAlignment(light, Pos.CENTER_LEFT);
-        Motion.drift(light, 140, Duration.seconds(18));
+        // Dark on the left for the text, and a soft fade into the page at the bottom.
+        Color page = Color.web("#0d0b15");
+        hero.getChildren().addAll(
+                shade(hero, new LinearGradient(0, 0, 1, 0, true, CycleMethod.NO_CYCLE,
+                        new Stop(0.00, page), new Stop(0.24, page),
+                        new Stop(0.44, fade(page, 0.74)), new Stop(0.66, fade(page, 0.16)), new Stop(1.00, fade(page, 0)))),
+                shade(hero, new LinearGradient(0, 0, 0, 1, true, CycleMethod.NO_CYCLE,
+                        new Stop(0.00, fade(page, 0.25)), new Stop(0.25, fade(page, 0)),
+                        new Stop(0.60, fade(page, 0)), new Stop(0.97, page), new Stop(1.00, page))));
 
-        Region scrim = new Region();
-        scrim.getStyleClass().add("home-hero-scrim");
-        scrim.setMouseTransparent(true);
-
-        HBox content = new HBox(28);
-        content.getStyleClass().add("home-hero-content");
-        content.setAlignment(Pos.CENTER_LEFT);
         VBox left = buildHeroLeft();
-        HBox.setHgrow(left, Priority.ALWAYS);
-        content.getChildren().addAll(left);
+        StackPane.setAlignment(left, Pos.TOP_LEFT);
+        StackPane.setMargin(left, new Insets(34, SIDE, 0, SIDE + 4));
+        left.translateYProperty().bind(hero.heightProperty().subtract(HERO_MIN).multiply(0.45));   // keeps it centred when the hero is taller
 
         Node leaderboardBtn = buildLeaderboardButton();
         StackPane.setAlignment(leaderboardBtn, Pos.TOP_RIGHT);
-        StackPane.setMargin(leaderboardBtn, new Insets(20, 24, 0, 0));
+        StackPane.setMargin(leaderboardBtn, new Insets(24, SIDE, 0, 0));
 
-        hero.getChildren().addAll(light, scrim, content, leaderboardBtn);
+        hero.getChildren().addAll(left, leaderboardBtn);
 
         Rectangle clip = new Rectangle();
         clip.widthProperty().bind(hero.widthProperty());
         clip.heightProperty().bind(hero.heightProperty());
-        clip.setArcWidth(44);   // rounded hero corners (radius 22)
-        clip.setArcHeight(44);
         hero.setClip(clip);
         return hero;
+    }
+
+    private static Color fade(Color c, double opacity) {
+        return new Color(c.getRed(), c.getGreen(), c.getBlue(), opacity);
+    }
+
+    private static Rectangle shade(Region over, LinearGradient fill) {
+        Rectangle r = new Rectangle();
+        r.widthProperty().bind(over.widthProperty());
+        r.heightProperty().bind(over.heightProperty());
+        r.setFill(fill);
+        r.setMouseTransparent(true);
+        r.setManaged(false);
+        return r;
     }
 
     /** Pinned to the hero's top-right corner; slides the live leaderboard in as a semipage drawer. */
@@ -184,7 +236,7 @@ public class HomePage {
         icon.setContent("M4 20 V15 M10 20 V11 M16 20 V6 M2 20 H22");
         icon.getStyleClass().add("home-leaderboard-btn-icon");
 
-        Label text = new Label("LEADERBOARD");
+        Label text = new Label("Leaderboard");
         HBox inner = new HBox(8, icon, text);
         inner.setAlignment(Pos.CENTER);
 
@@ -202,103 +254,191 @@ public class HomePage {
     }
 
     private VBox buildHeroLeft() {
-        boolean ready = isReady();
         Account active = resolveActiveAccount();
-        String version = settings.defaultVersionId;
 
-        Label welcome = new Label("Welcome to");
+        String who = active != null ? active.username : null;
+        Label welcome = new Label(who == null || who.isBlank() ? "Welcome to" : "Welcome back, " + who);
         welcome.getStyleClass().add("home-welcome");
 
-        Label brandA = new Label("Astro");
-        brandA.getStyleClass().add("home-wordmark-a");
-        Label brandB = new Label("Launcher");
-        brandB.getStyleClass().add("home-wordmark-b");
-        HBox wordmark = new HBox(0, brandA, brandB);
-        wordmark.setAlignment(Pos.BASELINE_LEFT);
-        wordmark.setMinWidth(0);
+        Label a = new Label("Astro");
+        Label b = new Label("Launcher");
+        a.getStyleClass().add("home-title");
+        b.getStyleClass().add("home-title");
+        VBox title = new VBox(-16, a, b);
+        title.getTransforms().add(new javafx.scene.transform.Shear(-0.16, 0, 0, 160));
+        title.setMaxWidth(Region.USE_PREF_SIZE);
+        title.setAccessibleText("Astro Launcher");
 
-        Label tagline = new Label("Play  \u25C6  Explore  \u25C6  Enjoy");
-        tagline.getStyleClass().add("home-tagline");
-
-        // Guidance only while something still has to be set up; once ready the hero stays clean.
-        Label sub = new Label(subText(active, version));
+        Label sub = new Label(subText(active));
         sub.getStyleClass().add("home-hero-sub");
-        sub.setWrapText(true);
-        sub.setMaxWidth(500);
-        sub.setMinWidth(0);
-        sub.setVisible(!ready);
-        sub.setManaged(!ready);
-        VBox.setMargin(sub, new Insets(8, 0, 0, 0));
+        Region led = new Region();
+        led.getStyleClass().addAll("home-ready-led", isReady() && active != null ? "ready" : "waiting");
+        HBox status = new HBox(9, led, sub);
+        status.setAlignment(Pos.CENTER_LEFT);
 
-        Node actions = buildHeroActions(sub, active);
+        HBox actions = buildHeroActions(active);
+        VBox.setMargin(title, new Insets(0, 0, 0, -11));   // the slant pushes the letters right; line them up again
         VBox.setMargin(actions, new Insets(18, 0, 0, 0));
+        VBox.setMargin(status, new Insets(14, 0, 0, 4));
 
-        VBox left = new VBox(2, welcome, wordmark, tagline, sub, actions);
-        left.setAlignment(Pos.CENTER_LEFT);
-        left.setMinWidth(0);  // let the HBox actually shrink this column instead of clipping it
+        VBox left = new VBox(0, welcome, title, actions, status);
+        left.setAlignment(Pos.TOP_LEFT);
+        left.setMinWidth(0);
+        left.setMaxHeight(Region.USE_PREF_SIZE);
+        left.setPickOnBounds(false);
+        intro.addAll(List.of(welcome, title, actions, status));
         return left;
     }
 
-    private static Label heroChip(String text) {
-        Label l = new Label(text);
-        l.getStyleClass().addAll("av-chip", "home-hero-chip");
-        return l;
+    private String subText(Account active) {
+        if (!mcDirExists()) return "Choose your Minecraft folder in Settings to get started";
+        if (!versionSet()) return "Pick a version and you'll be ready to launch";
+        if (active == null) return "Sign in with Astro or Microsoft to play";
+        double gb = settings.maxRamMb / 1024.0;
+        String ram = gb == Math.rint(gb) ? String.valueOf((long) gb) : String.format(java.util.Locale.US, "%.1f", gb);
+        return "Ready to launch  \u00B7  " + ram + " GB memory";
     }
 
-    private String subText(Account active, String version) {
-        if (!mcDirExists()) return "Choose your Minecraft folder in Settings to get started.";
-        if (!versionSet()) return "Pick a version and you'll be ready to launch.";
-        String base = "Jump straight into Minecraft " + version + ".";
-        return active == null ? base + " Sign in with Astro or Microsoft in Accounts to play." : base;
-    }
-
-    private Node buildHeroActions(Label sub, Account active) {
-        HBox row = new HBox(20);
+    private HBox buildHeroActions(Account active) {
+        HBox row = new HBox(24);
         row.setAlignment(Pos.CENTER_LEFT);
 
         if (!mcDirExists()) {
-            AvButton open = new AvButton("Open settings", AvButton.Kind.PRIMARY);
-            open.getStyleClass().add("home-cta");
-            open.setOnAction(e -> navigator.accept(NavPage.SETTINGS));
-            row.getChildren().add(open);
-            return row;
-        }
-
-        if (isReady()) {
-            AvButton play = new AvButton("PLAY", AvButton.Kind.PLAY);
-            play.setGraphic(icon("M7 4 L19 12 L7 20 Z", "home-btn-icon"));
-            play.getStyleClass().add("home-play");
-            play.setOnAction(e -> navigator.accept(NavPage.PLAY));
-
-            // Glow sits behind the button and is the only thing that pulses (opacity only: no effects).
-            Region glow = new Region();
-            glow.getStyleClass().add("home-play-glow");
-            glow.setMouseTransparent(true);
-            StackPane.setMargin(glow, new Insets(-40, -56, -40, -56));
-            Motion.pulse(glow, 0.35, 0.9, Duration.millis(1400));
-            row.getChildren().add(new StackPane(glow, play));
-            row.getChildren().add(learnMoreButton());
-        } else {
-            AvButton choose = new AvButton("Choose version", AvButton.Kind.PRIMARY);
-            choose.getStyleClass().add("home-cta");
-            choose.setOnAction(e -> navigator.accept(NavPage.PLAY));
-            row.getChildren().add(choose);
-            row.getChildren().add(learnMoreButton());
+            row.getChildren().add(launchButton("Open settings", false, () -> navigator.accept(NavPage.SETTINGS)));
+        } else if (!isReady()) {
+            row.getChildren().add(launchButton("Choose version", false, () -> navigator.accept(NavPage.PLAY)));
             // Until a version is chosen the selector is how the player gets unblocked right here.
-            Node selector = buildVersionSelector(sub, active);
+            Node selector = buildVersionSelector(active);
             if (selector != null) row.getChildren().add(selector);
+        } else if (active == null) {
+            row.getChildren().add(launchButton("Sign in to play", false, () -> navigator.accept(NavPage.ACCOUNTS)));
+        } else {
+            row.getChildren().add(launchButton("Play", true, playNow));
         }
+        row.getChildren().add(rankBlock());
         return row;
     }
 
-    private AvButton learnMoreButton() {
-        AvButton b = new AvButton("Learn More", AvButton.Kind.GHOST);
-        b.getStyleClass().add("home-learn");
-        b.setGraphic(icon("M12 3 A9 9 0 1 0 12.01 3 Z M12 11 V17 M12 7.5 V7.6", "home-btn-icon-line"));
-        b.setContentDisplay(javafx.scene.control.ContentDisplay.RIGHT);
-        b.setGraphicTextGap(10);
-        b.setOnAction(e -> navigator.accept(NavPage.ABOUT));
-        return b;
+    /** The one big button: a white pill in a violet-pink ring, with a softly breathing glow behind it. */
+    private Node launchButton(String text, boolean withIcon, Runnable action) {
+        Button btn = new Button(text);
+        btn.getStyleClass().setAll("home-launch");
+        if (withIcon) {
+            btn.setGraphic(icon("M7 4 L19 12 L7 20 Z", "home-launch-icon"));
+            btn.setGraphicTextGap(12);
+        }
+        btn.setCursor(javafx.scene.Cursor.HAND);
+        btn.setOnAction(e -> action.run());
+
+        Region glow = new Region();
+        glow.getStyleClass().add("home-launch-glow");
+        glow.setMouseTransparent(true);
+        Region ring = new Region();
+        ring.getStyleClass().add("home-launch-ring");
+        ring.setMouseTransparent(true);
+
+        StackPane box = new StackPane(glow, ring, btn);
+        StackPane.setMargin(btn, new Insets(4));
+        box.setMinSize(LAUNCH_W, LAUNCH_H);
+        box.setPrefSize(LAUNCH_W, LAUNCH_H);
+        box.setMaxSize(LAUNCH_W, LAUNCH_H);
+        btn.setMinWidth(0);
+        btn.setMaxSize(Double.MAX_VALUE, Double.MAX_VALUE);
+        Motion.pulse(glow, 0.45, 1.0, Duration.millis(2200));
+
+        Runnable settle = () -> {
+            double to = btn.isPressed() ? 0.975 : btn.isHover() ? 1.03 : 1.0;
+            Duration d = btn.isPressed() ? Motion.PRESS : Motion.SMOOTH;
+            Motion.animate(box.scaleXProperty(), to, d);
+            Motion.animate(box.scaleYProperty(), to, d);
+        };
+        btn.hoverProperty().addListener((o, was, now) -> settle.run());
+        btn.pressedProperty().addListener((o, was, now) -> settle.run());
+        return box;
+    }
+
+    /** Emblem, rank name, progress bar and what is left to the next rank. Opens the Ranks page. */
+    private Node rankBlock() {
+        ImageView emblem = new ImageView();
+        emblem.setFitWidth(58);
+        emblem.setFitHeight(58);
+        emblem.setPreserveRatio(true);
+        emblem.setSmooth(true);
+
+        Label name = new Label();
+        name.getStyleClass().add("home-rank-name");
+        Label hint = new Label();
+        hint.getStyleClass().add("home-rank-hint");
+
+        Region track = new Region();
+        track.getStyleClass().add("home-rank-track");
+        Region fill = new Region();
+        fill.getStyleClass().add("home-rank-fill");
+        final double barW = 214;
+        track.setPrefSize(barW, 7);
+        track.setMinSize(barW, 7);
+        track.setMaxSize(barW, 7);
+        fill.setMinSize(0, 7);
+        fill.setPrefSize(barW, 7);
+        fill.setMaxSize(barW, 7);
+        // The bar slides under a rounded clip, so filling it never triggers a layout pass.
+        StackPane bar = new StackPane(track, fill);
+        bar.setMaxSize(barW, 7);
+        bar.setMinSize(barW, 7);
+        Rectangle clip = new Rectangle(barW, 7);
+        clip.setArcWidth(7);
+        clip.setArcHeight(7);
+        bar.setClip(clip);
+        fill.setTranslateX(-barW);
+
+        VBox text = new VBox(7, name, bar, hint);
+        text.setAlignment(Pos.CENTER_LEFT);
+        HBox box = new HBox(14, emblem, text);
+        box.getStyleClass().add("home-rank");
+        box.setAlignment(Pos.CENTER_LEFT);
+        box.setCursor(javafx.scene.Cursor.HAND);
+        box.setFocusTraversable(true);
+        box.setOnMouseClicked(e -> navigator.accept(NavPage.RANKS));
+        box.setOnKeyPressed(e -> {
+            if (e.getCode() == KeyCode.ENTER || e.getCode() == KeyCode.SPACE) navigator.accept(NavPage.RANKS);
+        });
+        box.hoverProperty().addListener((o, was, now) -> {
+            Motion.animate(emblem.scaleXProperty(), now ? 1.08 : 1.0, Motion.SMOOTH);
+            Motion.animate(emblem.scaleYProperty(), now ? 1.08 : 1.0, Motion.SMOOTH);
+        });
+
+        rankViews.add(snap -> {
+            emblem.setImage(loadClasspathImage(rankImage(snap)));
+            double p = 0;
+            if (!snap.signedIn()) {
+                name.setText("Unranked");
+                hint.setText("Sign in with Astro ID to earn points");
+            } else {
+                com.astrolauncher.rank.RankStanding st = snap.standing();
+                name.setText(st.label());
+                hint.setText(st.isMax() ? "Highest rank reached" : number(st.apToNext()) + " points to " + st.nextLabel());
+                p = st.progress();
+            }
+            box.setAccessibleText("Rank: " + name.getText() + ". " + hint.getText());
+            Motion.animate(fill.translateXProperty(), -barW * (1 - p), Duration.millis(1300));
+        });
+        return box;
+    }
+
+    private static String number(long n) {
+        return String.format(java.util.Locale.US, "%,d", n);
+    }
+
+    private static String rankImage(com.astrolauncher.rank.RankSnapshot snap) {
+        if (snap.signedIn()) {
+            String lab = snap.standing().label().toLowerCase(java.util.Locale.ROOT);
+            for (String r : RANK_IMAGES) if (lab.contains(r)) return "/images/ranks/" + r + ".png";
+        }
+        return "/images/ranks/stone.png";
+    }
+
+    private void publishRank(com.astrolauncher.rank.RankSnapshot snap) {
+        for (Consumer<com.astrolauncher.rank.RankSnapshot> v : new ArrayList<>(rankViews)) v.accept(snap);
     }
 
     private static javafx.scene.shape.SVGPath icon(String path, String styleClass) {
@@ -309,7 +449,7 @@ public class HomePage {
     }
 
     /** Installed versions, newest first. Changing it saves the default version just as PlayPage does. */
-    private Node buildVersionSelector(Label sub, Account active) {
+    private Node buildVersionSelector(Account active) {
         List<String> versions = installedVersions();
         String current = settings.defaultVersionId;
         if (versionSet() && !versions.contains(current)) versions.add(0, current);
@@ -325,131 +465,105 @@ public class HomePage {
         if (versionSet()) combo.setValue(current);
         else combo.setPromptText("Select version");
 
-        boolean wasReady = isReady();
         combo.setOnAction(e -> {
             String v = combo.getValue();
             if (v == null || v.equals(settings.defaultVersionId)) return;
             settings.defaultVersionId = v;
             settingsRepository.save(settings);
-            if (!wasReady) {
-                Platform.runLater(this::rebuild); // hero changes from "choose version" to PLAY
-                return;
-            }
-            sub.setText(subText(active, v));
-            if (continueTitle != null) continueTitle.setText("Minecraft " + v);
+            Platform.runLater(this::rebuild); // hero changes from "Choose version" to Play
         });
 
-        Label label = new Label("VERSION");
+        Label label = new Label("Version");
         label.getStyleClass().add("home-field-label");
         VBox box = new VBox(6, label, combo);
         box.setAlignment(Pos.CENTER_LEFT);
         return box;
     }
 
-    // ── player skin in 3D (hero, right) ──────────────────────────────────────
-
-    private static Label infoChip(String text) {
-        Label l = new Label(text);
-        l.getStyleClass().add("home-player-chip");
-        return l;
-    }
-
-    private Node buildHeroSkin() {
-        // Waist-up model (no legs), standing in its own card next to the hero.
-        SkinModel3D model = new SkinModel3D(240, 215);
-        model.setBust(true);
-
-        StackPane headSlot = new StackPane();
-        headSlot.setMinSize(26, 26);
-        headSlot.setPrefSize(26, 26);
-        headSlot.setMaxSize(26, 26);
-        Label name = new Label();
-        name.getStyleClass().addAll("home-cape-name", "player-name-grad");
-        name.setTextOverrun(OverrunStyle.ELLIPSIS);
-        name.setMaxWidth(190);
-        HBox nameRow = new HBox(8, headSlot, name);
-        nameRow.setAlignment(Pos.CENTER);
-
-        Label tag = new Label("YOUR SKIN");
-        tag.getStyleClass().add("av-section-title");
-
-        AvButton manage = new AvButton("Manage Account", AvButton.Kind.PRIMARY);
-        manage.getStyleClass().add("home-player-manage");
-        manage.setMaxWidth(Double.MAX_VALUE);
-        manage.setOnAction(e -> navigator.accept(NavPage.ACCOUNTS));
-
-        // Details: account type, skin model, and (when signed in to Astro ID) rank and AP.
-        HBox chips = new HBox(6);
-        chips.setAlignment(Pos.CENTER);
-        Account shown = activeAccount();
-        if (shown != null) {
-            chips.getChildren().add(infoChip(shown.type == Account.Type.MICROSOFT ? "MICROSOFT" : "OFFLINE"));
-            String variant = shown.type == Account.Type.MICROSOFT ? shown.skinVariant : shown.offlineSkinVariant;
-            if (variant != null && !variant.isBlank()) {
-                chips.getChildren().add(infoChip("slim".equalsIgnoreCase(variant) ? "SLIM ARMS" : "CLASSIC"));
-            }
-        }
-        Label rankLine = new Label();
-        rankLine.getStyleClass().add("home-player-rank");
-        com.astrolauncher.rank.RankSnapshot rs = com.astrolauncher.rank.RankService.get().snapshot();
-        if (rs.signedIn()) {
-            rankLine.setText(rs.standing().label() + "  \u00B7  " + String.format(java.util.Locale.US, "%,d", rs.ap()) + " AP");
-        } else {
-            rankLine.setText("Sign in with Astro ID to earn a rank");
-        }
-
-        VBox col = new VBox(10, model, nameRow, chips, rankLine, tag, manage);
-        col.setAlignment(Pos.TOP_CENTER);
-        col.getStyleClass().add("home-player-card");
-        col.setMinWidth(280);
-        col.setPrefWidth(280);
-        col.setMaxWidth(280);
-        col.setMinHeight(HERO_H);
-
-        // Drag turns the model (handled by the model itself); the button opens Accounts, where skins are managed.
-        col.setAccessibleText("Your skin in 3D. Drag to rotate.");
-
-        loadSkin(model, tag, name, headSlot);
-
-        return col;
-    }
-
     // ─────────────────────────────────────────────────────────────────────────
     // Quick cards
     // ─────────────────────────────────────────────────────────────────────────
 
-    /** "Servers" section: saved servers (live ping), cape, and rank. Each card opens its page. */
-    private VBox buildQuickRow() {
-        HBox row = new HBox();
-        row.getStyleClass().add("gap-16");
-        for (Card c : new Card[] { serversCard(), capeCard(), rankCard() }) {
+    /** Jump back in, your server, your mods. Each card opens its page. */
+    private HBox buildQuickRow() {
+        HBox row = new HBox(16);
+        for (Card c : new Card[] { versionCard(), serverQuickCard(), modsCard() }) {
             HBox.setHgrow(c, Priority.ALWAYS);
             c.setPrefWidth(0);
+            c.setMinWidth(0);
             c.setMaxWidth(Double.MAX_VALUE);
             row.getChildren().add(c);
+            intro.add(c);
         }
         row.setFillHeight(true);
-        return new VBox(row);
+        row.setMaxHeight(Region.USE_PREF_SIZE);
+        return row;
     }
 
-    private Card serversCard() {
-        int n = settings.savedServers != null ? settings.savedServers.size() : 0;
-        Label title = new Label(n == 0 ? "Find a server" : n + (n == 1 ? " saved server" : " saved servers"));
-        Label hint = new Label(n == 0 ? "Browse the directory and save your favourites." : "Browse your saved servers and join instantly.");
+    /** What a version id means to a player: "Minecraft 1.21.4" plus the mod loader, when there is one. */
+    record VersionName(String title, String loader) {
+        private static final java.util.regex.Pattern FABRIC =
+                java.util.regex.Pattern.compile("^(fabric|quilt)-loader-[^-]+-(.+)$", java.util.regex.Pattern.CASE_INSENSITIVE);
+        private static final java.util.regex.Pattern FORGE =
+                java.util.regex.Pattern.compile("^(\\d[\\w.]*)-(forge|neoforge)\\b.*$", java.util.regex.Pattern.CASE_INSENSITIVE);
+
+        static VersionName of(String id) {
+            var f = FABRIC.matcher(id);
+            if (f.matches()) return new VersionName("Minecraft " + f.group(2), f.group(1).equalsIgnoreCase("quilt") ? "Quilt" : "Fabric");
+            var g = FORGE.matcher(id);
+            if (g.matches()) return new VersionName("Minecraft " + g.group(1), g.group(2).equalsIgnoreCase("forge") ? "Forge" : "NeoForge");
+            return new VersionName(!id.isEmpty() && Character.isDigit(id.charAt(0)) ? "Minecraft " + id : id, null);
+        }
+    }
+
+    private Card versionCard() {
+        Label title = new Label();
+        Label hint = new Label();
+        String pill = null;
+        if (versionSet()) {
+            VersionName v = VersionName.of(settings.defaultVersionId);
+            title.setText(v.title());
+            pill = v.loader() != null ? v.loader() : "Selected";
+            hint.setText("Change version.");
+        } else {
+            title.setText("Pick a version");
+            hint.setText("Browse every Minecraft release.");
+        }
+        return quickCard("/images/themes/diamond-dawn.jpg", pill, "idle", title, hint, () -> navigator.accept(NavPage.PLAY)).card;
+    }
+
+    private Card serverQuickCard() {
+        List<com.astrolauncher.model.ServerEntry> saved = new ArrayList<>();
+        if (settings.savedServers != null) {
+            for (var e : settings.savedServers) if (e.address != null && !e.address.isBlank()) saved.add(e);
+        }
+        // Favourites first, so the card shows the server the player cares about.
+        if (settings.favoriteServerAddresses != null) {
+            saved.sort(Comparator.comparing((com.astrolauncher.model.ServerEntry e) ->
+                    !settings.favoriteServerAddresses.contains(e.address)));
+        }
+        int n = saved.size();
+        Label title = new Label(n == 0 ? "Find a server" : serverName(saved.get(0)));
+        Label hint = new Label(n == 0 ? "Browse the directory and join in one click." : moreServers(n));
         QuickCard q = quickCard("/images/servers.png", n == 0 ? null : "Checking\u2026", "idle", title, hint,
                 () -> navigator.accept(NavPage.SERVERS));
         if (n > 0) {
-            // Real status: ping up to 3 saved servers off the FX thread; any answer = Online, none = Offline.
-            List<String> addrs = new ArrayList<>();
-            for (var e : settings.savedServers) { if (e.address != null && addrs.size() < 3) addrs.add(e.address); }
+            // Real status: the first of up to 3 saved servers that answers is the one shown.
+            List<com.astrolauncher.model.ServerEntry> tryThese = new ArrayList<>(saved.subList(0, Math.min(3, n)));
             Thread t = new Thread(() -> {
-                boolean any = false;
-                for (String a : addrs) {
-                    try { if (com.astrolauncher.servers.ServerPinger.ping(a).online) { any = true; break; } }
-                    catch (RuntimeException ignored) { /* counts as not reachable */ }
+                for (var e : tryThese) {
+                    try {
+                        var r = com.astrolauncher.servers.ServerPinger.ping(e.address);
+                        if (!r.online) continue;
+                        Platform.runLater(() -> {
+                            title.setText(serverName(e));
+                            hint.setText((r.pingMs > 0 ? r.pingMs + " ms ping. " : "") + moreServers(n));
+                            q.setPill(number(r.onlinePlayers) + " online", "ok");
+                        });
+                        return;
+                    } catch (RuntimeException ignored) { /* counts as not reachable */ }
                 }
-                final boolean up = any;
-                Platform.runLater(() -> q.setPill(up ? "Online" : "Offline", up ? "ok" : "bad"));
+                Platform.runLater(() -> q.setPill("Offline", "bad"));
             }, "home-server-ping");
             t.setDaemon(true);
             t.start();
@@ -457,60 +571,138 @@ public class HomePage {
         return q.card;
     }
 
-    /** Current global rank at a glance; opens the Ranks page. Read from a fresh snapshot each time Home is rebuilt. */
-    private Card rankCard() {
-        com.astrolauncher.rank.RankSnapshot snap = com.astrolauncher.rank.RankService.get().snapshot();
-        Label title = new Label();
-        Label hint = new Label();
-        if (!snap.signedIn()) {
-            title.setText("Earn a global rank");
-            hint.setText("Sign in with Astro ID to earn Astro Points from playtime and quests.");
-        } else {
-            com.astrolauncher.rank.RankStanding st = snap.standing();
-            title.setText(st.label() + "  \u00B7  " + String.format(java.util.Locale.US, "%,d", snap.ap()) + " AP");
-            hint.setText((st.isMax() ? "Highest rank reached." : String.format(java.util.Locale.US, "%,d", st.apToNext()) + " AP to " + st.nextLabel() + ".")
-                    + " " + snap.dayPlaytimeAp() + "/" + snap.dailyCapAp() + " playtime AP today.");
-        }
-        String rankImg = "/images/ranks/stone.png";
-        String pill = snap.signedIn() ? "Ranked" : "Unranked";
-        if (snap.signedIn()) {
-            String lab = snap.standing().label().toLowerCase(java.util.Locale.ROOT);
-            for (String r : new String[] {"copper","stone","iron","gold","emerald","sapphire","amethyst","obsidian","celestial"}) {
-                if (lab.contains(r)) { rankImg = "/images/ranks/" + r + ".png"; break; }
-            }
-        }
-        return quickCard(rankImg, pill, snap.signedIn() ? "ok" : "idle", title, hint, () -> navigator.accept(NavPage.RANKS)).card;
+    private static String serverName(com.astrolauncher.model.ServerEntry e) {
+        return e.name != null && !e.name.isBlank() ? e.name : e.address;
     }
 
-    private Card capeCard() {
-        Label title = new Label();
-        Label hint = new Label();
-        final Runnable[] go = { () -> navigator.accept(NavPage.STORE) };
-        QuickCard q = quickCard("/images/capes.png", "Checking\u2026", "idle", title, hint, () -> go[0].run());
+    private static String moreServers(int n) {
+        return n == 1 ? "Open your servers to join." : n + " saved servers.";
+    }
 
-        Skeleton s1 = Skeleton.line(150);
-        Skeleton s2 = Skeleton.line(210);
-        s1.setVisible(false);
-        s2.setVisible(false);
-        s1.managedProperty().bind(s1.visibleProperty());
-        s2.managedProperty().bind(s2.visibleProperty());
-        q.text.getChildren().addAll(s1, s2);
+    private Card modsCard() {
+        Label title = new Label("Your mods");
+        Label hint = new Label("Manage or add more.");
+        QuickCard q = quickCard("/images/themes/clockwork-night.jpg", null, "idle", title, hint, () -> navigator.accept(NavPage.MODS));
+        if (!mcDirExists()) return q.card;
+        Path dir = Path.of(settings.minecraftDirectory, "mods");
+        Thread t = new Thread(() -> {
+            int on = 0, off = 0;
+            if (Files.isDirectory(dir)) {
+                try (Stream<Path> files = Files.list(dir)) {
+                    for (Path f : (Iterable<Path>) files::iterator) {
+                        String name = f.getFileName().toString().toLowerCase(java.util.Locale.ROOT);
+                        if (name.endsWith(".jar")) on++;
+                        else if (name.endsWith(".jar.disabled")) off++;
+                    }
+                } catch (IOException | RuntimeException ignored) { /* the card keeps its neutral text */ return; }
+            }
+            final int fOn = on, fOff = off;
+            Platform.runLater(() -> {
+                if (fOn + fOff == 0) {
+                    title.setText("Add your first mod");
+                    hint.setText("Browse Modrinth and CurseForge.");
+                } else {
+                    title.setText(fOn + (fOn == 1 ? " mod on" : " mods on"));
+                    if (fOff > 0) q.setPill(fOff + " off", "idle");
+                }
+            });
+        }, "home-mod-count");
+        t.setDaemon(true);
+        t.start();
+        return q.card;
+    }
 
+    // ─────────────────────────────────────────────────────────────────────────
+    // Your progress
+    // ─────────────────────────────────────────────────────────────────────────
+
+    /** One quiet row of facts: time played, today's points, quests and the equipped cape. */
+    private Node buildProgress() {
+        Label heading = new Label("Your progress");
+        heading.getStyleClass().add("av-section-title");
+
+        Label[] played = fact(), today = fact(), quests = fact(), cape = fact();
+        HBox row = new HBox();
+        row.getStyleClass().add("home-facts");
+        Node[] cells = {
+            factCell("Time played", played, NavPage.RANKS), factCell("Points today", today, NavPage.RANKS),
+            factCell("Quests", quests, NavPage.RANKS), factCell("Cape", cape, NavPage.STORE)
+        };
+        for (int i = 0; i < cells.length; i++) {
+            if (i > 0) {
+                Region line = new Region();
+                line.getStyleClass().add("home-fact-line");
+                row.getChildren().add(line);
+            }
+            HBox.setHgrow(cells[i], Priority.ALWAYS);
+            row.getChildren().add(cells[i]);
+        }
+
+        rankViews.add(snap -> {
+            var life = com.astrolauncher.rank.RankService.get().lifetime();
+            double h = life.verifiedMs() / 3_600_000.0;
+            played[0].setText(h >= 100 ? number(Math.round(h)) + " h" : String.format(java.util.Locale.US, "%.1f h", h));
+            played[1].setText(number(life.sessions()) + (life.sessions() == 1 ? " session" : " sessions"));
+            today[0].setText(number(snap.dayPlaytimeAp()) + " / " + number(snap.dailyCapAp()));
+            today[1].setText(snap.capReached() ? "Daily limit reached" : number(snap.dailyRemainingAp()) + " left to earn");
+            int total = snap.quests() == null ? 0 : snap.quests().size();
+            long done = total == 0 ? 0 : snap.quests().stream().filter(com.astrolauncher.rank.QuestView::complete).count();
+            quests[0].setText(done + " / " + total);
+            quests[1].setText(number(life.questsDone()) + " completed in total");
+        });
         capeViews.add(st -> {
-            boolean loading = st.kind() == CapeKind.LOADING;
-            title.setVisible(!loading); title.setManaged(!loading);
-            hint.setVisible(!loading);  hint.setManaged(!loading);
-            s1.setVisible(loading);
-            s2.setVisible(loading);
             switch (st.kind()) {
-                case EQUIPPED -> { q.setPill("Equipped", "ok"); title.setText(st.name()); hint.setText("Equipped. Open the Store to change it."); go[0] = () -> navigator.accept(NavPage.STORE); }
-                case NONE -> { q.setPill("No cape", "bad"); title.setText("No cape yet"); hint.setText("Browse capes in the Store."); go[0] = () -> navigator.accept(NavPage.STORE); }
-                case SIGNED_OUT -> { q.setPill("Signed out", "idle"); title.setText("Get a cape"); hint.setText("Sign in with Astro ID to wear one."); go[0] = () -> navigator.accept(NavPage.ACCOUNTS); }
-                case ERROR -> { q.setPill("Error", "bad"); title.setText(st.name()); hint.setText("Click to try again."); go[0] = this::loadCape; }
-                default -> { }
+                case EQUIPPED -> { cape[0].setText(st.name()); cape[1].setText("Equipped"); }
+                case NONE -> { cape[0].setText("None yet"); cape[1].setText("Browse capes in the Store"); }
+                case SIGNED_OUT -> { cape[0].setText("\u2013"); cape[1].setText("Sign in to wear one"); }
+                case ERROR -> { cape[0].setText("\u2013"); cape[1].setText(st.name()); }
+                default -> { cape[0].setText("\u2026"); cape[1].setText("Checking"); }
             }
         });
-        return q.card;
+
+        Label inviteTitle = new Label("Keep track of every hour you play");
+        inviteTitle.getStyleClass().add("home-invite-title");
+        Label inviteText = new Label("Sign in with Astro ID to earn ranks, finish quests and wear capes.");
+        inviteText.getStyleClass().add("home-fact-name");
+        VBox inviteCopy = new VBox(5, inviteTitle, inviteText);
+        inviteCopy.setAlignment(Pos.CENTER_LEFT);
+        HBox.setHgrow(inviteCopy, Priority.ALWAYS);
+        AvButton signIn = new AvButton("Sign in", AvButton.Kind.PRIMARY);
+        signIn.setMinWidth(Region.USE_PREF_SIZE);
+        signIn.setOnAction(e -> navigator.accept(NavPage.ACCOUNTS));
+        HBox invite = new HBox(16, inviteCopy, signIn);
+        invite.setAlignment(Pos.CENTER_LEFT);
+        invite.getStyleClass().addAll("home-facts", "home-invite");
+
+        // Signed out there is nothing to count yet, so one clear invitation replaces the empty numbers.
+        rankViews.add(snap -> {
+            row.setVisible(snap.signedIn());
+            row.setManaged(snap.signedIn());
+            invite.setVisible(!snap.signedIn());
+            invite.setManaged(!snap.signedIn());
+        });
+        return new VBox(10, heading, row, invite);
+    }
+
+    private static Label[] fact() {
+        Label value = new Label();
+        value.getStyleClass().add("home-fact-value");
+        Label note = new Label();
+        note.getStyleClass().add("home-fact-note");
+        return new Label[] { value, note };
+    }
+
+    private Node factCell(String name, Label[] fact, NavPage opens) {
+        Label l = new Label(name);
+        l.getStyleClass().add("home-fact-name");
+        VBox cell = new VBox(4, l, fact[0], fact[1]);
+        cell.getStyleClass().add("home-fact");
+        cell.setMinWidth(0);
+        cell.setPrefWidth(0);
+        cell.setMaxWidth(Double.MAX_VALUE);
+        cell.setCursor(javafx.scene.Cursor.HAND);
+        cell.setOnMouseClicked(e -> navigator.accept(opens));
+        return cell;
     }
 
     /** A status card: its pill is mutable so async results (ping, cape lookup) can update it. */
@@ -551,14 +743,13 @@ public class HomePage {
         arrowBox.getStyleClass().add("home-quick-arrow-box");
         arrowBox.setMinSize(34, 34);
         arrowBox.setMaxSize(34, 34);
-        VBox arrowCol = new VBox(arrowBox);
-        arrowCol.setAlignment(Pos.BOTTOM_RIGHT);
 
+        final ImageView[] thumbArt = { null };
         StackPane thumb = new StackPane();
         thumb.getStyleClass().add("home-thumb");
-        thumb.setMinSize(120, 0);
-        thumb.setPrefSize(120, 0);
-        thumb.setMaxSize(120, Double.MAX_VALUE);
+        thumb.setMinSize(104, 0);
+        thumb.setPrefSize(104, 0);
+        thumb.setMaxSize(104, Double.MAX_VALUE);
         Image img = loadClasspathImage(imagePath);
         if (img != null) {
             ImageView iv = new ImageView(img);
@@ -578,13 +769,14 @@ public class HomePage {
             thumb.widthProperty().addListener((o, a1, b1) -> cover.run());
             thumb.heightProperty().addListener((o, a1, b1) -> cover.run());
             thumb.getChildren().add(iv);
+            thumbArt[0] = iv;
 
             // The art dissolves into the card toward the text instead of ending in a hard edge.
             // Painted directly (not via a CSS -fx-background-color gradient) so it's not at the mercy
             // of the stylesheet's gradient parsing — this project has a history of linear-gradient
             // rules JavaFX silently fails to parse, which is exactly what happened to the CSS version
             // of this fade (no visible dissolve at all, just the raw image to a hard edge).
-            javafx.scene.paint.Color cardBg = javafx.scene.paint.Color.web("#120a35");
+            javafx.scene.paint.Color cardBg = javafx.scene.paint.Color.web("#181426");
             javafx.scene.paint.LinearGradient fadeGradient = new javafx.scene.paint.LinearGradient(
                     0, 0, 1, 0, true, javafx.scene.paint.CycleMethod.NO_CYCLE,
                     new javafx.scene.paint.Stop(0.00, javafx.scene.paint.Color.TRANSPARENT),
@@ -605,7 +797,10 @@ public class HomePage {
         tclip.setArcHeight(32);
         thumb.setClip(tclip);
 
-        HBox body = new HBox(12, text, arrowCol);
+        // The arrow sits in the corner; only the hint makes room for it, so titles get the full width.
+        StackPane.setAlignment(arrowBox, Pos.BOTTOM_RIGHT);
+        VBox.setMargin(hint, new Insets(0, 42, 0, 0));
+        StackPane body = new StackPane(text, arrowBox);
         body.setPadding(new Insets(14, 14, 14, 0));
         HBox.setHgrow(body, Priority.ALWAYS);
         body.setAlignment(Pos.CENTER_LEFT);
@@ -619,10 +814,15 @@ public class HomePage {
         card.setMaxHeight(150);
         card.getStyleClass().add("home-quick");
         card.setCursor(javafx.scene.Cursor.HAND);
-        card.hoverProperty().addListener((o, was, hovering) ->
-                Motion.animate(arrow.translateXProperty(), hovering ? 3.0 : 0.0, Motion.HOVER));
+        card.hoverProperty().addListener((o, was, hovering) -> {
+            Motion.animate(arrow.translateXProperty(), hovering ? 3.0 : 0.0, Motion.SMOOTH);
+            if (thumbArt[0] != null) {
+                Motion.animate(thumbArt[0].scaleXProperty(), hovering ? 1.07 : 1.0, Motion.ZOOM);
+                Motion.animate(thumbArt[0].scaleYProperty(), hovering ? 1.07 : 1.0, Motion.ZOOM);
+            }
+        });
         card.setFocusTraversable(true);
-        card.setAccessibleText(title.getText());
+        card.accessibleTextProperty().bind(title.textProperty());
         card.setOnMouseClicked(e -> go.run());
         card.setOnKeyPressed(e -> {
             if (e.getCode() == KeyCode.ENTER || e.getCode() == KeyCode.SPACE) go.run();
@@ -637,7 +837,7 @@ public class HomePage {
     // ─────────────────────────────────────────────────────────────────────────
 
     private Node buildCommunity() {
-        Label title = new Label("COMMUNITY");
+        Label title = new Label("Community");
         title.getStyleClass().add("av-section-title");
 
         // Three cards in a loop; two are visible at a time and the strip slides one card per step:
@@ -916,6 +1116,7 @@ public class HomePage {
     private static final String DISCORD_URL = "https://discord.gg/7BgEPqHyhN";
 
     private static final double BANNER_H = 132;
+    private static final double PARTNER_BODY_H = 232;   // logo gap, name, text, chips and buttons
 
     /**
      * Partner card layout: a banner of art on top (clipped), a logo tile that overlaps the banner's
@@ -935,7 +1136,7 @@ public class HomePage {
         accentLine.setPrefHeight(3);
         accentLine.setMaxHeight(3);
         StackPane.setAlignment(accentLine, Pos.TOP_CENTER);
-        art.getChildren().addAll(scrim, ValDeco.slashes(0.55), accentLine);
+        art.getChildren().addAll(scrim, accentLine);
         Rectangle clip = new Rectangle();
         clip.widthProperty().bind(art.widthProperty());
         clip.heightProperty().bind(art.heightProperty());
@@ -943,7 +1144,7 @@ public class HomePage {
         clip.setArcHeight(32);
         art.setClip(clip);
 
-        Label tag = new Label("PARTNER");
+        Label tag = new Label("Partner");
         tag.getStyleClass().addAll("av-chip", "av-chip-accent");
         StackPane.setAlignment(tag, Pos.TOP_RIGHT);
         StackPane.setMargin(tag, new Insets(12, 12, 0, 0));
@@ -984,6 +1185,15 @@ public class HomePage {
 
         VBox content = new VBox(banner, body);
         content.setMaxHeight(Double.MAX_VALUE);
+        // All community cards are as tall as the Discord artwork. On wide windows the banner takes up the
+        // extra height, showing more of its picture, instead of leaving a gap above the chips.
+        if (bannerArt instanceof Region r) r.setMinSize(0, 0);
+        followWidth(content, w -> {
+            double h = Math.max(BANNER_H, Math.rint(w * DiscordCard.RATIO - PARTNER_BODY_H));
+            art.setMinHeight(h);
+            art.setPrefHeight(h);
+            art.setMaxHeight(h);
+        });
         return new Card(content);
     }
 
@@ -1049,7 +1259,7 @@ public class HomePage {
             cover.setMouseTransparent(true);
             double iw = bg.getWidth(), ih = bg.getHeight();
             DoubleBinding scale = Bindings.createDoubleBinding(
-                    () -> Math.max(Math.max(art.getWidth(), 1) / iw, BANNER_H / ih), art.widthProperty());
+                    () -> Math.max(Math.max(art.getWidth(), 1) / iw, Math.max(art.getHeight(), BANNER_H) / ih), art.widthProperty(), art.heightProperty());
             cover.fitWidthProperty().bind(scale.multiply(iw));
             cover.fitHeightProperty().bind(scale.multiply(ih));
             art.getChildren().add(cover);
@@ -1085,9 +1295,9 @@ public class HomePage {
         visitRow.setAlignment(Pos.CENTER_LEFT);
         VBox.setMargin(visitRow, new Insets(4, 0, 0, 0));
 
-        return partnerCard(art, logo, "gold", "HOSTING", "Astrix Hostings",
+        return partnerCard(art, logo, "gold", "Hosting", "Astrix Hostings",
                 "Proudly Sri Lanka\u2019s first and #1 hosting provider, with our servers located right here in Sri Lanka.",
-                List.of("INSTANT SETUP", "DDOS PROTECTED", "24/7 SUPPORT"), visitRow);
+                List.of("Instant setup", "DDoS protected", "24/7 support"), visitRow);
     }
 
     private Card serverCard() {
@@ -1103,7 +1313,7 @@ public class HomePage {
             cover.setMouseTransparent(true);
             double iw = bg.getWidth(), ih = bg.getHeight();
             DoubleBinding scale = Bindings.createDoubleBinding(
-                    () -> Math.max(Math.max(art.getWidth(), 1) / iw, BANNER_H / ih), art.widthProperty());
+                    () -> Math.max(Math.max(art.getWidth(), 1) / iw, Math.max(art.getHeight(), BANNER_H) / ih), art.widthProperty(), art.heightProperty());
             cover.fitWidthProperty().bind(scale.multiply(iw));
             cover.fitHeightProperty().bind(scale.multiply(ih));
             art.getChildren().add(cover);
@@ -1161,97 +1371,9 @@ public class HomePage {
         ipRow.setAlignment(Pos.CENTER_LEFT);
         VBox.setMargin(ipRow, new Insets(4, 0, 0, 0));
 
-        return partnerCard(art, logo, "red", "SERVER", "PINOYCraft",
+        return partnerCard(art, logo, "red", "Server", "PINOYCraft",
                 "The community's favourite icy-biome survival server.",
-                List.of("SURVIVAL", "SKYBLOCK", "PRISON"), ipRow);
-    }
-
-    // ─────────────────────────────────────────────────────────────────────────
-    // Player skin (3D hero model)
-    // ─────────────────────────────────────────────────────────────────────────
-
-    private int skinTicket;
-
-    private Account activeAccount() {
-        String id = settings.activeAccountId;
-        if (id == null) return null;
-        return accountRepository.load().stream()
-                .filter(a -> id.equals(a.id))
-                .findFirst().orElse(null);
-    }
-
-    /**
-     * Shows the active account's skin on the 3D model. Source order mirrors the Play page: the library
-     * skin an offline account wears, then the skin URL Mojang reported, then (Microsoft accounts only)
-     * a lookup by name. Anything missing or unreadable falls back to a short hint on the empty tile.
-     */
-    private void loadSkin(SkinModel3D model, Label tag, Label name, StackPane headSlot) {
-        final int mine = ++skinTicket;
-        headSlot.getChildren().clear();
-        Account acct = activeAccount();
-        if (acct == null) {
-            model.showEmpty("No account");
-            name.setText("Add an account");
-            tag.setText("OPEN ACCOUNTS");
-            return;
-        }
-        name.setText(acct.username != null ? acct.username : "Player");
-        tag.setText("YOUR SKIN");
-
-        java.util.concurrent.CompletableFuture<SkinModel3D.Prepared> job;
-        boolean offline = acct.type != Account.Type.MICROSOFT;
-        Path local = null;
-        if (acct.offlineSkinId != null && !acct.offlineSkinId.isBlank()) {
-            Path p = new SkinLibrary().pngPath(acct.offlineSkinId);
-            if (Files.isRegularFile(p)) local = p;
-        }
-        final Path localPng = local;
-        final SkinService skins = new SkinService();
-
-        if (localPng != null) {
-            model.showLoading();
-            job = java.util.concurrent.CompletableFuture.supplyAsync(() -> {
-                try {
-                    long stamp = Files.getLastModifiedTime(localPng).toMillis();
-                    return SkinModel3D.prepare(Files.readAllBytes(localPng), acct.offlineSkinVariant, localPng + "|" + stamp);
-                } catch (Exception e) {
-                    throw new RuntimeException(e);
-                }
-            });
-        } else if (acct.skinUrl != null && !acct.skinUrl.isBlank()) {
-            model.showLoading();
-            job = skins.download(acct.skinUrl).thenApplyAsync(png -> {
-                try {
-                    return SkinModel3D.prepare(png, acct.skinVariant, acct.skinUrl);
-                } catch (Exception e) {
-                    throw new RuntimeException(e);
-                }
-            });
-        } else if (!offline && acct.username != null && !acct.username.isBlank()) {
-            model.showLoading();
-            job = skins.fetchByUsername(acct.username).thenApplyAsync(rs -> {
-                try {
-                    return SkinModel3D.prepare(rs.png, rs.variant, "name:" + acct.username);
-                } catch (Exception e) {
-                    throw new RuntimeException(e);
-                }
-            });
-        } else {
-            model.showEmpty("No skin");
-            tag.setText("SET ONE IN ACCOUNTS");
-            return;
-        }
-
-        job.whenComplete((prepared, err) -> Platform.runLater(() -> {
-            if (mine != skinTicket) return;   // Home was rebuilt meanwhile
-            if (err != null || prepared == null) {
-                model.showEmpty("No skin");
-                tag.setText("SET ONE IN ACCOUNTS");
-                return;
-            }
-            model.show(prepared);
-            headSlot.getChildren().setAll(SkinModel3D.head(prepared, 26));   // player head before the name
-        }));
+                List.of("Survival", "Skyblock", "Prison"), ipRow);
     }
 
     // ─────────────────────────────────────────────────────────────────────────
@@ -1339,8 +1461,8 @@ public class HomePage {
     }
 
     /**
-     * Cover-fits /images/hero-background.jpg across the hero (scaled by the larger ratio, cropped to the
-     * banner). Returns null if the file isn't bundled, in which case the gradient alone shows.
+     * /images/hero-background.jpg, fitted to the right part of the hero so its characters stand clear of the
+     * text. It breathes very slowly and leans a few pixels away from the pointer. Swap the file to change it.
      */
     private Node buildHeroPhoto(StackPane hero) {
         Image image = loadClasspathImage("/images/hero-background.jpg");
@@ -1348,16 +1470,36 @@ public class HomePage {
         double imgW = image.getWidth(), imgH = image.getHeight();
 
         ImageView view = new ImageView(image);
-        view.getStyleClass().add("home-hero-photo");
         view.setSmooth(true);
         view.setPreserveRatio(false);
         DoubleBinding scale = Bindings.createDoubleBinding(
-                () -> Math.max(Math.max(hero.getWidth(), 1) / imgW, HERO_H / imgH), hero.widthProperty());
+                () -> Math.max(Math.max(hero.getWidth(), 1) * PHOTO_SHARE / imgW, (hero.getHeight() + 24) / imgH), hero.widthProperty(), hero.heightProperty());
         view.fitWidthProperty().bind(scale.multiply(imgW));
         view.fitHeightProperty().bind(scale.multiply(imgH));
-        StackPane.setAlignment(view, Pos.TOP_CENTER);
-        view.setMouseTransparent(true);
-        return view;
+
+        Group lean = new Group(view);           // pointer parallax lives on the wrapper, the breathing on the image
+        lean.setManaged(false);
+        lean.setMouseTransparent(true);
+        lean.layoutXProperty().bind(hero.widthProperty().subtract(view.fitWidthProperty()));
+
+        // When the picture is taller than the hero, crop so the characters' faces stay in view.
+        lean.layoutYProperty().bind(hero.heightProperty().subtract(view.fitHeightProperty()).multiply(0.42));
+
+        view.setScaleX(1.04);
+        view.setScaleY(1.04);
+        Motion.breathe(view, 1.04, 1.10, Duration.seconds(16));
+        hero.addEventFilter(javafx.scene.input.MouseEvent.MOUSE_MOVED, e -> {
+            if (!Motion.enabled()) return;
+            double dx = e.getX() / Math.max(1, hero.getWidth()) - 0.5, dy = e.getY() / Math.max(1, hero.getHeight()) - 0.5;
+            Motion.animate(lean.translateXProperty(), -dx * 14, Motion.DRIFT);
+            Motion.animate(lean.translateYProperty(), -dy * 8, Motion.DRIFT);
+        });
+        hero.addEventFilter(javafx.scene.input.MouseEvent.MOUSE_EXITED_TARGET, e -> {
+            if (hero.isHover()) return;
+            Motion.animate(lean.translateXProperty(), 0.0, Motion.DRIFT);
+            Motion.animate(lean.translateYProperty(), 0.0, Motion.DRIFT);
+        });
+        return lean;
     }
 
     private Image loadClasspathImage(String resourcePath) {

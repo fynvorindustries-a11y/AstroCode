@@ -7,7 +7,6 @@ import com.astrolauncher.update.AppVersion;
 import com.astrolauncher.update.UpdateInfo;
 import com.astrolauncher.util.AppAssets;
 import com.astrolauncher.util.PathResolver;
-import com.astrolauncher.util.UiAccents;
 import javafx.animation.Animation;
 import javafx.animation.KeyFrame;
 import javafx.animation.Timeline;
@@ -20,7 +19,9 @@ import javafx.scene.control.Label;
 import javafx.scene.control.ProgressBar;
 import javafx.scene.input.Clipboard;
 import javafx.scene.input.ClipboardContent;
+import javafx.scene.layout.ColumnConstraints;
 import javafx.scene.layout.FlowPane;
+import javafx.scene.layout.GridPane;
 import javafx.scene.layout.HBox;
 import javafx.scene.layout.Priority;
 import javafx.scene.layout.Region;
@@ -90,13 +91,8 @@ public class AboutPage {
     private StackPane buildHero() {
         StackPane hero = new StackPane();
         hero.getStyleClass().add("about-hero");
-        hero.setPrefHeight(150);
-        hero.setMinHeight(140);
-        // Inline gradient background so the hero reads on-brand even without the
-        // external stylesheet's ".about-hero" rule; shows /images/about-hero.png
-        // once bundled, otherwise falls back to this same gradient panel.
-        hero.getChildren().add(UiAccents.heroBanner("/images/about-hero.png", 150));
-
+        hero.setPrefHeight(128);
+        hero.setMinHeight(128);
         javafx.scene.Node mark = AppAssets.buildLogoMark("about-mark", "A", 72);
 
         Label name = new Label("Astro Launcher");
@@ -104,7 +100,6 @@ public class AboutPage {
 
         Label badge = new Label("v" + APP_VERSION);
         badge.getStyleClass().add("about-badge");
-        UiAccents.applyPrimaryGradient(badge);
 
         HBox nameRow = new HBox(12, name, badge);
         nameRow.setAlignment(Pos.CENTER_LEFT);
@@ -112,12 +107,12 @@ public class AboutPage {
         Label tagline = new Label("Independent, open-source Minecraft launcher");
         tagline.getStyleClass().add("about-tagline");
 
-        VBox textCol = new VBox(8, nameRow, tagline, UiAccents.underline(64));
+        VBox textCol = new VBox(6, nameRow, tagline);
         textCol.setAlignment(Pos.CENTER_LEFT);
 
         HBox content = new HBox(20, mark, textCol);
         content.setAlignment(Pos.CENTER_LEFT);
-        content.setPadding(new Insets(6, 36, 0, 36));
+        content.setPadding(new Insets(0, 28, 0, 28));
 
         hero.getChildren().add(content);
         return hero;
@@ -125,58 +120,50 @@ public class AboutPage {
 
     // ---------------------------------------------------------- stat grid
 
-    private FlowPane buildStatGrid() {
+    private GridPane buildStatGrid() {
         Runtime rt = Runtime.getRuntime();
         long usedMb = (rt.totalMemory() - rt.freeMemory()) / (1024 * 1024);
         long maxMb = rt.maxMemory() / (1024 * 1024);
         long uptimeMs = ManagementFactory.getRuntimeMXBean().getUptime();
 
-        FlowPane grid = new FlowPane(14, 14);
-        grid.setMinWidth(0);
+        GridPane grid = new GridPane();
+        grid.setHgap(12);
+        grid.setVgap(12);
+        for (int i = 0; i < 3; i++) {
+            ColumnConstraints col = new ColumnConstraints();
+            col.setPercentWidth(100.0 / 3);
+            grid.getColumnConstraints().add(col);
+        }
 
-        grid.getChildren().addAll(
-                statCard("\u2615", "JAVA RUNTIME",
+        VBox[] cards = {
+                statCard("Java runtime",
                         "Java " + System.getProperty("java.version"),
                         System.getProperty("java.vendor")),
-                statCard("\u2B21", "JAVAFX",
+                statCard("JavaFX",
                         javafxVersion(),
                         "UI toolkit"),
-                statCard("\u25A3", "OPERATING SYSTEM",
+                statCard("Operating system",
                         System.getProperty("os.name"),
                         System.getProperty("os.version") + " \u00b7 " + System.getProperty("os.arch")),
-                statCard("\u2699", "PROCESSORS",
+                statCard("Processors",
                         rt.availableProcessors() + " cores",
                         "available to the JVM"),
-                statCard("\u25C8", "MEMORY",
+                statCard("Memory",
                         usedMb + " MB / " + maxMb + " MB",
                         "used of max heap"),
-                statCard("\u23F1", "SESSION UPTIME",
+                statCard("Session uptime",
                         formatUptime(uptimeMs),
                         "since launcher started")
-        );
-        // grid children: 4 = memory, 5 = uptime (see order above)
-        memValueLabel = (Label) grid.getChildren().get(4).lookup(".about-stat-value");
-        uptimeValueLabel = (Label) grid.getChildren().get(5).lookup(".about-stat-value");
+        };
+        for (int i = 0; i < cards.length; i++) grid.add(cards[i], i % 3, i / 3);
+        memValueLabel = (Label) cards[4].lookup(".about-stat-value");
+        uptimeValueLabel = (Label) cards[5].lookup(".about-stat-value");
         return grid;
     }
 
-    private VBox statCard(String icon, String title, String value, String subvalue) {
-        Label iconGlyph = new Label(icon);
-        iconGlyph.setStyle("-fx-text-fill: #ffffff; -fx-font-size: 14px;");
-        StackPane iconBadge = new StackPane(iconGlyph);
-        iconBadge.setMinSize(30, 30);
-        iconBadge.setPrefSize(30, 30);
-        iconBadge.setMaxSize(30, 30);
-        iconBadge.setStyle(
-                "-fx-background-color: linear-gradient(to bottom right, " + UiAccents.ACCENT_ORANGE + ", " + UiAccents.ACCENT_ORANGE_L + ");" +
-                "-fx-background-radius: 0;"
-        );
-
+    private VBox statCard(String title, String value, String subvalue) {
         Label titleLabel = new Label(title);
         titleLabel.getStyleClass().add("about-stat-title");
-
-        HBox header = new HBox(8, iconBadge, titleLabel);
-        header.setAlignment(Pos.CENTER_LEFT);
 
         Label valueLabel = new Label(value);
         valueLabel.getStyleClass().add("about-stat-value");
@@ -186,10 +173,9 @@ public class AboutPage {
         subLabel.getStyleClass().add("about-stat-subvalue");
         subLabel.setWrapText(true);
 
-        VBox card = new VBox(8, header, valueLabel, subLabel);
+        VBox card = new VBox(4, titleLabel, valueLabel, subLabel);
         card.getStyleClass().add("about-stat-card");
-        card.setMinWidth(170);
-        card.setPrefWidth(190);
+        card.setMaxWidth(Double.MAX_VALUE);
         return card;
     }
 
@@ -220,19 +206,6 @@ public class AboutPage {
 
         Button checkBtn = new Button("Check for updates");
         checkBtn.getStyleClass().add("primary-cta-button");
-        // Also set directly, inline, as a Java object property — not just a CSS
-        // class name. This makes the button's look independent of the external
-        // stylesheet loading/parsing/caching correctly at all: even if
-        // dark-theme.css were stale, missing, or failed to apply for any
-        // reason, this still paints a visible gradient with readable text.
-        checkBtn.setStyle(
-            "-fx-background-color: linear-gradient(to bottom, rgba(255,255,255,0.22) 0%, rgba(255,255,255,0.0) 45%), linear-gradient(to bottom right, #8b5cf6 0%, #6d28d9 100%);" +
-            "-fx-text-fill: #ffffff;" +
-            "-fx-font-weight: bold;" +
-            "-fx-background-radius: 0;" +
-            "-fx-padding: 9 20 9 20;" +
-            "-fx-cursor: hand;"
-        );
 
         HBox actionRow = new HBox(10, checkBtn, progressBar);
         actionRow.setAlignment(Pos.CENTER_LEFT);
@@ -267,7 +240,7 @@ public class AboutPage {
     }
 
     private VBox buildFoundUpdateRow(UpdateInfo info) {
-        Label pill = new Label("UPDATE AVAILABLE");
+        Label pill = new Label("Update available");
         pill.getStyleClass().addAll("about-status-pill", "about-status-active");
 
         Label title = new Label(info.displayName);
@@ -378,8 +351,8 @@ public class AboutPage {
         Path logFile = dataDir.resolve("logs").resolve("launcher.log");
 
         VBox rows = new VBox(10,
-                pathRow("DATA DIRECTORY", dataDir),
-                pathRow("LOG FILE", logFile)
+                pathRow("Data directory", dataDir),
+                pathRow("Log file", logFile)
         );
 
         VBox card = new VBox(14, header, rows);
@@ -479,7 +452,7 @@ public class AboutPage {
         titleRow.setAlignment(Pos.CENTER_LEFT);
 
         Label note = new Label(
-                "If Mojang's servers are unreachable, ASTRO automatically falls back to the "
+                "If Mojang's servers are unreachable, Astro automatically falls back to the "
                         + MirrorRouter.CREDIT + " for version metadata and game files. "
                         + "File downloads are still verified against Mojang's checksums when available. "
                         + "Turn this off in Settings \u2192 Downloads.");
@@ -514,7 +487,7 @@ public class AboutPage {
 
     private VBox buildLegal() {
         Label legal = new Label(
-                "ASTRO is an independent, open-source Minecraft launcher.\n" +
+                "Astro is an independent, open-source Minecraft launcher.\n" +
                 "Not affiliated with Mojang Studios, Microsoft, or the Minecraft brand.\n" +
                 "Minecraft is a trademark of Mojang Studios.");
         legal.setWrapText(true);

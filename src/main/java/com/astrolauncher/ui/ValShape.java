@@ -8,8 +8,7 @@ import java.util.Map;
 /**
  * Gives panels, cards and buttons their silhouette. This used to cut two opposite corners at 45&deg;
  * (Valorant style); it now rounds them instead. The numbers in {@link #CUTS} are kept as "size
- * classes": 9 = call-to-action button (drawn as a full pill), anything else becomes a rounded
- * rectangle whose corner radius is {@code cut * 1.5}.
+ * classes": 9 = button, anything else = card or panel. See {@link #radius}.
  *
  * <p>Applied by {@link ValText} as it walks the node tree, only to the classes below. Buttons that
  * use a background <i>image</i> (the Home hero badge) are skipped so the artwork isn't clipped.
@@ -82,9 +81,9 @@ public final class ValShape {
         r.setShape(rr);
     }
 
-    /** Corner radius for a size class: CTA buttons (cut 9) are pills, everything else is softly rounded. */
+    /** Corner radius for a size class: 10 px for buttons (cut 9), 14 px for cards and panels. */
     public static double radius(double cut, double w, double h) {
         double max = Math.min(w, h) / 2;
-        return cut == 9.0 ? max : Math.min(cut * 1.5, max);
+        return Math.min(cut == 9.0 ? 10 : 14, max);
     }
 }

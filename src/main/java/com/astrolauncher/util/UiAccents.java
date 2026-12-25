@@ -45,7 +45,7 @@ import javafx.util.Duration;
 public final class UiAccents {
 
     public static final String ACCENT_BLUE    = "#8b5cf6";
-    public static final String ACCENT_BLUE_D  = "#bd3944";
+    public static final String ACCENT_BLUE_D  = "#6d28d9";
     public static final String ACCENT_INK     = "#f5f1ea";
     public static final String ACCENT_ORANGE   = "#8b5cf6";
     public static final String ACCENT_ORANGE_L = "#8b5cf6";

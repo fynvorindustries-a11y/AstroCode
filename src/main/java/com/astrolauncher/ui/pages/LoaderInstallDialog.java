@@ -130,9 +130,9 @@ final class LoaderInstallDialog {
         logArea.setManaged(false);
 
         VBox content = new VBox(8,
-                heading("MOD LOADER"), loaderRow,
-                heading("MINECRAFT VERSION"), mcBox,
-                heading("LOADER VERSION"), buildBox,
+                heading("Mod loader"), loaderRow,
+                heading("Minecraft version"), mcBox,
+                heading("Loader version"), buildBox,
                 note, bar, status, logArea);
         content.setPadding(new Insets(4, 0, 0, 0));
         content.setPrefWidth(440);

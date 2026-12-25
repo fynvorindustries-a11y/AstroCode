@@ -15,7 +15,7 @@ public final class DialogStyler {
     private DialogStyler() {}
 
     public static void style(Dialog<?> dialog) {
-        for (String name : new String[] {"dark-theme", "tokens", "components", "shell", "pages", "mc-theme"}) {
+        for (String name : new String[] {"dark-theme", "tokens", "components", "shell", "pages", "mc-theme", "astro-violet", "astro-clean"}) {
             var css = DialogStyler.class.getResource("/css/" + name + ".css");
             if (css != null) {
                 dialog.getDialogPane().getStylesheets().add(css.toExternalForm());

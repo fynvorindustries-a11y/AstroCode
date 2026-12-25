@@ -72,7 +72,7 @@ public final class LeaderboardPanel extends VBox {
     public LeaderboardPanel(Consumer<NavPage> navigator, double listHeight) {
         super(10);
         this.navigator = navigator;
-        Label title = new Label("LEADERBOARD");
+        Label title = new Label("Leaderboard");
         title.getStyleClass().add("av-section-title");
         live.getStyleClass().add("av-lb-live");
         Region spring = new Region();

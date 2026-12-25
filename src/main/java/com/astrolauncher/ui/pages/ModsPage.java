@@ -7,8 +7,6 @@ import com.astrolauncher.model.modrinth.ModrinthVersion;
 import com.astrolauncher.service.CurseForgeService;
 import com.astrolauncher.service.ModrinthService;
 import com.astrolauncher.ui.AppContext;
-import com.astrolauncher.ui.NavPage;
-import com.astrolauncher.util.UiAccents;
 import javafx.application.Platform;
 import javafx.geometry.Insets;
 import javafx.geometry.Pos;
@@ -47,9 +45,9 @@ public class ModsPage {
     private enum ContentType {
         MOD("Mods", "mods"),
         MODPACK("Modpacks", "modpacks"),
-        RESOURCEPACK("Resource Packs", "resourcepacks"),
+        RESOURCEPACK("Resource packs", "resourcepacks"),
         SHADER("Shaders", "shaderpacks"),
-        DATAPACK("Data Packs", "datapacks"),
+        DATAPACK("Data packs", "datapacks"),
         PLUGIN("Plugins", "plugins"),
         WORLD("Worlds", "saves");
 
@@ -71,6 +69,7 @@ public class ModsPage {
     private final ComboBox<String> loaderBox  = new ComboBox<>();
     private final ComboBox<String> sortBox    = new ComboBox<>();
     private final Label    statusLabel   = new Label();
+    private final VBox     stateBox      = new VBox();
     private final HBox     typeTabsRow   = new HBox(6);
 
     public ModsPage(AppContext appContext) {
@@ -83,11 +82,8 @@ public class ModsPage {
         root.getStyleClass().add("page");
         root.setPadding(new Insets(28, 32, 32, 32));
 
-        StackPane hero = UiAccents.heroBanner("/images/mods-hero.png", 88);
-
         root.getChildren().addAll(
-                hero,
-                buildHeader(),
+                new com.astrolauncher.ui.kit.PageHeader("Mods", "Find mods, modpacks, resource packs and shaders from Modrinth and CurseForge."),
                 buildSourceToggle(),
                 buildTypeTabs(),
                 buildToolbar(),
@@ -98,27 +94,6 @@ public class ModsPage {
         return root;
     }
 
-    // ── Header ─────────────────────────────────────────────────────────────
-    private VBox buildHeader() {
-        Label part1 = new Label("Explore ");
-        part1.getStyleClass().add("page-title");
-        Label part2 = new Label("Minecraft Content");
-        part2.getStyleClass().addAll("page-title", "title-accent");
-        HBox titleRow = new HBox(part1, part2);
-
-        HBox headerRow = new HBox(14, UiAccents.pageBadge(NavPage.MODS, 40), titleRow);
-        headerRow.setAlignment(Pos.CENTER_LEFT);
-
-        Label subtitle = new Label(
-                "Discover mods, modpacks, resource packs, shaders and more — " +
-                "powered by both Modrinth and CurseForge.");
-        subtitle.getStyleClass().add("page-subtitle");
-        subtitle.setWrapText(true);
-
-        VBox box = new VBox(8, headerRow, UiAccents.pageUnderline(), subtitle);
-        return box;
-    }
-
     // ── Source toggle (Modrinth / CurseForge) ─────────────────────────────
     private HBox buildSourceToggle() {
         HBox bar = new HBox(0);
@@ -127,14 +102,13 @@ public class ModsPage {
 
         ToggleGroup group = new ToggleGroup();
 
-        ToggleButton modrinthBtn = makeSourceBtn("⬡  Modrinth", Source.MODRINTH, group);
+        ToggleButton modrinthBtn = makeSourceBtn("Modrinth", Source.MODRINTH, group);
         modrinthBtn.setSelected(true);
-        ToggleButton cfBtn = makeSourceBtn("🔥  CurseForge", Source.CURSEFORGE, group);
+        ToggleButton cfBtn = makeSourceBtn("CurseForge", Source.CURSEFORGE, group);
 
         // Source description label
         Label srcDesc = new Label("Free & open-source");
         srcDesc.getStyleClass().add("source-desc-label");
-        srcDesc.setStyle("-fx-text-fill: rgba(234,243,248,0.45); -fx-font-size:10.5px; -fx-padding: 0 0 0 14;");
 
         group.selectedToggleProperty().addListener((obs, old, nw) -> {
             if (nw == null) { if (old != null) old.setSelected(true); return; }
@@ -145,33 +119,13 @@ public class ModsPage {
                 runSearch();
             } else {
                 activeSource = Source.CURSEFORGE;
-                srcDesc.setText("Powered by CurseForge Core API");
+                srcDesc.setText("Largest catalogue");
                 refreshTypeTabs();
                 runSearch();
             }
         });
 
-        HBox spacer = new HBox(); HBox.setHgrow(spacer, Priority.ALWAYS);
-
-        // API badges
-        Label modrinthBadge = new Label("Modrinth v2");
-        modrinthBadge.setStyle(
-            "-fx-background-color: rgba(30,200,120,0.15);" +
-            "-fx-border-color: rgba(30,200,120,0.35);" +
-            "-fx-border-radius:0; -fx-background-radius:0;" +
-            "-fx-text-fill:#1ec878; -fx-font-size:10px; -fx-font-weight:bold;" +
-            "-fx-padding: 3 9 3 9;");
-        Label cfBadge = new Label("CurseForge v1");
-        cfBadge.setStyle(
-            "-fx-background-color: rgba(139,92,246,0.15);" +
-            "-fx-border-color: rgba(139,92,246,0.35);" +
-            "-fx-border-radius:0; -fx-background-radius:0;" +
-            "-fx-text-fill:#8b5cf6; -fx-font-size:10px; -fx-font-weight:bold;" +
-            "-fx-padding: 3 9 3 9;");
-        HBox badges = new HBox(8, modrinthBadge, cfBadge);
-        badges.setAlignment(Pos.CENTER_RIGHT);
-
-        bar.getChildren().addAll(modrinthBtn, cfBtn, srcDesc, spacer, badges);
+        bar.getChildren().addAll(modrinthBtn, cfBtn, srcDesc);
         return bar;
     }
 
@@ -219,7 +173,7 @@ public class ModsPage {
         typeTabsRow.getStyleClass().add("content-type-tabs");
         refreshTypeTabs();
         HBox wrapper = new HBox(typeTabsRow);
-        wrapper.setAlignment(Pos.CENTER);
+        wrapper.setAlignment(Pos.CENTER_LEFT);
         return wrapper;
     }
 
@@ -273,7 +227,9 @@ public class ModsPage {
     private HBox buildToolbar() {
         searchField.setPromptText("Search content...");
         searchField.getStyleClass().add("search-field");
-        searchField.setPrefWidth(260);
+        searchField.setPrefWidth(220);
+        HBox.setHgrow(searchField, Priority.ALWAYS);
+        searchField.setMaxWidth(Double.MAX_VALUE);
         searchField.setOnAction(e -> runSearch());
 
         // Offline fallback (newest first). The full, current list is fetched live from Modrinth below,
@@ -293,7 +249,7 @@ public class ModsPage {
         sortBox.setValue("Popular");
         sortBox.setOnAction(e -> runSearch());
 
-        Button clearBtn = new Button("✕  Clear all");
+        Button clearBtn = new Button("Clear filters");
         clearBtn.getStyleClass().add("secondary-button");
         clearBtn.setOnAction(e -> clearFilters());
 
@@ -301,16 +257,14 @@ public class ModsPage {
         searchBtn.getStyleClass().add("primary-cta-button");
         searchBtn.setOnAction(e -> runSearch());
 
-        HBox spacer = new HBox(); HBox.setHgrow(spacer, Priority.ALWAYS);
-
         resultCount.setStyle("-fx-text-fill: rgba(234,243,248,0.5); -fx-font-size:11px;");
 
-        HBox bar = new HBox(10, searchField, versionBox, loaderBox, sortBox, clearBtn, searchBtn, spacer, resultCount);
+        HBox bar = new HBox(10, searchField, versionBox, loaderBox, sortBox, searchBtn, clearBtn, resultCount);
         bar.setAlignment(Pos.CENTER_LEFT);
         bar.getStyleClass().add("mods-toolbar");
         bar.setPadding(new Insets(10, 14, 10, 14));
 
-        for (Control c : new Control[]{searchField, versionBox, loaderBox, sortBox, clearBtn, searchBtn}) {
+        for (Control c : new Control[]{versionBox, loaderBox, sortBox, clearBtn, searchBtn}) {
             c.setMinWidth(Region.USE_PREF_SIZE);
         }
         return bar;
@@ -332,9 +286,23 @@ public class ModsPage {
         statusLabel.getStyleClass().add("news-desc");
         statusLabel.setWrapText(true);
 
-        resultsWrap.getChildren().addAll(statusLabel, resultsGrid);
+        resultsWrap.getChildren().addAll(statusLabel, stateBox, resultsGrid);
+        showState(null);
         body.getChildren().add(resultsWrap);
         return body;
+    }
+
+    /** Fills the results area with an empty or error state; null goes back to the plain grid. */
+    private void showState(com.astrolauncher.ui.kit.EmptyState state) {
+        stateBox.getChildren().clear();
+        if (state != null) stateBox.getChildren().add(state);
+        stateBox.setVisible(state != null);
+        stateBox.setManaged(state != null);
+    }
+
+    private void showNoResults() {
+        showState(new com.astrolauncher.ui.kit.EmptyState("Nothing matches your search",
+                "Try fewer words, another game version, or any loader.").action("Clear filters", this::clearFilters));
     }
 
     /** Resets the search box and every dropdown to its default, then re-runs the search. */
@@ -355,6 +323,7 @@ public class ModsPage {
 
     // ── Search dispatch ────────────────────────────────────────────────────
     private void runSearch() {
+        showState(null);
         resultsGrid.getChildren().clear();
         statusLabel.setText("Searching " + (activeSource == Source.MODRINTH ? "Modrinth" : "CurseForge") + "...");
         resultCount.setText("");
@@ -380,7 +349,8 @@ public class ModsPage {
                 .thenAccept(resp -> Platform.runLater(() -> renderModrinthResults(resp)))
                 .exceptionally(ex -> {
                     Platform.runLater(() -> {
-                        statusLabel.setText("⚠ Modrinth unavailable: " + rootMsg(ex));
+                        statusLabel.setText("");
+                        showState(com.astrolauncher.ui.kit.ErrorState.of(ex, "Modrinth", this::runSearch));
                         AppLogger.get().error(TAG, "Modrinth search failed", ex);
                     });
                     return null;
@@ -410,7 +380,8 @@ public class ModsPage {
     private void renderModrinthResults(ModrinthSearchResponse resp) {
         resultsGrid.getChildren().clear();
         if (resp == null || resp.hits == null || resp.hits.isEmpty()) {
-            statusLabel.setText("No results found on Modrinth.");
+            statusLabel.setText("");
+            showNoResults();
             resultCount.setText("0 results");
             return;
         }
@@ -433,7 +404,7 @@ public class ModsPage {
                 hit.title != null ? hit.title.substring(0, 1) : "?");
 
         // Source badge overlay on thumb
-        Label srcBadge = new Label("MODRINTH");
+        Label srcBadge = new Label("Modrinth");
         srcBadge.setStyle("-fx-background-color: rgba(30,200,120,0.85); -fx-text-fill:#0f1923;" +
                 "-fx-font-size:8px; -fx-font-weight:bold; -fx-background-radius:0;" +
                 "-fx-padding: 2 7 2 7;");
@@ -469,13 +440,13 @@ public class ModsPage {
         // Stats row
         HBox stats = new HBox(10);
         stats.setAlignment(Pos.CENTER_LEFT);
-        Label dl = new Label("⬇ " + fmt(hit.downloads));
+        Label dl = new Label(fmt(hit.downloads) + " downloads");
         dl.getStyleClass().add("mod-card-stat");
         Label ver = new Label(versionBox.getValue());
         ver.getStyleClass().add("mod-card-stat");
         stats.getChildren().addAll(dl, ver);
         if (hit.follows != null) {
-            Label follows = new Label("♥ " + hit.follows);
+            Label follows = new Label(hit.follows + " follows");
             follows.getStyleClass().add("mod-card-stat");
             stats.getChildren().add(follows);
         }
@@ -502,7 +473,8 @@ public class ModsPage {
                 .thenAccept(resp -> Platform.runLater(() -> renderCFResults(resp)))
                 .exceptionally(ex -> {
                     Platform.runLater(() -> {
-                        statusLabel.setText("⚠ CurseForge unavailable: " + rootMsg(ex));
+                        statusLabel.setText("");
+                        showState(com.astrolauncher.ui.kit.ErrorState.of(ex, "CurseForge", this::runSearch));
                         AppLogger.get().error(TAG, "CurseForge search failed", ex);
                     });
                     return null;
@@ -544,7 +516,8 @@ public class ModsPage {
     private void renderCFResults(CurseForgeSearchResponse resp) {
         resultsGrid.getChildren().clear();
         if (resp == null || resp.data == null || resp.data.isEmpty()) {
-            statusLabel.setText("No results found on CurseForge.");
+            statusLabel.setText("");
+            showNoResults();
             resultCount.setText("0 results");
             return;
         }
@@ -568,7 +541,7 @@ public class ModsPage {
         StackPane thumb = buildThumb(iconUrl, CARD_W, 108, initial);
 
         // Source badge
-        Label srcBadge = new Label("CURSEFORGE");
+        Label srcBadge = new Label("CurseForge");
         srcBadge.setStyle("-fx-background-color: rgba(139,92,246,0.88); -fx-text-fill:#fff;" +
                 "-fx-font-size:8px; -fx-font-weight:bold; -fx-background-radius:0;" +
                 "-fx-padding: 2 7 2 7;");
@@ -578,7 +551,7 @@ public class ModsPage {
 
         // Downloads badge
         if (mod.downloadCount > 0) {
-            Label dlBadge = new Label("⬇ " + fmt(mod.downloadCount));
+            Label dlBadge = new Label(fmt(mod.downloadCount) + " downloads");
             dlBadge.setStyle("-fx-background-color: rgba(0,0,0,0.55); -fx-text-fill:#eaf3f8;" +
                     "-fx-font-size:9px; -fx-background-radius:0; -fx-padding:2 7 2 7;");
             StackPane.setAlignment(dlBadge, Pos.BOTTOM_LEFT);
@@ -617,13 +590,13 @@ public class ModsPage {
         // Stats row
         HBox stats = new HBox(10);
         stats.setAlignment(Pos.CENTER_LEFT);
-        Label dl = new Label("⬇ " + fmt(mod.downloadCount));
+        Label dl = new Label(fmt(mod.downloadCount) + " downloads");
         dl.getStyleClass().add("mod-card-stat");
-        Label rank = new Label("★ #" + mod.gamePopularityRank);
+        Label rank = new Label("#" + mod.gamePopularityRank);
         rank.getStyleClass().add("mod-card-stat");
         stats.getChildren().addAll(dl, rank);
         if (mod.thumbsUpCount > 0) {
-            Label thumbsUp = new Label("👍 " + fmt(mod.thumbsUpCount));
+            Label thumbsUp = new Label(fmt(mod.thumbsUpCount) + " likes");
             thumbsUp.getStyleClass().add("mod-card-stat");
             stats.getChildren().add(thumbsUp);
         }
@@ -969,10 +942,10 @@ public class ModsPage {
         btn.getStyleClass().add("primary-cta-button");
         btn.setMaxWidth(Double.MAX_VALUE);
         btn.setStyle(
-            "-fx-background-color: linear-gradient(to bottom right, #8b5cf6, #8b5cf6);" +
+            "-fx-background-color: #7c4dff;" +
             "-fx-text-fill: #ffffff;" +
             "-fx-font-weight: bold;" +
-            "-fx-background-radius: 0;" +
+            "-fx-background-radius: 10;" +
             "-fx-padding: 9 20 9 20;" +
             "-fx-cursor: hand;" +
             "-fx-font-size: 12px;"
@@ -1122,7 +1095,7 @@ public class ModsPage {
     private boolean checkDir() {
         if (appContext.settings.minecraftDirectory == null
                 || appContext.settings.minecraftDirectory.isBlank()) {
-            statusLabel.setText("⚠ Set a Minecraft directory in Settings first.");
+            statusLabel.setText("Set a Minecraft directory in Settings first.");
             return false;
         }
         return true;
@@ -1137,33 +1110,33 @@ public class ModsPage {
 
     private void setInstalled(Button btn, String name, String folder) {
         btn.setDisable(false);
-        btn.setText("✓ Installed");
+        btn.setText("Installed");
         btn.setStyle(
-            "-fx-background-color: linear-gradient(to bottom right, #1ec878, #2edc8a);" +
+            "-fx-background-color: #7be3a2;" +
             "-fx-text-fill: #0f1923;" +
             "-fx-font-weight: bold;" +
-            "-fx-background-radius: 0;" +
+            "-fx-background-radius: 10;" +
             "-fx-padding: 9 20 9 20;" +
             "-fx-cursor: hand;" +
             "-fx-font-size: 12px;"
         );
-        statusLabel.setText("✓ Installed " + name + " → " + folder + "/");
+        statusLabel.setText("Installed " + name + " → " + folder + "/");
         AppLogger.get().info(TAG, "Installed " + name + " to " + folder);
     }
 
     private void setInstallFailed(Button btn, Throwable ex) {
         btn.setDisable(false);
-        btn.setText("⚠ Retry");
+        btn.setText("Retry");
         btn.setStyle(
-            "-fx-background-color: linear-gradient(to bottom right, #e84242, #ff5a5a);" +
+            "-fx-background-color: #c9364f;" +
             "-fx-text-fill: #fff;" +
             "-fx-font-weight: bold;" +
-            "-fx-background-radius: 0;" +
+            "-fx-background-radius: 10;" +
             "-fx-padding: 9 20 9 20;" +
             "-fx-cursor: hand;" +
             "-fx-font-size: 12px;"
         );
-        statusLabel.setText("⚠ Install failed: " + rootMsg(ex));
+        statusLabel.setText("Install failed: " + rootMsg(ex));
         AppLogger.get().error(TAG, "Install failed", ex);
     }
 

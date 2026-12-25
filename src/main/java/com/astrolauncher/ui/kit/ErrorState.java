@@ -15,7 +15,7 @@ public final class ErrorState {
             "connection reset", "connection refused", "connection closed", "timed out", "timeout",
             "unknownhost", "unknown host", "unable to resolve", "nodename nor servname", "no route to host",
             "network is unreachable", "unreachable", "failed to connect", "could not connect",
-            "sslhandshake", "premature eof", "broken pipe", "no such host"
+            "handshake", "connectexception", "premature eof", "broken pipe", "no such host"
     };
 
     public static boolean isNetwork(String raw) {

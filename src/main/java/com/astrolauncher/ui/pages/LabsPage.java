@@ -69,7 +69,6 @@ import javafx.util.Duration;
  *   <li><b>Wrapped</b>: a recap of your lifetime stats, also shareable.</li>
  *   <li><b>Server Hub</b>: pings your servers and picks the best one for you.</li>
  *   <li><b>Backups</b>: one-click world backups and restores.</li>
- *   <li><b>Servers</b>: the plain servers list (favorites, directory, your servers).</li>
  * </ul>
  */
 public final class LabsPage {
@@ -82,8 +81,6 @@ public final class LabsPage {
     private final LabsThemes themes = new LabsThemes();
     private final StackPane content = new StackPane();
     private final Label credits = new Label();
-    private ToggleButton serversTab;
-    private ServersPage serversPage;
 
     public LabsPage(AppContext ctx, Consumer<NavPage> navigate) {
         this.ctx = ctx;
@@ -107,15 +104,13 @@ public final class LabsPage {
         ToggleButton hub = tab("Server Hub", group);
         ToggleButton backups = tab("Backups", group);
         ToggleButton health = tab("Health", group);
-        serversTab = tab("Servers", group);
-        tabs.getChildren().addAll(passport, wrapped, hub, backups, health, serversTab);
+        tabs.getChildren().addAll(passport, wrapped, hub, backups, health);
 
         passport.setOnAction(e -> show(passportTab()));
         wrapped.setOnAction(e -> show(wrappedTab()));
         hub.setOnAction(e -> show(hubTab()));
         backups.setOnAction(e -> show(backupsTab()));
         health.setOnAction(e -> show(healthTab()));
-        serversTab.setOnAction(e -> showServers());
         group.selectedToggleProperty().addListener((o, was, now) -> {
             if (now == null && was != null) was.setSelected(true);   // keep one tab selected
         });
@@ -135,13 +130,6 @@ public final class LabsPage {
         root.getChildren().addAll(header, tabRow, content);
         VBox.setVgrow(content, Priority.ALWAYS);
         return root;
-    }
-
-    /** Opens the Servers tab (the plain servers list). Built once, so its live pings keep running between visits. */
-    public void showServers() {
-        if (serversTab != null) serversTab.setSelected(true);
-        if (serversPage == null) serversPage = new ServersPage(ctx);
-        show(serversPage.buildListOnly());
     }
 
     private static ToggleButton tab(String text, ToggleGroup g) {
@@ -169,12 +157,19 @@ public final class LabsPage {
         RankSnapshot snap = RankService.get().snapshot();
         RankService.Lifetime life = RankService.get().lifetime();
 
-        // Full 3D player standing on the left edge of the card (drag it to turn it).
-        SkinModel3D model = new SkinModel3D(150, 270);
-        StackPane.setAlignment(model, Pos.BOTTOM_LEFT);
-        StackPane.setMargin(model, new Insets(0, 0, 4, 10));
+        // The player's face, flat, on the left of the card.
+        StackPane face = new StackPane();
+        face.getStyleClass().add("labs-face");
+        face.setMinSize(124, 124);
+        face.setPrefSize(124, 124);
+        face.setMaxSize(124, 124);
+        Label initial = new Label(name.isEmpty() ? "?" : name.substring(0, 1).toUpperCase(Locale.ROOT));
+        initial.getStyleClass().add("labs-face-initial");
+        face.getChildren().add(initial);
+        StackPane.setAlignment(face, Pos.BOTTOM_LEFT);
+        StackPane.setMargin(face, new Insets(0, 0, 24, 24));
 
-        Label title = new Label("ASTRO PASSPORT");
+        Label title = new Label("Astro passport");
         title.getStyleClass().add("labs-kicker");
         Label nameLabel = new Label(name);
         nameLabel.getStyleClass().addAll("labs-name", "player-name-grad");
@@ -186,9 +181,9 @@ public final class LabsPage {
         rank.getStyleClass().add("labs-rank");
 
         HBox stats = new HBox(26,
-                stat(hours(life.verifiedMs()), "HOURS PLAYED"),
-                stat(String.valueOf(life.sessions()), "SESSIONS"),
-                stat(String.valueOf(life.questsDone()), "QUESTS DONE"));
+                stat(hours(life.verifiedMs()), "Hours played"),
+                stat(String.valueOf(life.sessions()), "Sessions"),
+                stat(String.valueOf(life.questsDone()), "Quests done"));
 
         VBox right = new VBox(8, title, nameLabel, rank, stats);
         right.setAlignment(Pos.CENTER_LEFT);
@@ -205,9 +200,9 @@ public final class LabsPage {
         panel.setMaxHeight(Region.USE_PREF_SIZE);
         StackPane.setAlignment(panel, Pos.BOTTOM_CENTER);
         StackPane.setMargin(panel, new Insets(0, 16, 16, 172));
-        card.getChildren().addAll(panel, model, foot);
+        card.getChildren().addAll(panel, face, foot);
 
-        loadModel(model, acct);
+        loadHead(face, acct, 124);
         return exportable(card, "Your shareable player card. Save it or copy it and post it anywhere.", "astro-passport", null);
     }
 
@@ -224,7 +219,7 @@ public final class LabsPage {
         RankService.Lifetime life = RankService.get().lifetime();
         double hrs = life.verifiedMs() / 3_600_000.0;
 
-        Label title = new Label("YOUR ASTRO WRAPPED");
+        Label title = new Label("Your Astro Wrapped");
         title.getStyleClass().add("labs-kicker");
         Label big = new Label(hours(life.verifiedMs()) + " hours");
         big.getStyleClass().addAll("labs-big", "player-name-grad");
@@ -235,10 +230,10 @@ public final class LabsPage {
         fun.setWrapText(true);
 
         HBox stats = new HBox(26,
-                stat(String.valueOf(life.sessions()), "SESSIONS"),
-                stat(String.valueOf(life.questsDone()), "QUESTS DONE"),
-                stat(snap.signedIn() ? String.format(Locale.US, "%,d", snap.ap()) : "-", "ASTRO POINTS"),
-                stat(snap.signedIn() ? snap.standing().label() : "Unranked", "RANK"));
+                stat(String.valueOf(life.sessions()), "Sessions"),
+                stat(String.valueOf(life.questsDone()), "Quests done"),
+                stat(snap.signedIn() ? String.format(Locale.US, "%,d", snap.ap()) : "-", "Astro Points"),
+                stat(snap.signedIn() ? snap.standing().label() : "Unranked", "Rank"));
 
         VBox body = new VBox(8, title, big, fun, stats);
         body.setAlignment(Pos.CENTER_LEFT);
@@ -470,9 +465,9 @@ public final class LabsPage {
         };
         refresh[0].run();
 
-        Label h1 = new Label("WORLDS");
+        Label h1 = new Label("Worlds");
         h1.getStyleClass().add("av-section-title");
-        Label h2 = new Label("BACKUPS");
+        Label h2 = new Label("Backups");
         h2.getStyleClass().add("av-section-title");
         box.getChildren().addAll(status, h1, worlds, h2, saved);
         return scroll(box);
@@ -667,21 +662,6 @@ public final class LabsPage {
         String id = ctx.settings.activeAccountId;
         if (id == null) return null;
         return ctx.accountRepository.load().stream().filter(a -> id.equals(a.id)).findFirst().orElse(null);
-    }
-
-    private void loadModel(SkinModel3D model, Account acct) {
-        if (acct == null) {
-            model.showEmpty("No account");
-            return;
-        }
-        model.showLoading();
-        PlayerSkinSource.load(() -> acct).whenComplete((prepared, err) -> Platform.runLater(() -> {
-            if (err != null || prepared == null) {
-                model.showEmpty("Skin unavailable");
-                return;
-            }
-            model.show(prepared);
-        }));
     }
 
     private void loadHead(StackPane slot, Account acct, double size) {
@@ -968,7 +948,7 @@ public final class LabsPage {
         if (extra != null) left.getChildren().add(extra);
         left.getChildren().add(buttons);
         left.setAlignment(Pos.TOP_LEFT);
-        Label pick = new Label("BACKGROUNDS");
+        Label pick = new Label("Backgrounds");
         pick.getStyleClass().add("av-section-title");
         VBox right = new VBox(8, pick, themeBar(card));
         HBox both = new HBox(28, left, right);

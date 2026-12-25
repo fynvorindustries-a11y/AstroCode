@@ -131,9 +131,9 @@ public class AstroIdCard extends VBox {
         TextField ident = styledField("Email or username", 280);
         PasswordField password = styledPassword("Password", 280);
 
-        Button loginBtn = new Button("Sign In");
+        Button loginBtn = new Button("Sign in");
         loginBtn.getStyleClass().add("primary-cta-button");
-        loginBtn.setPrefWidth(280);
+        loginBtn.setMaxWidth(Double.MAX_VALUE);
         loginBtn.setPrefHeight(38);
         loginBtn.setStyle("-fx-font-size: 16px; -fx-font-weight: bold;");
         loginBtn.setOnAction(e -> {
@@ -160,11 +160,11 @@ public class AstroIdCard extends VBox {
         password.setOnAction(e -> loginBtn.fire());
 
         // ── secondary actions ──
-        Button registerBtn = new Button("Create Account");
+        Button registerBtn = new Button("Create account");
         registerBtn.getStyleClass().add("secondary-button");
         registerBtn.setOnAction(e -> { showRegister = true; clearStatus(); render(); });
 
-        Button forgotBtn = new Button("Forgot Password");
+        Button forgotBtn = new Button("Forgot password?");
         forgotBtn.getStyleClass().add("button");
         forgotBtn.setStyle("-fx-padding: 6 14 6 14; -fx-font-size: 12px;");
         forgotBtn.setOnAction(e -> { showForgot = true; clearStatus(); render(); });
@@ -210,9 +210,9 @@ public class AstroIdCard extends VBox {
         TextField email    = styledField("Email address", 280);
         PasswordField pw   = styledPassword("Password (min 8 characters)", 280);
 
-        Button createBtn = new Button("Create Account");
+        Button createBtn = new Button("Create account");
         createBtn.getStyleClass().add("primary-cta-button");
-        createBtn.setPrefWidth(280);
+        createBtn.setMaxWidth(Double.MAX_VALUE);
         createBtn.setPrefHeight(38);
         createBtn.setStyle("-fx-font-size: 16px; -fx-font-weight: bold;");
         final boolean[] nameBlocked = { false };
@@ -275,7 +275,7 @@ public class AstroIdCard extends VBox {
         emailField.setText(pendingEmail);
         Button sendBtn = new Button("Send Reset Email");
         sendBtn.getStyleClass().add("primary-cta-button");
-        sendBtn.setPrefWidth(280);
+        sendBtn.setMaxWidth(Double.MAX_VALUE);
         sendBtn.setPrefHeight(38);
         sendBtn.setOnAction(e -> {
             if (trim(emailField.getText()).isEmpty()) { setStatus("Enter your account email."); return; }
@@ -319,7 +319,7 @@ public class AstroIdCard extends VBox {
 
         Button go = new Button("Change Password");
         go.getStyleClass().add("primary-cta-button");
-        go.setPrefWidth(280);
+        go.setMaxWidth(Double.MAX_VALUE);
         go.setPrefHeight(38);
         go.setOnAction(e -> {
             if (trim(code.getText()).isEmpty()) { setStatus("Paste the code from the email."); return; }
@@ -374,7 +374,7 @@ public class AstroIdCard extends VBox {
         TextField code = styledField("Code from the email", 280);
         Button verify = new Button("Verify");
         verify.getStyleClass().add("primary-cta-button");
-        verify.setPrefWidth(280);
+        verify.setMaxWidth(Double.MAX_VALUE);
         verify.setPrefHeight(38);
         verify.setOnAction(e -> {
             if (trim(code.getText()).isEmpty()) { setStatus("Paste the code from the email."); return; }
@@ -518,7 +518,7 @@ public class AstroIdCard extends VBox {
         emailLbl.setVisible(!sameAsName);
         emailLbl.setManaged(!sameAsName);
 
-        Label badge = new Label("ASTRO ID");
+        Label badge = new Label("Astro ID");
         badge.getStyleClass().add("astro-badge");
 
         VBox textCol = new VBox(3, uname, emailLbl, badge);
@@ -575,7 +575,7 @@ public class AstroIdCard extends VBox {
     }
 
     private void fillCosmetics(VBox box, Cosmetics cos) {
-        Label header = new Label("EQUIPPED CAPE");
+        Label header = new Label("Equipped cape");
         header.getStyleClass().add("astro-section-label");
         box.getChildren().add(header);
 
@@ -586,7 +586,7 @@ public class AstroIdCard extends VBox {
         }
 
         if (!cos.ownedCapes.isEmpty()) {
-            Label ownedLabel = new Label("YOUR CAPES");
+            Label ownedLabel = new Label("Your capes");
             ownedLabel.getStyleClass().add("astro-section-label");
             VBox.setMargin(ownedLabel, new Insets(10, 0, 0, 0));
             box.getChildren().add(ownedLabel);
@@ -627,7 +627,7 @@ public class AstroIdCard extends VBox {
             })));
             row.getChildren().add(equipBtn);
         } else {
-            Label equippedBadge = new Label("EQUIPPED");
+            Label equippedBadge = new Label("Equipped");
             equippedBadge.getStyleClass().add("cape-equipped-badge");
             Button unequipBtn = new Button("Remove");
             unequipBtn.getStyleClass().add("secondary-button");
@@ -731,7 +731,7 @@ public class AstroIdCard extends VBox {
         }
         final LinkedProfile keep = current;
 
-        Label head = new Label(current == null ? "NO PLAYER NAME YET" : "PLAYER NAME");
+        Label head = new Label(current == null ? "No player name yet" : "Player name");
         head.getStyleClass().add("astro-section-label");
         box.getChildren().add(head);
         if (current != null) {
@@ -740,7 +740,7 @@ public class AstroIdCard extends VBox {
             box.getChildren().add(name);
         }
 
-        Label linkHead = new Label(current == null ? "CHOOSE A NAME" : "CHANGE NAME");
+        Label linkHead = new Label(current == null ? "Choose a name" : "Change name");
         linkHead.getStyleClass().add("astro-section-label");
         VBox.setMargin(linkHead, new Insets(10, 0, 4, 0));
         TextField nameField = styledField("Player name (3-16 letters, numbers, _)", 280);

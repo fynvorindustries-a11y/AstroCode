@@ -65,7 +65,7 @@ final class PageTransition {
         shown = next;
         rest(next);
         revealing = sections(next);
-        inAnim = Motion.staggerIn(revealing, Motion.SLIDE, Motion.PANEL);
+        inAnim = Motion.staggerIn(revealing, Motion.SLIDE, Motion.PAGE);
     }
 
     /** Stops whatever is running and restores every touched node to its resting state. */

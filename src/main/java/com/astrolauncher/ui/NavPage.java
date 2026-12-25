@@ -1,40 +1,41 @@
 package com.astrolauncher.ui;
 
+import java.util.List;
+
 public enum NavPage {
-    HOME("Home", "\u2302"),
-    PLAY("Play", "\u25B6"),
-    MODS("Mods", "\u2699"),
-    SERVERS("Servers", "\u2261"),
-    STORE("Store", "\u2605"),
-    RANKS("Ranks", "\u2666"),
-    LABS("Astro Labs", "\u2726"),
-    ACCOUNTS("Accounts", "\u263A"),
-    SETTINGS("Settings", "\u2699"),
-    ABOUT("About", "\u2139");
+    HOME("Home"),
+    PLAY("Play"),
+    MODS("Mods"),
+    SERVERS("Servers"),
+    STORE("Store"),
+    RANKS("Ranks"),
+    LABS("Astro Labs"),
+    ACCOUNTS("Accounts"),
+    SETTINGS("Settings"),
+    ABOUT("About");
 
     private final String label;
-    private final String icon;
 
-    NavPage(String label, String icon) {
+    NavPage(String label) {
         this.label = label;
-        this.icon = icon;
     }
 
     public String label() {
         return label;
     }
 
-    public String icon() {
-        return icon;
+    /** Sidebar, top: getting into the game. */
+    public static List<NavPage> primary() {
+        return List.of(HOME, PLAY, MODS, SERVERS);
     }
 
-    /** The only pages that sit in the left rail; every other page is reached from the top bar. */
-    public static boolean inSidebar(NavPage p) {
-        return p == HOME || p == PLAY || p == STORE || p == SETTINGS;
+    /** Sidebar, middle: everything Astro adds on top. */
+    public static List<NavPage> extras() {
+        return List.of(STORE, RANKS, LABS);
     }
 
-    /** Pages with their own button in the top bar, in order. Astro Labs is the lettered (text) one. */
-    public static NavPage[] topBar() {
-        return new NavPage[] {LABS, RANKS, MODS, ABOUT};
+    /** Sidebar, bottom. Accounts has no row of its own: the account button under these opens it. */
+    public static List<NavPage> utility() {
+        return List.of(ABOUT, SETTINGS);
     }
 }

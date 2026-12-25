@@ -10,8 +10,6 @@ import com.astrolauncher.servers.ServerPinger;
 import com.astrolauncher.store.AstroId;
 import com.astrolauncher.store.StoreApi;
 import com.astrolauncher.ui.AppContext;
-import com.astrolauncher.ui.NavPage;
-import com.astrolauncher.util.UiAccents;
 import javafx.application.Platform;
 import javafx.geometry.Insets;
 import javafx.geometry.Pos;
@@ -86,34 +84,16 @@ public class ServersPage {
         root.getStyleClass().add("page");
         root.setPadding(new Insets(32));
 
-        StackPane hero = UiAccents.heroBanner("/images/servers-hero.png", 88);
-
-        Label title = new Label("Servers");
-        title.getStyleClass().add("page-title");
-
-        HBox titleRow = new HBox(14, UiAccents.pageBadge(NavPage.SERVERS, 40), title);
-        titleRow.setAlignment(Pos.CENTER_LEFT);
-
-        Label subtitle = new Label("Saved servers let you connect directly with one click. The launcher installs the version if needed, then starts Minecraft with that server pre-joined.");
-        subtitle.setWrapText(true);
-        subtitle.getStyleClass().add("page-subtitle");
-
+        root.getChildren().add(new com.astrolauncher.ui.kit.PageHeader("Servers",
+                "Save your favourites, then join with one click. Astro installs the right version for you."));
         VBox tabs = buildTabs();
 
-        root.getChildren().addAll(hero, titleRow, UiAccents.pageUnderline(), subtitle, tabs);
+        root.getChildren().add(tabs);
         return root;
     }
 
-    /**
-     * Just the servers list (Favorites / Server Directory / My Servers), without the page banner, title or
-     * intro text. Used by the Servers tab inside Astro Labs.
-     */
-    public VBox buildListOnly() {
-        VBox root = new VBox(12);
-        root.setPadding(new Insets(0));
-        root.getChildren().add(buildTabs());
-        return root;
-    }
+    /** Switches to the directory tab; set once the tabs exist. */
+    private Runnable openDirectory = () -> { };
 
     private VBox buildTabs() {
         // Segmented tab bar (same look as the Play page) instead of a JavaFX TabPane:
@@ -127,9 +107,9 @@ public class ServersPage {
         tabHolder.getChildren().setAll(favoritesContent); // favorites are the point of this page — show them first
 
         ToggleGroup tabGroup = new ToggleGroup();
-        ToggleButton favoritesBtn = new ToggleButton("★ Favorites");
-        ToggleButton directoryBtn = new ToggleButton("🌐 Server Directory");
-        ToggleButton myServersBtn = new ToggleButton("💾 My Servers");
+        ToggleButton favoritesBtn = new ToggleButton("Favourites");
+        ToggleButton directoryBtn = new ToggleButton("Server directory");
+        ToggleButton myServersBtn = new ToggleButton("My servers");
         ToggleButton[] tabButtons = {favoritesBtn, directoryBtn, myServersBtn};
         VBox[] tabPanes = {favoritesContent, directoryContent, myServersContent};
         for (int i = 0; i < tabButtons.length; i++) {
@@ -144,12 +124,13 @@ public class ServersPage {
             });
         }
         favoritesBtn.setSelected(true);
+        openDirectory = directoryBtn::fire;
 
         HBox tabBar = new HBox(6, favoritesBtn, directoryBtn, myServersBtn);
         tabBar.getStyleClass().add("play-tab-bar");
         tabBar.setMaxWidth(Region.USE_PREF_SIZE);
         VBox tabs = new VBox(0, tabBar, tabHolder);
-        tabs.setAlignment(Pos.TOP_CENTER);
+        tabs.setAlignment(Pos.TOP_LEFT);
 
         refreshList();
         pingAllServers();
@@ -218,7 +199,7 @@ public class ServersPage {
     private VBox buildFavoritesTabContent() {
         VBox box = new VBox(14);
         box.setPadding(new Insets(20, 0, 0, 0));
-        Label hint = new Label("Servers you've starred, from either the Directory or My Servers tab.");
+        Label hint = new Label("Your favourite servers, ready to join.");
         hint.setWrapText(true);
         hint.getStyleClass().add("page-subtitle");
         VBox.setVgrow(favoritesBox, Priority.ALWAYS);
@@ -233,9 +214,9 @@ public class ServersPage {
                 .filter(s -> isFavorite(s.address))
                 .collect(Collectors.toList());
         if (favs.isEmpty()) {
-            Label empty = new Label("No favorites yet. Star a server in the Directory or My Servers tab to pin it here.");
-            empty.getStyleClass().add("activity-empty");
-            favoritesBox.getChildren().add(empty);
+            favoritesBox.getChildren().add(new com.astrolauncher.ui.kit.EmptyState("No favourites yet",
+                    "Mark a server as a favourite and it will wait for you here, one click from joining.")
+                    .action("Browse servers", openDirectory));
             return;
         }
         for (ServerEntry s : favs) {
@@ -253,12 +234,12 @@ public class ServersPage {
         box.setPadding(new Insets(20, 0, 0, 0));
 
         Label hint = new Label(isPremiumAccount()
-                ? "A centrally-maintained list of public servers, including premium networks since you're signed in with a Microsoft account."
-                : "Showing cracked-friendly servers only — sign in with a Microsoft account to also see premium networks like Hypixel.");
+                ? "Public servers you can join, including premium networks."
+                : "Servers that accept Astro accounts. Sign in with Microsoft to also see premium networks like Hypixel.");
         hint.setWrapText(true);
         hint.getStyleClass().add("page-subtitle");
 
-        Button refreshBtn = new Button("↻ Refresh Directory");
+        Button refreshBtn = new Button("Refresh");
         refreshBtn.getStyleClass().add("secondary-button");
         refreshBtn.setOnAction(e -> loadDirectory());
 
@@ -284,10 +265,8 @@ public class ServersPage {
         api.fetchServerDirectory().whenComplete((list, ex) -> Platform.runLater(() -> {
             if (ex != null) {
                 directoryBox.getChildren().clear();
-                Label err = new Label("Couldn't load the server directory: " + rootMessage(ex));
-                err.getStyleClass().add("activity-empty");
-                err.setWrapText(true);
-                directoryBox.getChildren().add(err);
+                directoryBox.getChildren().add(
+                        com.astrolauncher.ui.kit.ErrorState.of(ex, "the server directory", this::loadDirectory));
                 AppLogger.get().error(TAG, "Failed to load server directory", ex);
                 return;
             }
@@ -307,9 +286,9 @@ public class ServersPage {
         directoryBox.getChildren().clear();
         dirRowViews.clear();
         if (directoryServers.isEmpty()) {
-            Label empty = new Label("No servers available right now.");
-            empty.getStyleClass().add("activity-empty");
-            directoryBox.getChildren().add(empty);
+            directoryBox.getChildren().add(new com.astrolauncher.ui.kit.EmptyState("No servers to show right now",
+                    "The directory may be offline. You can still add a server by its address under My servers.")
+                    .action("Try again", this::loadDirectory));
             return;
         }
         for (DirectoryServerEntry d : directoryServers) {
@@ -330,7 +309,7 @@ public class ServersPage {
         views.iconPane = new StackPane();
         views.iconPane.setPrefSize(48, 48);
         views.iconPane.setMinSize(48, 48);
-        views.iconPane.setStyle("-fx-background-color: rgba(255,255,255,0.06); -fx-background-radius: 0;");
+        views.iconPane.setStyle("-fx-background-color: rgba(255,255,255,0.06); -fx-background-radius: 10;");
         views.iconFallback = new Label(d.name.isBlank() ? "?" : d.name.substring(0, 1).toUpperCase());
         views.iconFallback.getStyleClass().add("modpack-card-icon-label");
         views.iconView = new ImageView();
@@ -371,13 +350,13 @@ public class ServersPage {
         HBox.setHgrow(spacer, Priority.ALWAYS);
 
         boolean fav = isFavorite(d.address);
-        Button favBtn = new Button(fav ? "★ Favorited" : "☆ Favorite");
+        Button favBtn = new Button(fav ? "Favourited" : "Favourite");
         favBtn.getStyleClass().add("secondary-button");
         favBtn.setOnAction(e -> {
             ServerEntry saved = findOrCreateSaved(d);
             boolean now = !isFavorite(saved.address);
             setFavorite(saved.address, now);
-            favBtn.setText(now ? "★ Favorited" : "☆ Favorite");
+            favBtn.setText(now ? "Favourited" : "Favourite");
             refreshList();
             refreshFavoritesTab();
         });
@@ -385,7 +364,6 @@ public class ServersPage {
         Button connectBtn = new Button("▶ Connect");
         connectBtn.getStyleClass().add("play-button");
         connectBtn.setStyle("-fx-padding: 7 18 7 18; -fx-font-size: 12px;");
-        UiAccents.applyPrimaryGradient(connectBtn);
         connectBtn.setOnAction(e -> {
             ServerEntry saved = findOrCreateSaved(d);
             refreshList();
@@ -421,22 +399,14 @@ public class ServersPage {
         VBox box = new VBox(14);
         box.setPadding(new Insets(20, 0, 0, 0));
 
-        Label savedHeader = new Label("Your Servers");
+        Label savedHeader = new Label("Your servers");
         savedHeader.getStyleClass().add("section-header");
 
-        Button addBtn = new Button("+ Add Server");
+        Button addBtn = new Button("Add server");
         addBtn.getStyleClass().add("primary-cta-button");
-        addBtn.setStyle(
-            "-fx-background-color: linear-gradient(to bottom, rgba(255,255,255,0.22) 0%, rgba(255,255,255,0.0) 45%), linear-gradient(to bottom right, #8b5cf6 0%, #6d28d9 100%);" +
-            "-fx-text-fill: #ffffff;" +
-            "-fx-font-weight: bold;" +
-            "-fx-background-radius: 0;" +
-            "-fx-padding: 9 20 9 20;" +
-            "-fx-cursor: hand;"
-        );
         addBtn.setOnAction(e -> showAddDialog());
 
-        Button refreshAllBtn = new Button("↻ Refresh All");
+        Button refreshAllBtn = new Button("Refresh all");
         refreshAllBtn.getStyleClass().add("secondary-button");
         refreshAllBtn.setOnAction(e -> pingAllServers());
 
@@ -461,9 +431,8 @@ public class ServersPage {
         serverListBox.getChildren().clear();
         rowViews.clear();
         if (servers.isEmpty()) {
-            Label empty = new Label("No servers added yet. Click '+ Add Server' to save one, or add one from the Server Directory tab.");
-            empty.getStyleClass().add("activity-empty");
-            serverListBox.getChildren().add(empty);
+            serverListBox.getChildren().add(new com.astrolauncher.ui.kit.EmptyState("No saved servers",
+                    "Add one by its address, or pick one from the directory.").action("Browse servers", openDirectory));
             return;
         }
         for (ServerEntry s : servers) {
@@ -495,7 +464,7 @@ public class ServersPage {
         views.iconPane = new StackPane();
         views.iconPane.setPrefSize(48, 48);
         views.iconPane.setMinSize(48, 48);
-        views.iconPane.setStyle("-fx-background-color: rgba(255,255,255,0.06); -fx-background-radius: 0;");
+        views.iconPane.setStyle("-fx-background-color: rgba(255,255,255,0.06); -fx-background-radius: 10;");
 
         views.iconFallback = new Label(s.name.isBlank() ? "?" : s.name.substring(0, 1).toUpperCase());
         views.iconFallback.getStyleClass().add("modpack-card-icon-label");
@@ -539,19 +508,18 @@ public class ServersPage {
         HBox.setHgrow(spacer, Priority.ALWAYS);
 
         boolean fav = isFavorite(s.address);
-        Button favBtn = new Button(fav ? "★ Favorited" : "☆ Favorite");
+        Button favBtn = new Button(fav ? "Favourited" : "Favourite");
         favBtn.getStyleClass().add("secondary-button");
         favBtn.setOnAction(e -> {
             boolean now = !isFavorite(s.address);
             setFavorite(s.address, now);
-            favBtn.setText(now ? "★ Favorited" : "☆ Favorite");
+            favBtn.setText(now ? "Favourited" : "Favourite");
             refreshFavoritesTab();
         });
 
         Button connectBtn = new Button("▶ Connect");
         connectBtn.getStyleClass().add("play-button");
         connectBtn.setStyle("-fx-padding: 7 18 7 18; -fx-font-size: 12px;");
-        UiAccents.applyPrimaryGradient(connectBtn);
         connectBtn.setOnAction(e -> connectToServer(s, connectBtn));
 
         Button refreshBtn = new Button("↻");

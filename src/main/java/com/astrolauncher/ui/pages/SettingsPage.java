@@ -5,9 +5,7 @@ import com.astrolauncher.logging.AppLogger;
 import com.astrolauncher.model.JavaInstallation;
 import com.astrolauncher.model.LauncherSettings;
 import com.astrolauncher.repository.SettingsRepository;
-import com.astrolauncher.ui.NavPage;
 import com.astrolauncher.util.PathResolver;
-import com.astrolauncher.util.UiAccents;
 import javafx.application.Platform;
 import javafx.geometry.Insets;
 import javafx.geometry.Pos;
@@ -15,6 +13,7 @@ import javafx.scene.control.*;
 import javafx.scene.layout.GridPane;
 import javafx.scene.layout.HBox;
 import javafx.scene.layout.Priority;
+import javafx.scene.layout.Region;
 import javafx.scene.layout.VBox;
 import javafx.stage.DirectoryChooser;
 import javafx.stage.FileChooser;
@@ -54,24 +53,35 @@ public class SettingsPage {
         root.getStyleClass().add("page");
         root.setPadding(new Insets(32));
 
-        Label title = new Label("Settings");
-        title.getStyleClass().add("page-title");
+        // Three short groups instead of one long scroll.
+        VBox game     = new VBox(16, buildMinecraftSection(), buildJavaSection());
+        VBox launcher = new VBox(16, buildAppearanceSection(), buildDownloadsSection(), buildUpdatesSection());
+        VBox advanced = new VBox(16, buildAdvancedSection(), buildHealthSection());
 
-        HBox titleRow = new HBox(14, UiAccents.pageBadge(NavPage.SETTINGS, 40), title);
-        titleRow.setAlignment(Pos.CENTER_LEFT);
+        VBox shown = new VBox(game);
+        ToggleGroup group = new ToggleGroup();
+        HBox tabs = new HBox();
+        tabs.getStyleClass().add("av-tabs");
+        tabs.setMaxWidth(Region.USE_PREF_SIZE);
+        tabs.getChildren().addAll(tab("Game", game, shown, group), tab("Launcher", launcher, shown, group),
+                tab("Advanced", advanced, shown, group));
+        group.selectToggle(group.getToggles().get(0));
+        group.selectedToggleProperty().addListener((o, was, now) -> {
+            if (now == null && was != null) was.setSelected(true);   // keep one tab selected
+        });
 
         // First-run banner if directory is not set
-        VBox firstRunBanner = buildFirstRunBanner();
-
-        root.getChildren().addAll(titleRow, UiAccents.pageUnderline(), firstRunBanner,
-                buildMinecraftSection(),
-                buildAdvancedSection(),
-                buildJavaSection(),
-                buildDownloadsSection(),
-                buildHealthSection(),
-                buildAppearanceSection(),
-                buildUpdatesSection());
+        root.getChildren().addAll(new com.astrolauncher.ui.kit.PageHeader("Settings", "Changes are saved automatically unless a button says otherwise."),
+                buildFirstRunBanner(), tabs, shown);
         return root;
+    }
+
+    private static ToggleButton tab(String text, VBox pane, VBox shown, ToggleGroup group) {
+        ToggleButton b = new ToggleButton(text);
+        b.getStyleClass().add("av-tab");
+        b.setToggleGroup(group);
+        b.setOnAction(e -> shown.getChildren().setAll(pane));
+        return b;
     }
 
     // ─── Updates section ────────────────────────────────────────────────────
@@ -144,17 +154,17 @@ public class SettingsPage {
             return banner;
         }
 
-        Label heading = new Label("Welcome to ASTRO — let's get set up");
+        Label heading = new Label("Welcome to Astro — let's get set up");
         heading.getStyleClass().add("section-header");
 
         Label info = new Label(
-                "1. Set your Minecraft directory below (or click 'Use Default' to use .astrolauncher in your AppData).\n" +
+                "1. Set your Minecraft directory below (or click 'Use default' to use .astrolauncher in your AppData).\n" +
                 "2. Sign in on the Accounts page with Microsoft or your Astro ID.\n" +
                 "3. Go to Play, pick a Minecraft version, and hit Play.");
         info.setWrapText(true);
         info.getStyleClass().add("page-subtitle");
 
-        Button useDefault = new Button("✓  Use Default (.astrolauncher)");
+        Button useDefault = new Button("Use default (.astrolauncher)");
         useDefault.getStyleClass().add("play-button");
         useDefault.setStyle("-fx-padding: 8 20 8 20;");
         useDefault.setOnAction(e -> {
@@ -190,7 +200,7 @@ public class SettingsPage {
         Button browseMc = new Button("Browse…");
         browseMc.setOnAction(e -> {
             DirectoryChooser chooser = new DirectoryChooser();
-            chooser.setTitle("Select Minecraft / ASTRO Directory");
+            chooser.setTitle("Select Minecraft / Astro Directory");
             String cur = mcDirField.getText();
             File curFile = cur.isBlank() ? null : new File(cur);
             if (curFile != null && curFile.isDirectory()) chooser.setInitialDirectory(curFile);
@@ -202,7 +212,7 @@ public class SettingsPage {
             }
         });
 
-        Button useDefault = new Button("Use Default");
+        Button useDefault = new Button("Use default");
         useDefault.setOnAction(e -> {
             String def = PathResolver.defaultMinecraftDir().toString();
             mcDirField.setText(def);
@@ -225,6 +235,7 @@ public class SettingsPage {
         maxRam.setSnapToTicks(true);
         maxRam.setBlockIncrement(256);
         maxRam.setPrefWidth(320);
+        maxRam.setMaxWidth(420);
 
         Label maxRamLabel = new Label(com.astrolauncher.util.MemoryAdvisor.format(settings.maxRamMb));
         maxRamLabel.setMinWidth(70);
@@ -282,7 +293,7 @@ public class SettingsPage {
     private VBox buildJavaSection() {
         VBox section = sectionBox("Java Runtime");
 
-        Label hint = new Label("ASTRO can auto-detect installed Java versions. You can also browse to a specific java executable.");
+        Label hint = new Label("Astro can auto-detect installed Java versions. You can also browse to a specific java executable.");
         hint.setWrapText(true); hint.getStyleClass().add("page-subtitle");
 
         TextField javaPathField = new TextField(settings.javaPath != null ? settings.javaPath : "");
@@ -309,7 +320,7 @@ public class SettingsPage {
         detectedLabel.getStyleClass().add("play-card-hint");
         detectedLabel.setWrapText(true);
 
-        Button autoDetect = new Button("↺  Auto-Detect Java");
+        Button autoDetect = new Button("Auto-detect Java");
         autoDetect.getStyleClass().add("secondary-button");
         autoDetect.setOnAction(e -> {
             autoDetect.setDisable(true);
@@ -493,11 +504,11 @@ public class SettingsPage {
         compact.setSelected(settings.compactMode);
         compact.selectedProperty().addListener((obs, ov, nv) -> { settings.compactMode = nv; persist(); });
 
-        // Sidebar: slim icon rail that expands on hover, or pinned open. ShellState saves and applies it live.
-        CheckBox pinSidebar = new CheckBox("Pin sidebar open");
+        // Sidebar: icons with names, or icons only. ShellState saves and applies it live.
+        CheckBox pinSidebar = new CheckBox("Show names in the sidebar");
         pinSidebar.setSelected(com.astrolauncher.ui.ShellState.isPinned());
         pinSidebar.selectedProperty().addListener((obs, ov, nv) -> com.astrolauncher.ui.ShellState.setPinned(nv));
-        Label pinHint = new Label("Keep the full menu open instead of the slim icon rail.");
+        Label pinHint = new Label("Turn off for a slim, icon-only sidebar. Narrow windows always use the slim one.");
         pinHint.getStyleClass().add("play-card-hint");
 
         grid.add(animations, 0, 0); grid.add(compact, 0, 1);
@@ -560,8 +571,7 @@ public class SettingsPage {
         logLevel.valueProperty().addListener((obs, ov, nv) -> { settings.logLevel = nv; persist(); });
 
         // Reset
-        Button reset = new Button("Reset All Settings to Defaults");
-        reset.setStyle("-fx-background-color: rgba(139,92,246,0.15); -fx-border-color: rgba(139,92,246,0.4); -fx-border-radius: 0; -fx-background-radius: 0;");
+        Button reset = new Button("Reset all settings");
         reset.setOnAction(e -> {
             new Alert(Alert.AlertType.CONFIRMATION, "Reset all settings to defaults? Your Minecraft directory and accounts are kept.")
                     .showAndWait().ifPresent(bt -> {

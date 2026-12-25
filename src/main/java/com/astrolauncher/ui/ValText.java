@@ -9,13 +9,8 @@ import java.util.Locale;
 import java.util.Set;
 
 /**
- * JavaFX CSS has no {@code text-transform}, but the Valorant-style look wants headings, section
- * labels, buttons and tabs in bold UPPERCASE. This does it in code: it uppercases the text of every
- * {@link Labeled} carrying one of the heading/button style classes, keeps it uppercase if the text
- * is changed later, and also picks up nodes added to the tree afterwards (lists, rebuilt cards...).
- *
- * <p>Only the classes below are touched, so data such as usernames, server names and descriptions
- * is never altered.
+ * Walks the node tree (including nodes added later) and applies the two things JavaFX CSS cannot do:
+ * {@link ValShape}'s rounded silhouettes, and {@code text-transform: uppercase} for the few classes below.
  */
 public final class ValText {
 
@@ -24,17 +19,8 @@ public final class ValText {
     private static final String WATCHED = "valtext.watched";
     private static final String UPPER = "valtext.upper";
 
-    private static final Set<String> UPPER_CLASSES = Set.of(
-            "page-title", "hero-greeting", "section-header", "card-title", "astro-section-label",
-            "nav-button", "brand-label", "brand-sublabel", "footer-title", "hero-eyebrow",
-            "button", "primary-cta-button", "secondary-button", "login-button", "play-button",
-            "hero-play-button", "hero-setup-button", "hero-choose-version-button", "ms-hero-button",
-            "play-tab-button", "type-tab-button", "source-toggle-button", "play-button-label",
-            "status-chip-title", "about-stat-title", "title-accent",
-            "recommended-badge", "cape-limited-badge", "cape-equipped-badge", "astro-badge",
-            "about-tag", "version-type-label", "mod-card-stat", "news-time",
-            "av-page-title", "av-empty-title"
-    );
+    /** Only tiny badges stay in capitals: sentence case is quicker to read everywhere else. */
+    private static final Set<String> UPPER_CLASSES = Set.of("cape-limited-badge");
 
     /** Uppercases everything under {@code root} now, and keeps doing so for nodes added later. */
     public static void watch(Node root) {
