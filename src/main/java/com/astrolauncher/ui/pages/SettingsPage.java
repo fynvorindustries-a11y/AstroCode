@@ -146,7 +146,7 @@ public class SettingsPage {
         boolean needsSetup = settings.minecraftDirectory == null || settings.minecraftDirectory.isBlank();
         VBox banner = new VBox(10);
         banner.setPadding(new Insets(16));
-        banner.setStyle("-fx-background-color: rgba(91,95,240,0.15); -fx-background-radius: 0; -fx-border-color: rgba(91,95,240,0.35); -fx-border-radius: 0; -fx-border-width: 1;");
+        banner.setStyle("-fx-background-color: rgba(91,95,240,0.15); -fx-background-radius: 0;");
 
         if (!needsSetup) {
             banner.setVisible(false);

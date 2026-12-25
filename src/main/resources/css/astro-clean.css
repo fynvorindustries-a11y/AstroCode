@@ -471,3 +471,166 @@
 .rank-hero-card { -fx-border-color: transparent; -fx-border-width: 0; }
 .rank-ladder-current { -fx-border-color: transparent; -fx-border-width: 0; }
 .av-account { -fx-border-color: transparent; -fx-border-width: 0; }
+
+/* ── No white borders anywhere + reference purple look (Home & Store) ──
+   Older sheets (mc-theme/dark-theme/pages/astro-violet) still draw light
+   outlines on hover/focus/selected states that outrank plain-class rules,
+   so they are neutralised here state-for-state. Cards separate from the
+   page by gradient surface + soft shadow only — no 1px light line at all. */
+.av-page-header { -fx-border-color: transparent; -fx-border-width: 0; }
+.av-rail {
+    -fx-background-color: linear-gradient(to bottom, #141021, -av-bg-1);
+    -fx-background-insets: 0;
+    -fx-effect: dropshadow(gaussian, rgba(0,0,0,0.35), 16, 0.15, 6, 0);
+}
+.av-rail-footer, .play-rail-strip { -fx-border-color: transparent; -fx-border-width: 0; }
+.home-fact-line { -fx-background-color: transparent; }
+
+/* Inputs: flat raised surface, violet wash when focused — no inset frame */
+.text-field, .password-field, .store-field, .search-field, .combo-box, .spinner {
+    -fx-background-color: -av-bg-3; -fx-background-insets: 0; -fx-background-radius: 10;
+    -fx-border-color: transparent; -fx-border-width: 0;
+}
+.text-field:focused, .password-field:focused, .store-field:focused, .search-field:focused,
+.search-field:focus-within, .combo-box:hover, .combo-box:showing, .combo-box:focused {
+    -fx-background-color: linear-gradient(to bottom, rgba(124,77,255,0.28), rgba(124,77,255,0.10)), -av-bg-3;
+    -fx-background-insets: 0; -fx-border-color: transparent; -fx-border-width: 0;
+}
+.search-field:hover, .home-learn, .home-learn:hover, .av-bell-btn, .av-bell-btn:hover,
+.home-pill-ok, .home-pill-bad, .home-pill-idle, .play-chip-ok, .play-chip-err, .play-chip-warn, .play-chip-ice,
+.account-chip, .home-discord-join, .labs-tile, .labs-tile:hover, .labs-tile-selected {
+    -fx-border-color: transparent; -fx-border-width: 0;
+}
+.cape-card:hover, .cape-card-equipped, .account-row-active, .recommended-card, .recommended-card:hover,
+.dashboard-card:hover, .partner-card, .partner-card:hover, .mod-card:hover, .modpack-card:hover,
+.settings-section:hover, .filters-panel:hover, .astro-auth-card:hover, .ms-hero:hover, .about-stat-card:hover,
+.av-card-hot:hover, .av-card-active {
+    -fx-border-color: transparent; -fx-border-width: 0;
+}
+.partner-card, .recommended-card, .cape-card {
+    -fx-background-color: linear-gradient(to bottom, rgba(255,255,255,0.05), rgba(255,255,255,0) 42%), -av-bg-2;
+    -fx-background-insets: 0; -fx-background-radius: 16;
+}
+.mod-card-thumb, .news-thumb, .change-icon, .modpack-card-icon, .play-pack-icon,
+.home-logo-tile, .home-rack, .profile-avatar, .astro-avatar {
+    -fx-background-color: rgba(0,0,0,0.30); -fx-background-insets: 0;
+    -fx-border-color: transparent; -fx-border-width: 0;
+}
+.avatar-circle { -fx-border-color: transparent; -fx-border-width: 0; }
+.av-cape-preview {
+    -fx-background-color: -av-bg-0; -fx-background-insets: 0;
+    -fx-border-color: transparent; -fx-border-width: 0;
+}
+.av-update-bar {
+    -fx-border-color: transparent; -fx-border-width: 0;
+    -fx-effect: dropshadow(gaussian, rgba(0,0,0,0.32), 18, 0.2, 0, 5);
+}
+.home-version-chip { -fx-border-color: transparent; -fx-border-width: 0; }
+.root:kbd .store-tile:focused > .av-card {
+    -fx-background-color: linear-gradient(to right, rgba(124,77,255,0.35), rgba(124,77,255,0.10)), -av-bg-3;
+    -fx-background-insets: 0;
+}
+
+/* Store: featured stage + preview, deep purple like the reference */
+.store-stage {
+    -fx-background-color: linear-gradient(to bottom right, rgba(76,29,149,0.45), rgba(13,11,21,0) 60%), -av-bg-1;
+    -fx-background-insets: 0; -fx-background-radius: 18;
+    -fx-border-color: transparent; -fx-border-width: 0;
+    -fx-effect: dropshadow(gaussian, rgba(0,0,0,0.32), 22, 0.2, 0, 6);
+}
+.store-stage-scrim {
+    -fx-background-color: linear-gradient(to right, rgba(24,10,48,0.88) 0%, rgba(24,10,48,0.72) 55%, rgba(124,77,255,0.18) 100%);
+}
+.store-feature-card {
+    -fx-background-color: linear-gradient(to bottom, rgba(255,255,255,0.08), rgba(255,255,255,0) 45%), -av-bg-3;
+    -fx-background-insets: 0; -fx-background-radius: 18;
+    -fx-border-color: transparent; -fx-border-width: 0;
+    -fx-effect: dropshadow(gaussian, rgba(0,0,0,0.45), 20, 0.22, 0, 7);
+}
+.store-section-title {
+    -fx-font-family: "Montserrat"; -fx-font-weight: bold; -fx-font-size: 23px;
+    -fx-text-fill: white; -fx-padding: 0; -fx-border-color: transparent;
+}
+.store-cat-chip { -fx-background-radius: 999; -fx-padding: 5 13 5 13; -fx-border-color: transparent; -fx-border-width: 0; }
+
+/* Store tiles: portrait gradient cards — art, ribbon, name/meta, desc, price + buy */
+.store-tile .av-card {
+    -fx-background-color: linear-gradient(to bottom right, rgba(124,77,255,0.22), rgba(124,77,255,0.03) 48%, rgba(224,92,240,0.10)), -av-bg-2;
+    -fx-background-insets: 0; -fx-background-radius: 18;
+    -fx-border-color: transparent; -fx-border-width: 0;
+    -fx-effect: dropshadow(gaussian, rgba(0,0,0,0.34), 18, 0.2, 0, 6);
+}
+.store-tile:hover .av-card {
+    -fx-background-color: linear-gradient(to bottom right, rgba(124,77,255,0.30), rgba(124,77,255,0.06) 48%, rgba(224,92,240,0.14)), -av-bg-3;
+    -fx-background-insets: 0; -fx-background-radius: 18;
+    -fx-effect: dropshadow(gaussian, rgba(124,77,255,0.35), 20, 0.25, 0, 6);
+}
+.store-tile .av-card-active {
+    -fx-background-color: linear-gradient(to bottom right, rgba(124,77,255,0.42), rgba(124,77,255,0.12) 55%, rgba(224,92,240,0.16)), -av-bg-3;
+    -fx-background-insets: 0; -fx-background-radius: 18;
+}
+.store-tile .av-card-notch { visibility: hidden; }
+.store-tile-body { -fx-padding: 12 14 14 14; }
+.store-tile-name { -fx-font-size: 15px; }
+.store-tile-meta { -fx-font-family: "Montserrat"; -fx-font-size: 11px; -fx-text-fill: -av-text-mute; }
+.store-tile-desc { -fx-font-family: "Montserrat"; -fx-font-size: 11px; -fx-text-fill: -av-text-dim; }
+.store-tile-price { -fx-font-family: "Montserrat"; -fx-font-weight: bold; -fx-font-size: 17px; -fx-text-fill: white; }
+.store-tile-owned { -fx-text-fill: #7be3a2; }
+.store-tile-eq { -fx-text-fill: #c4b5fd; }
+.store-coin {
+    -fx-background-color: linear-gradient(to bottom right, #ffd964, #f0a832);
+    -fx-background-radius: 999;
+    -fx-min-width: 13; -fx-min-height: 13; -fx-max-width: 13; -fx-max-height: 13;
+}
+.store-ribbon {
+    -fx-font-family: "Montserrat"; -fx-font-weight: bold; -fx-font-size: 9px;
+    -fx-text-fill: white; -fx-padding: 4 8 7 8; -fx-background-radius: 0 8 6 6;
+}
+.store-ribbon-hot {
+    -fx-background-color: linear-gradient(to bottom, #f0438f, #c0267a);
+    -fx-effect: dropshadow(gaussian, rgba(240,67,143,0.45), 10, 0.3, 0, 3);
+}
+.store-ribbon-free {
+    -fx-background-color: linear-gradient(to bottom, #2dd4bf, #0d9488);
+    -fx-effect: dropshadow(gaussian, rgba(45,212,191,0.40), 10, 0.3, 0, 3);
+}
+.store-tile-plus {
+    -fx-background-color: rgba(124,77,255,0.88); -fx-background-radius: 999;
+    -fx-min-width: 26; -fx-min-height: 26; -fx-max-width: 26; -fx-max-height: 26;
+    -fx-padding: 0; -fx-text-fill: white; -fx-font-family: "Montserrat";
+    -fx-font-weight: bold; -fx-font-size: 15px;
+    -fx-border-color: transparent; -fx-border-width: 0; -fx-cursor: hand;
+    -fx-effect: dropshadow(gaussian, rgba(0,0,0,0.35), 8, 0.25, 0, 2);
+}
+.store-tile-plus:hover { -fx-background-color: #9068ff; }
+.store-buy-btn {
+    -fx-background-color: linear-gradient(to bottom, #8b5cf6, #7133e8); -fx-background-radius: 9;
+    -fx-min-width: 34; -fx-min-height: 34; -fx-max-width: 34; -fx-max-height: 34; -fx-padding: 0;
+    -fx-text-fill: white; -fx-font-family: "Montserrat"; -fx-font-weight: bold; -fx-font-size: 16px;
+    -fx-border-color: transparent; -fx-border-width: 0; -fx-cursor: hand;
+    -fx-effect: dropshadow(gaussian, rgba(124,77,255,0.45), 12, 0.3, 0, 3);
+}
+.store-buy-btn:hover { -fx-background-color: #9d6bff; }
+.store-buy-btn .nav-icon { -fx-stroke: white; -fx-stroke-width: 2.2; -fx-fill: transparent; }
+
+/* Home: quick cards + facts share the store-card gradient language */
+.home-quick .av-card {
+    -fx-background-color: linear-gradient(to right, rgba(124,77,255,0.20), rgba(124,77,255,0.04) 60%, rgba(224,92,240,0.08)), -av-bg-2;
+    -fx-background-insets: 0; -fx-background-radius: 18;
+    -fx-border-color: transparent; -fx-border-width: 0;
+    -fx-effect: dropshadow(gaussian, rgba(0,0,0,0.32), 18, 0.2, 0, 6);
+}
+.home-quick:hover .av-card {
+    -fx-background-color: linear-gradient(to right, rgba(124,77,255,0.28), rgba(124,77,255,0.08) 60%, rgba(224,92,240,0.12)), -av-bg-3;
+    -fx-background-insets: 0; -fx-background-radius: 18;
+    -fx-effect: dropshadow(gaussian, rgba(124,77,255,0.38), 20, 0.25, 0, 6);
+}
+.home-facts {
+    -fx-background-color: linear-gradient(to bottom right, rgba(124,77,255,0.16), rgba(124,77,255,0.02) 55%, rgba(224,92,240,0.06)), -av-bg-2;
+    -fx-background-insets: 0; -fx-background-radius: 16;
+    -fx-border-color: transparent; -fx-border-width: 0;
+}
+.home-discord-card {
+    -fx-border-color: transparent; -fx-border-width: 0;
+    -fx-effect: dropshadow(gaussian, rgba(0,0,0,0.32), 18, 0.2, 0, 6);
+}

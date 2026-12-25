@@ -9,6 +9,7 @@ import com.astrolauncher.ui.AppContext;
 import com.astrolauncher.ui.Motion;
 import com.astrolauncher.ui.NavPage;
 import com.astrolauncher.ui.ValDeco;
+import com.astrolauncher.util.IconRegistry;
 import com.astrolauncher.ui.kit.AvButton;
 import com.astrolauncher.ui.kit.CapePreview;
 import com.astrolauncher.ui.kit.Card;
@@ -25,6 +26,7 @@ import javafx.beans.InvalidationListener;
 import javafx.geometry.Insets;
 import javafx.geometry.Pos;
 import javafx.scene.Node;
+import javafx.scene.control.Button;
 import javafx.scene.control.Label;
 import javafx.scene.control.OverrunStyle;
 import javafx.scene.control.ScrollPane;
@@ -61,10 +63,10 @@ import java.util.function.Consumer;
 public class StorePage {
 
     private static final String TAG = "StorePage";
-    private static final double TILE_W = 176;
+    private static final double TILE_W = 186;
     // The backgrounds list is long, so it sits in its own scroll area about two rows tall (the page itself
     // stays short) and is filtered by category chips above it.
-    private static final double THEME_ART_H = 150;
+    private static final double THEME_ART_H = 168;
     private static final double VIEW_H = 480; // about two rows of tiles, with the third peeking to show it scrolls
 
     private final AppContext appContext;
@@ -171,19 +173,25 @@ public class StorePage {
         grid.getStyleClass().add("gap-12");
         galleryBody.getStyleClass().add("gap-12");
         Label galleryTitle = new Label("Capes");
-        galleryTitle.getStyleClass().add("av-section-title");
+        galleryTitle.getStyleClass().addAll("av-section-title", "store-section-title");
 
         themeGrid.getStyleClass().add("gap-12");
         themeBody.getStyleClass().add("gap-12");
         themeChips.getStyleClass().add("store-cat-row");
         capeChips.getStyleClass().add("store-cat-row");
         Label themeTitle = new Label("Backgrounds");
-        themeTitle.getStyleClass().add("av-section-title");
+        themeTitle.getStyleClass().addAll("av-section-title", "store-section-title");
         Label themeHint = new Label("Astro Labs card backgrounds. Buy here; pick which one is active on the Labs page.");
         themeHint.getStyleClass().add("store-side-sub");
         themeHint.setWrapText(true);
 
-        VBox gallery = new VBox(16, buildStage(), galleryTitle, galleryBody, themeTitle, themeHint, themeBody);
+        HBox capeHead = new HBox(12, galleryTitle, capeChips);
+        capeHead.setAlignment(Pos.CENTER_LEFT);
+        HBox.setHgrow(capeChips, Priority.ALWAYS);
+        HBox themeHead = new HBox(12, themeTitle, themeChips);
+        themeHead.setAlignment(Pos.CENTER_LEFT);
+        HBox.setHgrow(themeChips, Priority.ALWAYS);
+        VBox gallery = new VBox(16, buildStage(), capeHead, galleryBody, themeHead, themeHint, themeBody);
         gallery.setMinWidth(0);
         HBox.setHgrow(gallery, Priority.ALWAYS);
 
@@ -520,7 +528,7 @@ public class StorePage {
         if (loading) {
             FlowPane sk = new FlowPane();
             sk.getStyleClass().add("gap-12");
-            for (int i = 0; i < 6; i++) sk.getChildren().add(Skeleton.block(TILE_W, 214));
+            for (int i = 0; i < 6; i++) sk.getChildren().add(Skeleton.block(TILE_W, 262));
             galleryBody.getChildren().setAll(sk);
             return;
         }
@@ -535,7 +543,7 @@ public class StorePage {
         ensureFeatured();
         buildCapeChips();
         fillCapeGrid();
-        galleryBody.getChildren().setAll(capeChips, capeScroll);
+        galleryBody.getChildren().setAll(capeScroll);
     }
 
     /** The old Avero cape is no longer sold here: drop it from whatever the server's catalog still lists. */
@@ -664,40 +672,56 @@ public class StorePage {
         updateWaiting();
     }
 
-    /** Gallery tile: opaque, keyboard-reachable; selecting it features the cape. The state chip reads at a glance. */
+    /** Gallery tile in the reference-store layout: art with a corner ribbon and a quick-view "+",
+     *  name + category, a two-line description, then the price (or Owned/Equipped) with a violet
+     *  buy/equip button. Clicking the tile still features the cape in the stage above. */
     private Card capeTile(CapeItem cape) {
         boolean owned = wardrobe.owned.contains(cape.id);
         boolean equipped = cape.id.equals(wardrobe.equipped);
+        String stateText = equipped ? "equipped" : owned ? "owned"
+                : cape.priceCents <= 0 ? "free" : cape.priceLabel();
 
-        CapePreview preview = new CapePreview(TILE_W - 2, 150);
+        CapePreview preview = new CapePreview(TILE_W - 2, 168);
         preview.showCape(cape.id, cape.name, cape.previewUrl);
+        StackPane art = new StackPane(preview);
+        Label ribbon = ribbonFor(cape, owned, equipped);
+        if (ribbon != null) {
+            StackPane.setAlignment(ribbon, Pos.TOP_RIGHT);
+            StackPane.setMargin(ribbon, new Insets(0, 10, 0, 0));
+            art.getChildren().add(ribbon);
+        }
+        Button plus = plusButton("View " + cape.name + " in the featured preview");
+        StackPane.setAlignment(plus, Pos.TOP_LEFT);
+        StackPane.setMargin(plus, new Insets(10, 0, 0, 10));
+        art.getChildren().add(plus);
 
         Label name = new Label(cape.name);
         name.getStyleClass().add("store-tile-name");
         name.setTextOverrun(OverrunStyle.ELLIPSIS);
         name.setMaxWidth(Double.MAX_VALUE);
+        HBox.setHgrow(name, Priority.ALWAYS);
+        Label meta = new Label(ThemeArt.capeCategoryOf(cape.id, cape.name).label);
+        meta.getStyleClass().add("store-tile-meta");
+        HBox nameRow = new HBox(8, name, meta);
+        nameRow.setAlignment(Pos.CENTER_LEFT);
 
-        Label state = new Label();
-        if (equipped) {
-            state.setText("Equipped");
-            state.getStyleClass().addAll("av-chip", "store-chip-ok");
-        } else if (owned) {
-            state.setText("Owned");
-            state.getStyleClass().addAll("av-chip", "store-chip-ice");
-        } else {
-            state.setText(cape.priceCents <= 0 ? "Free" : cape.priceLabel().toUpperCase());
-            state.getStyleClass().addAll("av-chip", "store-chip-price");
-        }
-        FlowPane chips = new FlowPane(6, 6, state);
-        if (cape.limited && !owned) {
-            Label lim = new Label("LIMITED");
-            lim.getStyleClass().addAll("av-chip", "store-chip-warn");
-            chips.getChildren().add(lim);
-        }
+        Label desc = new Label(cape.description != null && !cape.description.isBlank()
+                ? cape.description : "Astro cosmetic cape");
+        desc.getStyleClass().add("store-tile-desc");
+        desc.setWrapText(true);
+        desc.setMaxWidth(Double.MAX_VALUE);
+        desc.setMaxHeight(30);
 
-        VBox body = new VBox(6, name, chips);
+        Button buyBtn = tileButton(owned, equipped);
+        Region spacer = new Region();
+        HBox.setHgrow(spacer, Priority.ALWAYS);
+        HBox footer = new HBox(8, priceLeft(cape, owned, equipped), spacer, buyBtn);
+        footer.setAlignment(Pos.CENTER_LEFT);
+        VBox.setMargin(footer, new Insets(3, 0, 0, 0));
+
+        VBox body = new VBox(5, nameRow, desc, footer);
         body.getStyleClass().add("store-tile-body");
-        VBox inner = new VBox(preview, body);
+        VBox inner = new VBox(art, body);
 
         Card card = new Card(inner).interactive();
         card.getStyleClass().add("store-tile");
@@ -707,7 +731,7 @@ public class StorePage {
         card.setMaxWidth(TILE_W);
         card.setCursor(javafx.scene.Cursor.HAND);
         card.setFocusTraversable(true);
-        card.setAccessibleText(cape.name + ", " + state.getText().toLowerCase());
+        card.setAccessibleText(cape.name + ", " + stateText);
 
         Runnable pick = () -> {
             if (cape.id.equals(featuredId)) return;
@@ -717,6 +741,17 @@ public class StorePage {
             featuredDetails.setOpacity(0);
             Motion.animate(featuredDetails.opacityProperty(), 1.0, Motion.PANEL);
         };
+        plus.setOnAction(e -> pick.run());
+        buyBtn.setOnAction(e -> {
+            if (equipped) pick.run();
+            else if (owned) equip(cape.id);
+            else if (!astro.isSignedIn()) navigate.accept(NavPage.ACCOUNTS);
+            else buy(cape);
+        });
+        buyBtn.setAccessibleText(equipped ? "View " + cape.name
+                : owned ? "Equip " + cape.name
+                : cape.priceCents <= 0 ? "Get " + cape.name + " free"
+                : "Buy " + cape.name + " for " + cape.priceLabel());
         card.setOnMouseClicked(e -> pick.run());
         card.setOnKeyPressed(e -> {
             if (e.getCode() == KeyCode.ENTER || e.getCode() == KeyCode.SPACE) pick.run();
@@ -724,11 +759,81 @@ public class StorePage {
         return card;
     }
 
+    /** Corner ribbon: pink for limited, teal for free-and-not-owned; null when neither applies. */
+    private static Label ribbonFor(CapeItem item, boolean owned, boolean equipped) {
+        if (equipped) return null;
+        if (item.limited) {
+            Label r = new Label("LIMITED");
+            r.getStyleClass().addAll("store-ribbon", "store-ribbon-hot");
+            return r;
+        }
+        if (!owned && item.priceCents <= 0) {
+            Label r = new Label("FREE");
+            r.getStyleClass().addAll("store-ribbon", "store-ribbon-free");
+            return r;
+        }
+        return null;
+    }
+
+    /** Small round "+" quick-action button (top-left of the art, like the reference cards). */
+    private static Button plusButton(String accessible) {
+        Button b = new Button("+");
+        b.getStyleClass().add("store-tile-plus");
+        b.setAccessibleText(accessible);
+        b.setFocusTraversable(false);
+        b.setOnMouseClicked(e -> e.consume()); // the tile underneath owns the click
+        return b;
+    }
+
+    /** Left side of a tile footer: big price + gold coin, or the Owned/Equipped word in colour. */
+    private static HBox priceLeft(CapeItem item, boolean owned, boolean equipped) {
+        Label text;
+        if (equipped) {
+            text = new Label("Equipped");
+            text.getStyleClass().addAll("store-tile-price", "store-tile-eq");
+            return new HBox(text);
+        }
+        if (owned) {
+            text = new Label("Owned");
+            text.getStyleClass().addAll("store-tile-price", "store-tile-owned");
+            return new HBox(text);
+        }
+        if (item.priceCents <= 0) {
+            text = new Label("Free");
+            text.getStyleClass().addAll("store-tile-price", "store-tile-owned");
+            return new HBox(text);
+        }
+        text = new Label(String.format(java.util.Locale.ROOT, "%.2f", item.priceCents / 100.0));
+        text.getStyleClass().add("store-tile-price");
+        Region coin = new Region();
+        coin.getStyleClass().add("store-coin");
+        HBox left = new HBox(6, text, coin);
+        left.setAlignment(Pos.CENTER_LEFT);
+        return left;
+    }
+
+    /** The violet footer button: a shopping bag while unowned, an arrow once owned/equipped. */
+    private static Button tileButton(boolean owned, boolean equipped) {
+        Button b = new Button();
+        b.getStyleClass().add("store-buy-btn");
+        b.setFocusTraversable(false);
+        b.setOnMouseClicked(e -> e.consume()); // the tile underneath owns the click
+        if (!owned && !equipped) {
+            SVGPath bag = IconRegistry.icon(NavPage.STORE);
+            bag.setScaleX(0.62);
+            bag.setScaleY(0.62);
+            b.setGraphic(bag);
+        } else {
+            b.setText("\u2192");
+        }
+        return b;
+    }
+
     private void renderThemes() {
         if (themesLoading) {
             FlowPane sk = new FlowPane();
             sk.getStyleClass().add("gap-12");
-            for (int i = 0; i < 4; i++) sk.getChildren().add(Skeleton.block(TILE_W, 150));
+            for (int i = 0; i < 4; i++) sk.getChildren().add(Skeleton.block(TILE_W, 262));
             themeBody.getChildren().setAll(sk);
             return;
         }
@@ -743,7 +848,7 @@ public class StorePage {
         }
         buildThemeChips();
         fillThemeGrid();
-        themeBody.getChildren().setAll(themeChips, themeScroll);
+        themeBody.getChildren().setAll(themeScroll);
     }
 
     /** Category chips with counts. Only categories that actually have items are shown. */
@@ -775,9 +880,20 @@ public class StorePage {
         }
     }
 
-    /** Background tile: no "Equip" here (backgrounds aren't worn) — buy it, or jump to Labs to pick it. */
+    /** Background tile: same reference-card layout as the capes. No "Equip" here (backgrounds
+     *  aren't worn) — the button buys it, or jumps to Labs to pick it once owned. */
     private Card themeTile(CapeItem theme) {
         boolean owned = wardrobe.owned.contains(theme.id);
+
+        Runnable act = () -> {
+            if (owned) {
+                setStatus(theme.name + " is on your account — pick it on the Astro Labs page.");
+            } else if (!astro.isSignedIn()) {
+                navigate.accept(NavPage.ACCOUNTS);
+            } else {
+                buy(theme);
+            }
+        };
 
         // Gradient underneath (shown while the picture decodes or when there is none); the bundled
         // /images/themes/<slug>.jpg on top, falling back to the server's preview URL.
@@ -795,16 +911,48 @@ public class StorePage {
         artClip.setArcHeight(30);
         art.setClip(artClip);
 
+        Label ribbon = ribbonFor(theme, owned, false);
+        if (ribbon != null) {
+            StackPane.setAlignment(ribbon, Pos.TOP_RIGHT);
+            StackPane.setMargin(ribbon, new Insets(0, 10, 0, 0));
+            art.getChildren().add(ribbon);
+        }
+        Button plus = plusButton(theme.name + (owned ? ": pick it on the Astro Labs page" : ": buy"));
+        plus.setOnAction(e -> act.run());
+        StackPane.setAlignment(plus, Pos.TOP_LEFT);
+        StackPane.setMargin(plus, new Insets(10, 0, 0, 10));
+        art.getChildren().add(plus);
+
         Label name = new Label(theme.name);
         name.getStyleClass().add("store-tile-name");
         name.setTextOverrun(OverrunStyle.ELLIPSIS);
         name.setMaxWidth(Double.MAX_VALUE);
+        HBox.setHgrow(name, Priority.ALWAYS);
+        ThemeArt.Category cat = ThemeArt.categoryOf(theme.id, theme.name);
+        Label meta = new Label(cat != null ? cat.label : "");
+        meta.getStyleClass().add("store-tile-meta");
+        HBox nameRow = new HBox(8, name, meta);
+        nameRow.setAlignment(Pos.CENTER_LEFT);
 
-        Label state = new Label(owned ? "Owned" : theme.priceCents <= 0 ? "Free" : theme.priceLabel().toUpperCase());
-        state.getStyleClass().addAll("av-chip", owned ? "store-chip-ice" : "store-chip-price");
-        FlowPane chips = new FlowPane(6, 6, state);
+        Label desc = new Label(theme.description != null && !theme.description.isBlank()
+                ? theme.description : "Astro Labs background");
+        desc.getStyleClass().add("store-tile-desc");
+        desc.setWrapText(true);
+        desc.setMaxWidth(Double.MAX_VALUE);
+        desc.setMaxHeight(30);
 
-        VBox body = new VBox(6, name, chips);
+        Button buyBtn = tileButton(owned, false);
+        buyBtn.setOnAction(e -> act.run());
+        buyBtn.setAccessibleText(owned ? theme.name + " is owned — pick it on the Astro Labs page"
+                : theme.priceCents <= 0 ? "Get " + theme.name + " free"
+                : "Buy " + theme.name + " for " + theme.priceLabel());
+        Region spacer = new Region();
+        HBox.setHgrow(spacer, Priority.ALWAYS);
+        HBox footer = new HBox(8, priceLeft(theme, owned, false), spacer, buyBtn);
+        footer.setAlignment(Pos.CENTER_LEFT);
+        VBox.setMargin(footer, new Insets(3, 0, 0, 0));
+
+        VBox body = new VBox(5, nameRow, desc, footer);
         body.getStyleClass().add("store-tile-body");
         VBox inner = new VBox(art, body);
 
@@ -818,15 +966,6 @@ public class StorePage {
         card.setAccessibleText(theme.name + ", " + (owned ? "owned, pick it on the Astro Labs page"
                 : theme.priceLabel() + ", not owned"));
 
-        Runnable act = () -> {
-            if (owned) {
-                setStatus(theme.name + " is on your account — pick it on the Astro Labs page.");
-            } else if (!astro.isSignedIn()) {
-                navigate.accept(NavPage.ACCOUNTS);
-            } else {
-                buy(theme);
-            }
-        };
         card.setOnMouseClicked(e -> act.run());
         card.setOnKeyPressed(e -> {
             if (e.getCode() == KeyCode.ENTER || e.getCode() == KeyCode.SPACE) act.run();

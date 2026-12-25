@@ -852,7 +852,7 @@ public class HomePage {
             // of the stylesheet's gradient parsing — this project has a history of linear-gradient
             // rules JavaFX silently fails to parse, which is exactly what happened to the CSS version
             // of this fade (no visible dissolve at all, just the raw image to a hard edge).
-            javafx.scene.paint.Color cardBg = javafx.scene.paint.Color.web("#181426");
+            javafx.scene.paint.Color cardBg = javafx.scene.paint.Color.web("#281d49");
             javafx.scene.paint.LinearGradient fadeGradient = new javafx.scene.paint.LinearGradient(
                     0, 0, 1, 0, true, javafx.scene.paint.CycleMethod.NO_CYCLE,
                     new javafx.scene.paint.Stop(0.00, javafx.scene.paint.Color.TRANSPARENT),

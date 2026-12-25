@@ -171,7 +171,7 @@ public class SkinsPanel extends VBox {
         StackPane box = new StackPane(iv);
         box.setPadding(new Insets(8));
         box.setStyle("-fx-background-color: linear-gradient(to bottom, rgba(139,92,246,0.14), rgba(0,0,0,0.38)); "
-                + "-fx-background-radius: 0; -fx-border-color: rgba(236,232,225,0.10); -fx-border-radius: 0;");
+                + "-fx-background-radius: 0; ");
         return box;
     }
 
