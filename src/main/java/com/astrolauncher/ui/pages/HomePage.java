@@ -1042,7 +1042,7 @@ public class HomePage {
         StackPane art = new StackPane();
         art.setMinHeight(150);
         art.setPrefHeight(150);
-        Image img = loadClasspathImage("/images/about-hero.png");
+        Image img = loadClasspathImage("/images/themes/castle-daybreak.jpg");
         if (img != null) {
             ImageView iv = new ImageView(img);
             iv.setPreserveRatio(false);
