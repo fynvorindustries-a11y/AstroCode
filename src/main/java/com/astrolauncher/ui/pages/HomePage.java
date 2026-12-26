@@ -599,6 +599,7 @@ public class HomePage {
 
         Region dot = new Region();
         dot.getStyleClass().add("home-quick-dot");
+        dot.setMaxSize(10, 10); // a plain Region's max size is unbounded: without this the StackPane stretches the dot over the whole card
         StackPane.setAlignment(dot, Pos.TOP_RIGHT);
         StackPane.setMargin(dot, new Insets(12, 12, 0, 0));
         dot.setVisible(false);

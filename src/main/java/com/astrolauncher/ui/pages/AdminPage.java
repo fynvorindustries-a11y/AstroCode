@@ -265,8 +265,10 @@ public class AdminPage {
         toolbar.setAlignment(Pos.CENTER_LEFT);
 
         prevBtn = smallBtn("Previous");
+        prevBtn.setDisable(true);
         prevBtn.setOnAction(e -> { if (page > 0) { page--; loadAccounts(); } });
         nextBtn = smallBtn("Next");
+        nextBtn.setDisable(true);
         nextBtn.setOnAction(e -> { page++; loadAccounts(); });
         pageInfo.getStyleClass().add("admin-meta");
         pageCount.getStyleClass().add("admin-meta");
@@ -357,6 +359,7 @@ public class AdminPage {
         StackPane avatar = new StackPane();
         avatar.setPrefSize(38, 38);
         avatar.setMinSize(38, 38);
+        avatar.setMaxSize(38, 38);
         avatar.setStyle("-fx-background-radius: 19; -fx-background-color: "
                 + (u.premium ? "linear-gradient(to bottom right, #8a5a12, #f0b94a)"
                         : u.disabled ? "#3d1420"
@@ -754,6 +757,7 @@ public class AdminPage {
         StackPane thumb = new StackPane();
         thumb.setPrefSize(120, 68);
         thumb.setMinSize(120, 68);
+        thumb.setMaxSize(120, 68);
         thumb.getStyleClass().add("admin-thumb");
         Rectangle clip = new Rectangle(120, 68);
         clip.setArcWidth(20);
@@ -1036,6 +1040,15 @@ public class AdminPage {
         Throwable t = err;
         while (t instanceof java.util.concurrent.CompletionException && t.getCause() != null) {
             t = t.getCause();
+        }
+        if (t instanceof StoreApi.StoreException se) {
+            if (se.status == 404) {
+                return "the server does not have the admin tools yet — it needs the admin endpoints "
+                        + "(the contract is documented in StoreApi)";
+            }
+            if (se.status == 403) {
+                return "the server says this account is not an admin";
+            }
         }
         String m = t == null ? null : t.getMessage();
         return m != null && !m.isBlank() ? m : (t == null ? "Unknown error" : t.getClass().getSimpleName());
