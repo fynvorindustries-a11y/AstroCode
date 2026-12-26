@@ -1636,6 +1636,13 @@ public class HomePage {
         return new Card(content);
     }
 
+    /** Runs the action with the node's width now and every time its width changes. */
+    private void followWidth(Region node, java.util.function.DoubleConsumer action) {
+        Runnable run = () -> action.accept(node.getWidth());
+        node.widthProperty().addListener(o -> run.run());
+        run.run();
+    }
+
     private static final String HOST_URL = "https://www.astrixhostings.xyz/";
     private static final String HOST_PANEL_URL = "https://panel.astrixhostings.xyz/";
 

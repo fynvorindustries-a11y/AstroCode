@@ -70,6 +70,11 @@ public final class IconRegistry {
         return build("M12 4.2 A7.8 7.8 0 1 1 11.99 4.2 Z M12 7.6 V12 L15.2 13.8");
     }
 
+    /** Circular arrow (refresh the store). */
+    public static SVGPath refresh() {
+        return build("M19.2 13.5 A7.2 7.2 0 1 1 18.4 8.6 M18.4 4.8 V8.6 H22.2");
+    }
+
     /** Isometric box (installed mods, version pill). */
     public static SVGPath cube() {
         return build("M12 3 L20 7.5 V16.5 L12 21 L4 16.5 V7.5 Z M4 7.5 L12 12 L20 7.5 M12 12 V21");
