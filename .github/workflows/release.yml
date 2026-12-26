@@ -42,6 +42,7 @@ permissions:
 env:
   LAUNCHER_REPO: fynvorindustries-a11y/AstroLauncher
   APP_NAME: ASTRO
+  ASSET_NAME: AstroLauncher
   MAIN_CLASS: com.astrolauncher.Main
 
 jobs:
@@ -125,7 +126,7 @@ jobs:
           fi
 
       - name: Full download for fresh installs (also the fallback)
-        run: 7z a -tzip -mx=7 "$APP_NAME-$VERSION-win.zip" "./dist/$APP_NAME" > /dev/null
+        run: 7z a -tzip -mx=7 "$ASSET_NAME-$VERSION-win.zip" "./dist/$APP_NAME" > /dev/null
 
       - name: Make the installer (Setup.exe) - branded wizard, Start menu and desktop shortcut
         continue-on-error: true
@@ -136,7 +137,7 @@ jobs:
           ISCC="/c/Program Files (x86)/Inno Setup 6/ISCC.exe"
           test -f "$ISCC" || { echo "::error::Inno Setup is not available on this runner"; exit 1; }
           MSYS_NO_PATHCONV=1 "$ISCC" "/DAppVersion=$VERSION" "/DSourceDir=$(cygpath -w "$PWD/dist/$APP_NAME")" "/Qp" installer/ASTRO.iss
-          mv installer-out/ASTRO-Setup.exe "$APP_NAME-Setup-$VERSION.exe"
+          mv installer-out/AstroLauncher-Setup.exe "$ASSET_NAME-Setup-$VERSION.exe"
           echo "HAVE_SETUP=1" >> "$GITHUB_ENV"
 
       - name: Get the previous manifest (what the last release shipped)
@@ -156,7 +157,7 @@ jobs:
           else
             RANGE=(-n 20)
           fi
-          { echo "ASTRO $VERSION"; echo; git log --pretty='- %s' "${RANGE[@]}"; } > notes.md
+          { echo "Astro Launcher $VERSION"; echo; git log --pretty='- %s' "${RANGE[@]}"; } > notes.md
 
       - name: Find which files changed, pack them and sign the manifest
         env:
@@ -164,7 +165,7 @@ jobs:
         run: |
           GEN=$(find src -name ReleaseGenerator.java | head -1)
           ARGS=(--image "dist/$APP_NAME" --version "$VERSION" --launcher "$APP_NAME.exe" --out release-out \
-                --key-env UPDATE_SIGNING_KEY --key-id k1 --notes notes.md --app "$APP_NAME")
+                --key-env UPDATE_SIGNING_KEY --key-id k1 --notes notes.md --app "Astro Launcher")
           if [ "${HAVE_PREV:-}" = "1" ]; then ARGS+=(--previous-manifest prev-manifest.json); fi
           java "$GEN" "${ARGS[@]}"
           { echo '### Files changed since the previous release'; echo '```'; cat release-out/release-report.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
@@ -198,7 +199,7 @@ jobs:
           GH_TOKEN: ${{ secrets.RELEASE_TOKEN }}
         run: |
           # Draft first, then publish: an installed launcher never sees a release whose files are still uploading.
-          FILES=(release-out/payload.pack release-out/update-manifest.json release-out/update-manifest.json.sig "$APP_NAME-$VERSION-win.zip")
-          if [ "${HAVE_SETUP:-}" = "1" ]; then FILES+=("$APP_NAME-Setup-$VERSION.exe"); fi
-          gh release create "$VERSION" --repo "$LAUNCHER_REPO" --draft --title "ASTRO $VERSION" --notes-file notes.md "${FILES[@]}"
+          FILES=(release-out/payload.pack release-out/update-manifest.json release-out/update-manifest.json.sig "$ASSET_NAME-$VERSION-win.zip")
+          if [ "${HAVE_SETUP:-}" = "1" ]; then FILES+=("$ASSET_NAME-Setup-$VERSION.exe"); fi
+          gh release create "$VERSION" --repo "$LAUNCHER_REPO" --draft --title "Astro Launcher $VERSION" --notes-file notes.md "${FILES[@]}"
           gh release edit "$VERSION" --repo "$LAUNCHER_REPO" --draft=false --latest

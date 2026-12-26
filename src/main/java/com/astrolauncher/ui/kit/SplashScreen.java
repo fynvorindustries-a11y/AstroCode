@@ -47,7 +47,7 @@ import java.util.Random;
 /**
  * The launcher's boot splash. The pixel-world art fills the screen under a slow push-in, stars
  * twinkle over it, and a zodiac ring turns slowly behind the player's character on the right. On
- * the left the logo pops in, the "ASTRO" wordmark types itself out, and a glowing progress bar
+ * the left the logo pops in, the "Astro" wordmark types itself out, and a glowing progress bar
  * with a status line and a rotating tip runs for the hold. Held on screen for at least 5 seconds
  * in total, then everything fades out together and removes itself. Nothing outside this class
  * needs to know how it works — {@link #playIntro} runs the sequence and calls back when done.
@@ -246,7 +246,7 @@ public final class SplashScreen extends StackPane {
 
         HBox lettersRow = new HBox(4);
         lettersRow.setAlignment(Pos.CENTER_LEFT);
-        for (char c : "ASTRO".toCharArray()) {
+        for (char c : "Astro".toCharArray()) {
             Text t = new Text(String.valueOf(c));
             t.getStyleClass().add("splash-wordmark");
             t.setOpacity(0);

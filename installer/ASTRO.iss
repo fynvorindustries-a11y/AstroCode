@@ -1,10 +1,13 @@
-; ASTRO installer (Inno Setup 6). Built automatically by .github/workflows/release.yml on every release,
+; Astro Launcher installer (Inno Setup 6). Built automatically by .github/workflows/release.yml on every release,
 ; or by hand:  ISCC installer\ASTRO.iss /DAppVersion=5.1.7 /DSourceDir=C:\path\to\dist\ASTRO
 ;
 ; Do not change these without reading RELEASING.md, or self-updating stops working:
 ;   PrivilegesRequired=lowest            -> per-user install, no admin prompt
 ;   DefaultDirName={localappdata}\ASTRO  -> a folder the updater is allowed to write to
 ;   AppId                                -> must never change (it is how Windows knows a new Setup is the same app)
+;   The display name below is "Astro Launcher", but the exe and install folder keep the ASTRO name on
+;   purpose: renaming them would break self-updates from older installs (the old launcher verifies
+;   ASTRO.exe exists in its folder before applying an update).
 
 #ifndef AppVersion
   #define AppVersion "5.1.0"
@@ -12,7 +15,7 @@
 #ifndef SourceDir
   #define SourceDir "..\dist\ASTRO"
 #endif
-#define AppName "ASTRO"
+#define AppName "Astro Launcher"
 #define AppExe  "ASTRO.exe"
 
 [Setup]
@@ -23,10 +26,10 @@ AppVerName={#AppName} {#AppVersion}
 AppPublisher=Fynvor Industries
 VersionInfoVersion={#AppVersion}
 VersionInfoCompany=Fynvor Industries
-VersionInfoDescription=ASTRO Setup
-VersionInfoProductName=ASTRO
+VersionInfoDescription=Astro Launcher Setup
+VersionInfoProductName=Astro Launcher
 DefaultDirName={localappdata}\ASTRO
-DefaultGroupName=ASTRO
+DefaultGroupName=Astro Launcher
 DisableDirPage=yes
 DisableProgramGroupPage=yes
 DisableReadyPage=yes
@@ -34,7 +37,7 @@ PrivilegesRequired=lowest
 ArchitecturesAllowed=x64
 ArchitecturesInstallIn64BitMode=x64
 OutputDir=..\installer-out
-OutputBaseFilename=ASTRO-Setup
+OutputBaseFilename=AstroLauncher-Setup
 SetupIconFile=..\src\main\resources\icons\app-icon.ico
 UninstallDisplayIcon={app}\{#AppExe}
 UninstallDisplayName={#AppName}
@@ -54,11 +57,11 @@ SetupLogging=no
 Name: "english"; MessagesFile: "compiler:Default.isl"
 
 [Messages]
-WelcomeLabel1=Welcome to ASTRO
-WelcomeLabel2=ASTRO is a fast, good-looking Minecraft launcher.%n%nThis installs it for your account only, with no administrator rights. It keeps itself up to date, so you only ever need to run this once.%n%nClick Next to continue.
+WelcomeLabel1=Welcome to Astro Launcher
+WelcomeLabel2=Astro Launcher is a fast, good-looking Minecraft launcher.%n%nThis installs it for your account only, with no administrator rights. It keeps itself up to date, so you only ever need to run this once.%n%nClick Next to continue.
 SelectTasksLabel2=Choose the shortcuts you would like.
 FinishedHeadingLabel=You're all set
-FinishedLabel=ASTRO has been installed on your computer. It will keep itself up to date from now on.
+FinishedLabel=Astro Launcher has been installed on your computer. It will keep itself up to date from now on.
 
 [Tasks]
 Name: "desktopicon"; Description: "Create a &desktop shortcut"; GroupDescription: "Shortcuts:"
@@ -68,11 +71,11 @@ Name: "desktopicon"; Description: "Create a &desktop shortcut"; GroupDescription
 Source: "{#SourceDir}\*"; DestDir: "{app}"; Flags: recursesubdirs createallsubdirs ignoreversion
 
 [Icons]
-Name: "{autoprograms}\ASTRO"; Filename: "{app}\{#AppExe}"
-Name: "{autodesktop}\ASTRO"; Filename: "{app}\{#AppExe}"; Tasks: desktopicon
+Name: "{autoprograms}\Astro Launcher"; Filename: "{app}\{#AppExe}"
+Name: "{autodesktop}\Astro Launcher"; Filename: "{app}\{#AppExe}"; Tasks: desktopicon
 
 [Run]
-Filename: "{app}\{#AppExe}"; Description: "Launch ASTRO"; Flags: nowait postinstall skipifsilent
+Filename: "{app}\{#AppExe}"; Description: "Launch Astro Launcher"; Flags: nowait postinstall skipifsilent
 
 [UninstallDelete]
 ; Files added later by self-updates were not installed by Setup, so remove the whole install folder.

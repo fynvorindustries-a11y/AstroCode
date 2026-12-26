@@ -48,7 +48,7 @@ public final class ReleaseGenerator {
         String launcher = req(a, "launcher");
         Path out = Path.of(req(a, "out"));
         String keyId = req(a, "key-id");
-        String app = a.containsKey("app") ? a.get("app").get(0) : "ASTRO";
+        String app = a.containsKey("app") ? a.get("app").get(0) : "Astro Launcher";
         if (!version.matches("\\d{1,6}\\.\\d{1,6}\\.\\d{1,6}")) throw new IllegalArgumentException("version must be MAJOR.MINOR.PATCH (no 'v')");
         if (!Files.isRegularFile(image.resolve(launcher))) throw new IllegalArgumentException("launcher not found in image: " + launcher);
 

@@ -798,7 +798,7 @@ public final class RankUpOverlay extends StackPane {
         left.getStyleClass().add("rankup-footer-text");
         Region spring = new Region();
         HBox.setHgrow(spring, Priority.ALWAYS);
-        Label right = new Label("ASTRO");
+        Label right = new Label("Astro Launcher");
         right.getStyleClass().add("rankup-footer-text");
         HBox footer = new HBox(left, spring, right);
         footer.getStyleClass().add("rankup-footer");
