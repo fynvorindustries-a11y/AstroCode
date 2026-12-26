@@ -634,3 +634,409 @@
     -fx-border-color: transparent; -fx-border-width: 0;
     -fx-effect: dropshadow(gaussian, rgba(0,0,0,0.32), 18, 0.2, 0, 6);
 }
+
+/* ── Reference dashboard (Home) + rank chart (Ranks) + top bar ─────────────────
+   Borderless: cards separate by surface and shadow, never outlines. */
+
+.av-topbar {
+    -fx-background-color: #120d21;
+    -fx-padding: 10 16 10 16;
+    -fx-effect: dropshadow(gaussian, rgba(0,0,0,0.28), 12, 0.2, 0, 4);
+}
+.av-top-search {
+    -fx-background-color: #1b1430;
+    -fx-background-radius: 12;
+    -fx-border-color: transparent; -fx-border-width: 0;
+    -fx-text-fill: #e8e2ff; -fx-prompt-text-fill: #8d81b8;
+    -fx-font-family: Montserrat; -fx-font-size: 13px;
+    -fx-padding: 8 14 8 14;
+    -fx-effect: dropshadow(gaussian, rgba(124,77,255,0.20), 10, 0.3, 0, 2);
+}
+.av-top-search:focused {
+    -fx-background-color: #241a42;
+    -fx-border-color: transparent;
+    -fx-effect: dropshadow(gaussian, rgba(139,92,246,0.45), 14, 0.35, 0, 2);
+}
+.av-top-icon-btn {
+    -fx-background-color: #1b1430;
+    -fx-background-radius: 12;
+    -fx-border-color: transparent; -fx-border-width: 0;
+    -fx-min-width: 38; -fx-min-height: 38; -fx-pref-width: 38; -fx-pref-height: 38;
+    -fx-padding: 0;
+    -fx-cursor: hand;
+}
+.av-top-icon-btn:hover { -fx-background-color: #2a1e4d; }
+
+/* Home hero (now a rounded card) */
+.home-stage {
+    -fx-background-radius: 18;
+    -fx-effect: dropshadow(gaussian, rgba(0,0,0,0.38), 22, 0.2, 0, 8);
+}
+.home-welcome-pill {
+    -fx-background-color: rgba(124,77,255,0.30);
+    -fx-background-radius: 999;
+    -fx-text-fill: #ece6ff;
+    -fx-font-family: Montserrat; -fx-font-size: 13px; -fx-font-weight: bold;
+    -fx-padding: 5 14 6 14;
+    -fx-effect: dropshadow(gaussian, rgba(0,0,0,0.25), 8, 0.3, 0, 2);
+}
+.home-title {
+    -fx-font-family: "Astro Display";
+    -fx-font-size: 44px;
+    -fx-text-fill: #ffffff;
+}
+.home-hero-sub {
+    -fx-text-fill: #d3c9ef;
+    -fx-font-family: Montserrat; -fx-font-size: 15px;
+}
+.home-launch {
+    -fx-background-color: linear-gradient(to right, #8b5cf6, #c026d3);
+    -fx-background-radius: 14;
+    -fx-border-color: transparent; -fx-border-width: 0;
+    -fx-text-fill: #ffffff;
+    -fx-font-family: Montserrat; -fx-font-size: 15px; -fx-font-weight: bold;
+    -fx-padding: 14 26 14 26;
+    -fx-cursor: hand;
+    -fx-effect: dropshadow(gaussian, rgba(139,92,246,0.45), 20, 0.35, 0, 6);
+}
+.home-launch:hover {
+    -fx-background-color: linear-gradient(to right, #9d6bff, #d236e8);
+}
+.home-launch-icon { -fx-fill: #ffffff; }
+.home-launch-chevron {
+    -fx-background-color: rgba(23,16,41,0.85);
+    -fx-background-radius: 14;
+    -fx-border-color: transparent; -fx-border-width: 0;
+    -fx-min-width: 52; -fx-min-height: 52; -fx-pref-width: 52; -fx-pref-height: 52;
+    -fx-padding: 0;
+    -fx-cursor: hand;
+    -fx-effect: dropshadow(gaussian, rgba(0,0,0,0.30), 12, 0.25, 0, 4);
+}
+.home-launch-chevron:hover { -fx-background-color: rgba(42,30,77,0.92); }
+.home-lastplayed {
+    -fx-background-color: rgba(20,14,37,0.80);
+    -fx-background-radius: 14;
+    -fx-padding: 8 16 8 12;
+    -fx-effect: dropshadow(gaussian, rgba(0,0,0,0.30), 12, 0.25, 0, 4);
+}
+.home-lastplayed-caption {
+    -fx-text-fill: #a79bd2;
+    -fx-font-family: Montserrat; -fx-font-size: 11px;
+}
+.home-lastplayed-value {
+    -fx-text-fill: #ffffff;
+    -fx-font-family: Montserrat; -fx-font-size: 14px; -fx-font-weight: bold;
+}
+.home-version-pill {
+    -fx-background-color: rgba(20,14,37,0.80);
+    -fx-background-radius: 999;
+    -fx-border-color: transparent; -fx-border-width: 0;
+    -fx-padding: 8 16 8 16;
+    -fx-cursor: hand;
+    -fx-effect: dropshadow(gaussian, rgba(0,0,0,0.30), 12, 0.25, 0, 4);
+}
+.home-version-pill:hover { -fx-background-color: rgba(42,30,77,0.90); }
+.home-version-pill-text {
+    -fx-text-fill: #ffffff;
+    -fx-font-family: Montserrat; -fx-font-size: 13px; -fx-font-weight: bold;
+}
+
+/* Home cards */
+.home-card-head {
+    -fx-text-fill: #ffffff;
+    -fx-font-family: Montserrat; -fx-font-size: 16px; -fx-font-weight: bold;
+}
+.home-view-all {
+    -fx-text-fill: #b79cff;
+    -fx-font-family: Montserrat; -fx-font-size: 12.5px; -fx-font-weight: bold;
+}
+.home-view-all:hover { -fx-text-fill: #d9ccff; }
+.home-wide-card .av-card, .home-stats-card .av-card {
+    -fx-background-color: linear-gradient(to bottom right, rgba(124,77,255,0.20), rgba(124,77,255,0.03) 48%, rgba(224,92,240,0.08)), #171227;
+    -fx-background-insets: 0; -fx-background-radius: 18;
+    -fx-border-color: transparent; -fx-border-width: 0;
+    -fx-effect: dropshadow(gaussian, rgba(0,0,0,0.34), 18, 0.2, 0, 6);
+}
+.home-stat-value {
+    -fx-text-fill: #ffffff;
+    -fx-font-family: Montserrat; -fx-font-size: 21px; -fx-font-weight: bold;
+}
+.home-stat-caption {
+    -fx-text-fill: #a79bd2;
+    -fx-font-family: Montserrat; -fx-font-size: 12px;
+}
+.home-quick .av-card {
+    -fx-background-color: #171227;
+    -fx-background-insets: 0; -fx-background-radius: 18;
+    -fx-border-color: transparent; -fx-border-width: 0;
+    -fx-effect: dropshadow(gaussian, rgba(0,0,0,0.34), 18, 0.2, 0, 6);
+}
+.home-quick-iconbg {
+    -fx-background-color: linear-gradient(to bottom right, rgba(124,77,255,0.30), rgba(124,77,255,0.05) 55%, rgba(224,92,240,0.14));
+}
+.home-quick-bigicon .nav-icon { -fx-fill: rgba(199,181,255,0.60); }
+.home-quick-bigicon { -fx-effect: dropshadow(gaussian, rgba(139,92,246,0.50), 22, 0.4, 0, 4); }
+.home-quick-dot {
+    -fx-background-color: #3ddc84;
+    -fx-background-radius: 999;
+    -fx-min-width: 10; -fx-min-height: 10; -fx-pref-width: 10; -fx-pref-height: 10;
+    -fx-effect: dropshadow(gaussian, rgba(61,220,132,0.75), 8, 0.4, 0, 0);
+}
+.home-quick-btn {
+    -fx-background-color: linear-gradient(to right, #8b5cf6, #c026d3);
+    -fx-background-radius: 999;
+    -fx-border-color: transparent; -fx-border-width: 0;
+    -fx-text-fill: #ffffff;
+    -fx-font-family: Montserrat; -fx-font-size: 12.5px; -fx-font-weight: bold;
+    -fx-padding: 7 14 8 14;
+    -fx-cursor: hand;
+    -fx-effect: dropshadow(gaussian, rgba(139,92,246,0.40), 12, 0.35, 0, 4);
+}
+.home-quick-btn:hover { -fx-background-color: linear-gradient(to right, #9d6bff, #d236e8); }
+.home-quick-hint {
+    -fx-text-fill: #cdc2ec;
+    -fx-font-family: Montserrat; -fx-font-size: 13px;
+}
+.home-rank-track {
+    -fx-background-color: rgba(255,255,255,0.09);
+    -fx-background-radius: 4;
+}
+.home-continue-chip {
+    -fx-background-color: rgba(13,9,24,0.72);
+    -fx-background-radius: 8;
+    -fx-text-fill: #ffffff;
+    -fx-font-family: Montserrat; -fx-font-size: 11px; -fx-font-weight: bold;
+    -fx-padding: 3 8 4 8;
+}
+.home-continue-title {
+    -fx-text-fill: #ffffff;
+    -fx-font-family: Montserrat; -fx-font-size: 17px; -fx-font-weight: bold;
+}
+.home-continue-sub {
+    -fx-text-fill: #a79bd2;
+    -fx-font-family: Montserrat; -fx-font-size: 13px;
+}
+.home-continue-head-icon { -fx-fill: #b79cff; }
+.home-continue-play-icon { -fx-fill: #ffffff; }
+.home-icon-btn {
+    -fx-background-color: rgba(124,77,255,0.14);
+    -fx-background-radius: 10;
+    -fx-border-color: transparent; -fx-border-width: 0;
+    -fx-min-width: 34; -fx-min-height: 30;
+    -fx-padding: 4 8 4 8;
+    -fx-cursor: hand;
+}
+.home-icon-btn:hover { -fx-background-color: rgba(124,77,255,0.24); }
+.home-rankcard-name {
+    -fx-text-fill: #ffffff;
+    -fx-font-family: Montserrat; -fx-font-size: 18px; -fx-font-weight: bold;
+}
+.home-rankcard-ap {
+    -fx-text-fill: #b79cff;
+    -fx-font-family: Montserrat; -fx-font-size: 13px; -fx-font-weight: bold;
+}
+.home-rankcard-hint {
+    -fx-text-fill: #a79bd2;
+    -fx-font-family: Montserrat; -fx-font-size: 12.5px;
+}
+.home-news-title {
+    -fx-text-fill: #ffffff;
+    -fx-font-family: Montserrat; -fx-font-size: 16px; -fx-font-weight: bold;
+}
+.home-news-body {
+    -fx-text-fill: #cdc2ec;
+    -fx-font-family: Montserrat; -fx-font-size: 12.5px;
+}
+.home-news-foot {
+    -fx-text-fill: #a79bd2;
+    -fx-font-family: Montserrat; -fx-font-size: 11.5px;
+}
+.home-activity-icon {
+    -fx-background-color: rgba(124,77,255,0.16);
+    -fx-background-radius: 999;
+}
+.home-activity-title {
+    -fx-text-fill: #ffffff;
+    -fx-font-family: Montserrat; -fx-font-size: 13px; -fx-font-weight: bold;
+}
+.home-activity-sub {
+    -fx-text-fill: #a79bd2;
+    -fx-font-family: Montserrat; -fx-font-size: 12px;
+}
+.home-activity-when {
+    -fx-text-fill: #857baf;
+    -fx-font-family: Montserrat; -fx-font-size: 11px;
+}
+.home-activity-empty {
+    -fx-text-fill: #a79bd2;
+    -fx-font-family: Montserrat; -fx-font-size: 13px;
+}
+.home-activity-glyph-fill { -fx-fill: #b79cff; }
+.home-labs-icon {
+    -fx-background-color: rgba(124,77,255,0.18);
+    -fx-background-radius: 999;
+}
+.home-labs-title {
+    -fx-text-fill: #ffffff;
+    -fx-font-family: Montserrat; -fx-font-size: 15.5px; -fx-font-weight: bold;
+}
+.home-labs-sub {
+    -fx-text-fill: #a79bd2;
+    -fx-font-family: Montserrat; -fx-font-size: 12.5px;
+}
+.home-labs-arrow {
+    -fx-text-fill: #ffffff;
+    -fx-font-size: 16px; -fx-font-weight: bold;
+}
+.home-labs-arrow-circle {
+    -fx-background-color: linear-gradient(to right, #8b5cf6, #c026d3);
+    -fx-background-radius: 999;
+}
+
+/* Ranks page */
+.rank-brand {
+    -fx-font-family: "Astro Display";
+    -fx-font-size: 20px; -fx-font-weight: bold;
+    -fx-text-fill: #ffffff;
+}
+.rank-brand-divider {
+    -fx-background-color: rgba(255,255,255,0.12);
+    -fx-pref-width: 1; -fx-pref-height: 34;
+}
+.rank-page-title {
+    -fx-font-family: "Astro Display";
+    -fx-font-size: 30px;
+    -fx-text-fill: #f5f2ff;
+}
+.rank-page-sub {
+    -fx-text-fill: #a79bd2;
+    -fx-font-family: Montserrat; -fx-font-size: 13px;
+}
+.rank-summary-card .av-card {
+    -fx-background-color: linear-gradient(to right, rgba(124,77,255,0.22), rgba(224,92,240,0.07) 70%), #171227;
+    -fx-background-insets: 0; -fx-background-radius: 18;
+    -fx-border-color: transparent; -fx-border-width: 0;
+    -fx-effect: dropshadow(gaussian, rgba(0,0,0,0.34), 18, 0.2, 0, 6);
+}
+.rank-summary-label {
+    -fx-text-fill: #a79bd2;
+    -fx-font-family: Montserrat; -fx-font-size: 11px; -fx-font-weight: bold;
+}
+.rank-summary-name {
+    -fx-text-fill: #ffffff;
+    -fx-font-family: Montserrat; -fx-font-size: 17px; -fx-font-weight: bold;
+}
+.rank-summary-ap {
+    -fx-text-fill: #f0b94a;
+    -fx-font-family: Montserrat; -fx-font-size: 19px; -fx-font-weight: bold;
+}
+.rank-summary-next {
+    -fx-text-fill: #a79bd2;
+    -fx-font-family: Montserrat; -fx-font-size: 12px;
+}
+.rank-summary-divider {
+    -fx-background-color: rgba(255,255,255,0.10);
+    -fx-pref-width: 1; -fx-pref-height: 34;
+}
+.rank-star-gold { -fx-fill: #f0b94a; }
+.rank-star-dark { -fx-fill: #14100a; }
+.rank-crown-gold { -fx-fill: #f0b94a; }
+.rank-crown-violet { -fx-fill: #b79cff; }
+.rank-tier-card .av-card {
+    -fx-background-color: linear-gradient(to bottom right, rgba(124,77,255,0.13), rgba(124,77,255,0.02) 50%, rgba(255,255,255,0.03)), #171227;
+    -fx-background-insets: 0; -fx-background-radius: 18;
+    -fx-border-color: transparent; -fx-border-width: 0;
+    -fx-effect: dropshadow(gaussian, rgba(0,0,0,0.34), 16, 0.2, 0, 5);
+}
+.rank-tier-name {
+    -fx-text-fill: #f5f2ff;
+    -fx-font-family: Montserrat; -fx-font-size: 16.5px; -fx-font-weight: bold;
+}
+.rank-tier-pill {
+    -fx-background-radius: 999;
+    -fx-font-family: Montserrat; -fx-font-size: 11px; -fx-font-weight: bold;
+    -fx-padding: 3 10 4 10;
+}
+.rank-tier-range {
+    -fx-text-fill: #a79bd2;
+    -fx-font-family: Montserrat; -fx-font-size: 12.5px;
+}
+.rank-ult-label {
+    -fx-font-family: Montserrat; -fx-font-size: 12.5px; -fx-font-weight: bold;
+}
+.rank-titles-strip .av-card {
+    -fx-background-color: linear-gradient(to right, rgba(124,77,255,0.24), rgba(124,77,255,0.06) 55%, rgba(224,92,240,0.10)), #171227;
+    -fx-background-insets: 0; -fx-background-radius: 18;
+    -fx-border-color: transparent; -fx-border-width: 0;
+    -fx-effect: dropshadow(gaussian, rgba(0,0,0,0.34), 18, 0.2, 0, 6);
+}
+.rank-titles-title {
+    -fx-text-fill: #ffffff;
+    -fx-font-family: Montserrat; -fx-font-size: 15px; -fx-font-weight: bold;
+}
+.rank-titles-sub {
+    -fx-text-fill: #a79bd2;
+    -fx-font-family: Montserrat; -fx-font-size: 12px;
+}
+.rank-titles-sep {
+    -fx-background-color: rgba(255,255,255,0.10);
+    -fx-pref-width: 1; -fx-pref-height: 40;
+}
+.rank-title-range {
+    -fx-font-family: Montserrat; -fx-font-size: 12px; -fx-font-weight: bold;
+}
+.rank-title-name {
+    -fx-text-fill: #ffffff;
+    -fx-font-family: Montserrat; -fx-font-size: 14.5px; -fx-font-weight: bold;
+}
+.rank-status {
+    -fx-background-color: rgba(255,255,255,0.06);
+    -fx-background-radius: 999;
+    -fx-text-fill: #cdc2ec;
+    -fx-font-family: Montserrat; -fx-font-size: 11.5px; -fx-font-weight: bold;
+    -fx-padding: 5 14 6 14;
+}
+.rank-status-ok { -fx-text-fill: #7be3a2; -fx-background-color: rgba(52,199,120,0.14); }
+.rank-status-warn { -fx-text-fill: #ffd479; -fx-background-color: rgba(240,185,74,0.14); }
+.rank-ap {
+    -fx-text-fill: #ffffff;
+    -fx-font-family: Montserrat; -fx-font-size: 20px; -fx-font-weight: bold;
+}
+.rank-caption {
+    -fx-text-fill: #a79bd2;
+    -fx-font-family: Montserrat; -fx-font-size: 12.5px;
+}
+.rank-caption-strong {
+    -fx-text-fill: #e8e2ff;
+    -fx-font-family: Montserrat; -fx-font-size: 13px; -fx-font-weight: bold;
+}
+.rank-note {
+    -fx-text-fill: #a79bd2;
+    -fx-font-family: Montserrat; -fx-font-size: 12.5px;
+}
+.rank-quest {
+    -fx-background-color: rgba(124,77,255,0.07);
+    -fx-background-radius: 14;
+    -fx-padding: 12 16 12 16;
+}
+.rank-quest-done { -fx-background-color: rgba(52,199,120,0.08); }
+.rank-quest-title {
+    -fx-text-fill: #ffffff;
+    -fx-font-family: Montserrat; -fx-font-size: 14px; -fx-font-weight: bold;
+}
+.rank-quest-desc {
+    -fx-text-fill: #a79bd2;
+    -fx-font-family: Montserrat; -fx-font-size: 12.5px;
+}
+.rank-quest-prog {
+    -fx-text-fill: #a79bd2;
+    -fx-font-family: Montserrat; -fx-font-size: 11.5px;
+}
+.rank-reward {
+    -fx-text-fill: #f0b94a;
+    -fx-background-color: rgba(240,185,74,0.12);
+    -fx-background-radius: 999;
+    -fx-font-family: Montserrat; -fx-font-size: 13px; -fx-font-weight: bold;
+    -fx-padding: 5 12 6 12;
+}
+.rank-reward-done { -fx-text-fill: #7be3a2; -fx-background-color: rgba(52,199,120,0.14); }

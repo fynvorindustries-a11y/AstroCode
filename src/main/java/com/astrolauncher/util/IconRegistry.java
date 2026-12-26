@@ -55,6 +55,58 @@ public final class IconRegistry {
         return build("M11 4 A7 7 0 1 0 11.01 4 Z M16.2 16.2 L21 21");
     }
 
+    /** Outlined star (rank summary, activity feed). */
+    public static SVGPath star() {
+        return build("M12 3.2 L14.7 8.8 L20.9 9.7 L16.4 14.1 L17.5 20.3 L12 17.3 L6.5 20.3 L7.6 14.1 L3.1 9.7 L9.3 8.8 Z");
+    }
+
+    /** Crown with a base line (rank summary, leaderboard titles). */
+    public static SVGPath crown() {
+        return build("M3.5 18.5 L5 8.5 L9.2 12.5 L12 5.5 L14.8 12.5 L19 8.5 L20.5 18.5 Z M4.5 21 H19.5");
+    }
+
+    /** Clock face with hands (playtime, last played). */
+    public static SVGPath clock() {
+        return build("M12 4.2 A7.8 7.8 0 1 1 11.99 4.2 Z M12 7.6 V12 L15.2 13.8");
+    }
+
+    /** Isometric box (installed mods, version pill). */
+    public static SVGPath cube() {
+        return build("M12 3 L20 7.5 V16.5 L12 21 L4 16.5 V7.5 Z M4 7.5 L12 12 L20 7.5 M12 12 V21");
+    }
+
+    /** Rocket (Astro Labs card). */
+    public static SVGPath rocket() {
+        return build("M12 3 C14.8 5.8 16.2 9.2 16.2 12.8 L12 20.5 L7.8 12.8 C7.8 9.2 9.2 5.8 12 3 Z"
+                + " M12 8.6 A1.7 1.7 0 1 0 12.01 8.6 Z M7.9 12.8 L5 15.8 L8.3 15.6 M16.1 12.8 L19 15.8 L15.7 15.6");
+    }
+
+    /** Lightning bolt (recent activity). */
+    public static SVGPath bolt() {
+        return build("M13 2.5 L4.8 13.2 H11 L9.8 21.5 L18.8 10.2 H12.4 Z");
+    }
+
+    /** Trophy cup (current rank, rank progress). */
+    public static SVGPath trophy() {
+        return build("M7.5 4 H16.5 V10.5 A4.5 4.5 0 0 1 7.5 10.5 Z M7.5 6.5 H4.2 C4.2 9.4 5.8 11 8.2 11.3"
+                + " M16.5 6.5 H19.8 C19.8 9.4 18.2 11 15.8 11.3 M12 15 V18.5 M8.8 21 H15.2 M10.2 18.5 H13.8 V21 H10.2 Z");
+    }
+
+    /** Ascending bars (stats header, leaderboard shortcuts). */
+    public static SVGPath chartBars() {
+        return build("M4 20 V15 M10 20 V11 M16 20 V6 M2 20 H22");
+    }
+
+    /** Tick (installed activity). */
+    public static SVGPath check() {
+        return build("M4.5 12.8 L9.3 17.6 L19.5 6.8");
+    }
+
+    /** Down chevron (version pill, Play dropdown). */
+    public static SVGPath chevronDown() {
+        return build("M5 9 L12 16 L19 9");
+    }
+
     private static SVGPath build(String path) {
         SVGPath svg = new SVGPath();
         svg.setContent(path);

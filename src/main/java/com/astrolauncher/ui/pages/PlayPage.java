@@ -2,6 +2,7 @@ package com.astrolauncher.ui.pages;
 
 import com.astrolauncher.loaders.LoaderService;
 import com.astrolauncher.logging.AppLogger;
+import com.astrolauncher.util.ActivityLog;
 import com.astrolauncher.model.Account;
 import com.astrolauncher.model.DownloadTask;
 import com.astrolauncher.model.manifest.VersionManifest;
@@ -1958,6 +1959,12 @@ public class PlayPage {
             launchFailed = false;
             logShown = true;
             statusLabel.setText("Minecraft is running (PID " + process.pid() + ")");
+            appContext.settings.lastPlayedVersionId = appContext.settings.defaultVersionId;
+            appContext.settings.lastPlayedAt = System.currentTimeMillis();
+            ActivityLog.record(appContext.settings, appContext.settingsRepository, "launch",
+                    "Launched Minecraft",
+                    appContext.settings.defaultVersionId == null ? ""
+                            : HomePage.VersionName.of(appContext.settings.defaultVersionId).title());
             refreshChrome();
             process.onExit().thenAccept(finished -> Platform.runLater(() -> {
                 if (phase == Phase.RUNNING) phase = Phase.READY;
