@@ -1122,6 +1122,8 @@ public class ModsPage {
         );
         statusLabel.setText("Installed " + name + " → " + folder + "/");
         AppLogger.get().info(TAG, "Installed " + name + " to " + folder);
+        com.astrolauncher.util.ActivityLog.record(appContext.settings, appContext.settingsRepository,
+                "mod", "Installed " + name, folder + "/");
     }
 
     private void setInstallFailed(Button btn, Throwable ex) {

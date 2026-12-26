@@ -17,10 +17,19 @@ public final class StartupHealth {
 
     public static final String ENV = "ASTRO_UPDATE_HEALTH_FILE";
 
+    /**
+     * Pre-rebrand name that older update helpers (up to 5.1.8) set instead. Those launchers never
+     * wrote the startup signal, so the helper timed out and rolled the whole update back — the
+     * "I updated but it still shows the old version" loop. Accepting both names here means an old
+     * helper can still install a new build, whose launcher now answers on either name.
+     */
+    private static final String LEGACY_ENV = "AVERO_UPDATE_HEALTH_FILE";
+
     private StartupHealth() {}
 
     public static void signalIfRequested() {
         String target = System.getenv(ENV);
+        if (target == null || target.isBlank()) target = System.getenv(LEGACY_ENV);
         if (target == null || target.isBlank()) return;
         try {
             Path file = Path.of(target);

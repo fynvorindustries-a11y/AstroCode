@@ -46,10 +46,11 @@ final class ThemeArt {
         put(Category.HEROES, "ember-mage", "fire-and-wind", "tidal-mage", "void-conjurer", "elemental-clash",
                 "frost-seraph", "sunrise-kneel", "archangel", "halo-garden", "moonlit-dream", "diamond-dawn");
         put(Category.SKY, "cube-sky", "floating-ruins", "sky-cathedral", "whale-sphere", "aqua-express",
-                "hilltop-voyage", "holy-blade", "skyward-explorer");
+                "hilltop-voyage", "holy-blade", "skyward-explorer", "castle-daybreak");
         put(Category.NATURE, "forest-spirit", "twilight-hill", "starlight-grove", "sky-watchers", "summer-nap",
                 "lakeside-reader", "study-desk");
-        put(Category.NIGHT, "starlit-lilies", "midnight-window", "clockwork-night", "cosmic-pistol");
+        put(Category.NIGHT, "starlit-lilies", "midnight-window", "clockwork-night", "cosmic-pistol",
+                "dragon-moon");
         put(Category.ANIME, "sakura-pass", "sakura-shrine", "golden-gaze", "petal-sky");
     }
 

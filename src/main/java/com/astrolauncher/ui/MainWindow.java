@@ -88,6 +88,8 @@ public class MainWindow {
     private final StackPane sidebarFooter = new StackPane();
     private com.astrolauncher.notify.NotificationBell bell;
     private PlayPage playPage;
+    private com.astrolauncher.ui.pages.StorePage storePage;
+    private NavPage currentPage;
 
     public MainWindow(Stage stage, LauncherSettings settings, SettingsRepository settingsRepository, LaunchService launchService,
                        ModrinthService modrinthService, com.astrolauncher.service.CurseForgeService curseForgeService,
@@ -170,7 +172,8 @@ public class MainWindow {
         Motion.bind(settings);                      // one live switch for every animation (Low-End Mode)
         ShellState.bind(settings, settingsRepository); // "Pin sidebar open"
 
-        sidebar = new RailSidebar(this::navigateTo, this::focusPage, buildSidebarFooter());
+        sidebar = new RailSidebar(this::navigateTo, this::focusPage, buildSidebarFooter(),
+                () -> ShellState.setPinned(!ShellState.isPinned()));
         updateBar = new UpdateBar(appContext, settings, settingsRepository);
         transition = new PageTransition(pageHost);
 
@@ -193,6 +196,7 @@ public class MainWindow {
         StackPane.setMargin(rankToast, new Insets(0, 24, 24, 24));
         installRankToasts();
 
+        column.setTop(buildTopBar());
         column.setCenter(pageLayer);
 
         // Full-screen cinematic rank-up: sits above everything (sidebar included), built once and
@@ -253,6 +257,10 @@ public class MainWindow {
         scene.getAccelerators().put(
                 new KeyCodeCombination(KeyCode.B, KeyCombination.CONTROL_DOWN), () -> sidebar.focusNav());
         scene.getAccelerators().put(
+                new KeyCodeCombination(KeyCode.K, KeyCombination.CONTROL_DOWN), () -> {
+                    if (topSearch != null) topSearch.requestFocus();
+                });
+        scene.getAccelerators().put(
                 new KeyCodeCombination(KeyCode.R, KeyCombination.CONTROL_DOWN, KeyCombination.SHIFT_DOWN), this::replayRankUp);
     }
 
@@ -274,9 +282,24 @@ public class MainWindow {
     }
 
     private void navigateTo(NavPage page) {
+        if (page == NavPage.ADMIN && !isAdminAccount()) return; // allowlisted accounts only
         Parent panel = pageCache.computeIfAbsent(page, this::wrapScrollable);
         ValText.watch(panel);
         sidebar.select(page);
+        NavPage previousPage = currentPage;
+        currentPage = page;
+        if (topSearch != null) {
+            // The top-bar search is contextual: on the Store it filters the catalog live
+            // (reference layout), everywhere else it jumps between pages. Leaving the Store
+            // clears its filter so the catalog is whole again on return.
+            topSearch.setPromptText(page == NavPage.STORE ? "Search in store\u2026" : "Search anything\u2026  (Ctrl+K)");
+            topSearch.setAccessibleText(page == NavPage.STORE ? "Search the store by item name"
+                    : "Search: type a page name and press Enter to jump to it");
+            if (previousPage == NavPage.STORE && page != NavPage.STORE && storePage != null) {
+                storePage.setStoreQuery("");
+            }
+            if (!topSearch.getText().isEmpty()) topSearch.clear();
+        }
         accountChip.pseudoClassStateChanged(CURRENT, page == NavPage.ACCOUNTS);
         refreshTopBarAccount();
         transition.show(panel);
@@ -316,6 +339,9 @@ public class MainWindow {
         if (playRankUp(cfg, from, to)) {
             settings.rankCelebratedKey = key;
             settingsRepository.save(settings);
+            com.astrolauncher.util.ActivityLog.record(settings, settingsRepository, "rank",
+                    "Reached " + to.label(),
+                    String.format(java.util.Locale.US, "%,d AP", to.ap()));
         }
     }
 
@@ -381,6 +407,8 @@ public class MainWindow {
         topBarAvatarInitial.setText(initial);
         accountTip.setText(guest ? "Sign in" : name + " \u00B7 " + tag);
         updateTopBarHead(active);
+        if (sidebar != null) sidebar.setAdminVisible(isAdminAccount());
+        checkPendingNotifications();
     }
 
     /** Shows the player's head (from their skin) in the account chip; guests keep the letter avatar. */
@@ -404,7 +432,138 @@ public class MainWindow {
         }));
     }
 
-    /** Bottom of the sidebar: who is playing (opens Accounts) and the notification bell. */
+    private String notificationSessionChecked;
+
+    /** True when the signed-in Astro account may open the Admin dashboard (demo shows a preview). */
+    private boolean isAdminAccount() {
+        var astroId = com.astrolauncher.store.AstroId.get();
+        if (astroId.api().isDemo()) return true;
+        var s = astroId.session();
+        return s != null && com.astrolauncher.ui.pages.AdminPage.isAdminAccount(s.username, s.email);
+    }
+
+    /**
+     * First open after an admin sent notifications: fetch the unseen ones, mirror them into the
+     * notification bell and show them once in a dialog. Closing the dialog marks them seen on the
+     * server, so they do not greet the player again on the next launch.
+     */
+    private void checkPendingNotifications() {
+        var astroId = com.astrolauncher.store.AstroId.get();
+        if (!astroId.isSignedIn() || astroId.api().isDemo()) return;
+        var s = astroId.session();
+        String key = s == null ? null : s.sessionId;
+        if (key == null || key.equals(notificationSessionChecked)) return;
+        notificationSessionChecked = key;
+        astroId.api().myNotifications().whenComplete((list, err) -> Platform.runLater(() -> {
+            if (err != null || list == null || list.isEmpty()) return;
+            java.util.List<String> ids = new java.util.ArrayList<>();
+            for (var n : list) {
+                com.astrolauncher.notify.NotificationCenter.get().post(
+                        n.title == null ? "Astro notice" : n.title, n.body == null ? "" : n.body);
+                if (n.id != null) ids.add(n.id);
+            }
+            showNotificationsDialog(list, ids);
+        }));
+    }
+
+    private void showNotificationsDialog(java.util.List<com.astrolauncher.store.StoreApi.UserNotification> list,
+                                          java.util.List<String> ids) {
+        javafx.scene.layout.VBox box = new javafx.scene.layout.VBox(14);
+        for (var n : list) {
+            javafx.scene.control.Label t = new javafx.scene.control.Label(n.title == null ? "Notice" : n.title);
+            t.getStyleClass().add("home-card-head");
+            javafx.scene.control.Label b = new javafx.scene.control.Label(n.body == null ? "" : n.body);
+            b.getStyleClass().add("rank-note");
+            b.setWrapText(true);
+            b.setMaxWidth(460);
+            box.getChildren().add(new javafx.scene.layout.VBox(4, t, b));
+        }
+        javafx.scene.control.ScrollPane scroll = new javafx.scene.control.ScrollPane(box);
+        scroll.setFitToWidth(true);
+        scroll.setMaxHeight(420);
+        javafx.scene.control.Dialog<Void> dialog = new javafx.scene.control.Dialog<>();
+        dialog.setTitle("News from Astro");
+        dialog.getDialogPane().setContent(scroll);
+        dialog.getDialogPane().getButtonTypes().add(javafx.scene.control.ButtonType.CLOSE);
+        com.astrolauncher.ui.DialogStyler.style(dialog);
+        dialog.setOnCloseRequest(e -> com.astrolauncher.store.AstroId.get().api().markNotificationsSeen(ids));
+        dialog.showAndWait();
+    }
+
+    private javafx.scene.control.TextField topSearch;
+
+    /**
+     * Slim top bar over the page area (reference layout): page-jump search on the left,
+     * downloads shortcut and the notification bell on the right. Window controls are the
+     * OS decorations, exactly as in the reference.
+     */
+    private javafx.scene.Node buildTopBar() {
+        topSearch = new javafx.scene.control.TextField();
+        topSearch.getStyleClass().addAll("search-field", "av-top-search");
+        topSearch.setPromptText("Search anything\u2026  (Ctrl+K)");
+        topSearch.setAccessibleText("Search: type a page name and press Enter to jump to it");
+        topSearch.setPrefWidth(420);
+        topSearch.setMaxWidth(520);
+        topSearch.setOnAction(e -> jumpToPageByName(topSearch.getText()));
+        topSearch.textProperty().addListener((o, was, now) -> {
+            if (currentPage == NavPage.STORE && storePage != null) storePage.setStoreQuery(now);
+        });
+
+        javafx.scene.control.Button downloads = new javafx.scene.control.Button();
+        downloads.getStyleClass().add("av-top-icon-btn");
+        javafx.scene.shape.SVGPath dl = com.astrolauncher.util.IconRegistry.download();
+        dl.setScaleX(0.75);
+        dl.setScaleY(0.75);
+        dl.setTranslateX(3);
+        dl.setTranslateY(3);
+        downloads.setGraphic(dl);
+        downloads.setOnAction(e -> navigateTo(NavPage.PLAY));
+        downloads.setAccessibleText("Downloads and versions");
+        downloads.setTooltip(new Tooltip("Downloads"));
+
+        bell = new com.astrolauncher.notify.NotificationBell();
+
+        Region spacer = new Region();
+        HBox.setHgrow(spacer, Priority.ALWAYS);
+        HBox bar = new HBox(12, topSearch, spacer, downloads, bell);
+        bar.setAlignment(Pos.CENTER_LEFT);
+        bar.getStyleClass().add("av-topbar");
+        return bar;
+    }
+
+    /** Enter in the search box: jump to the page whose name (or a friendly alias) matches. */
+    private void jumpToPageByName(String raw) {
+        if (topSearch == null || raw == null) return;
+        if (currentPage == NavPage.STORE) {
+            // Enter inside the store search just keeps the live filter (already applied as typed).
+            if (storePage != null) storePage.setStoreQuery(raw);
+            return;
+        }
+        String q = raw.trim().toLowerCase(java.util.Locale.ROOT);
+        if (!q.isEmpty()) {
+            for (NavPage p : NavPage.values()) {
+                String label = p.label().toLowerCase(java.util.Locale.ROOT);
+                if (label.equals(q) || label.startsWith(q) || label.contains(q) || q.contains(label)) {
+                    navigateTo(p);
+                    topSearch.clear();
+                    return;
+                }
+            }
+            if (q.contains("shop") || q.contains("cape") || q.contains("cosmetic")) navigateTo(NavPage.STORE);
+            else if (q.contains("lab")) navigateTo(NavPage.LABS);
+            else if (q.contains("account") || q.contains("sign")) navigateTo(NavPage.ACCOUNTS);
+            else if (q.contains("download") || q.contains("version") || q.contains("launch")) navigateTo(NavPage.PLAY);
+            else if (q.contains("rank")) navigateTo(NavPage.RANKS);
+            else if (q.contains("mod")) navigateTo(NavPage.MODS);
+            else if (q.contains("server")) navigateTo(NavPage.SERVERS);
+            else if (q.contains("setting") || q.contains("config")) navigateTo(NavPage.SETTINGS);
+            else if (q.contains("about")) navigateTo(NavPage.ABOUT);
+            else if (q.contains("home")) navigateTo(NavPage.HOME);
+        }
+        topSearch.clear();
+    }
+
+    /** Bottom of the sidebar: who is playing (opens Accounts). The bell lives in the top bar. */
     private javafx.scene.Node buildSidebarFooter() {
         topBarAccountName = new Label();
         topBarAccountName.getStyleClass().add("account-name");
@@ -429,7 +588,6 @@ public class MainWindow {
         });
         Tooltip.install(accountChip, accountTip);
 
-        bell = new com.astrolauncher.notify.NotificationBell();
         sidebarFooter.getStyleClass().add("av-rail-footer");
         layoutSidebarFooter(false);
         refreshTopBarAccount();
@@ -440,24 +598,17 @@ public class MainWindow {
         return sidebarFooter;
     }
 
-    /** Wide: account and bell side by side. Compact: bell above the avatar. */
+    /** Bottom of the sidebar: just the account chip (the bell lives in the top bar now). */
     private void layoutSidebarFooter(boolean compact) {
         accountText.setVisible(!compact);
         accountText.setManaged(!compact);
         accountChip.setAlignment(compact ? Pos.CENTER : Pos.CENTER_LEFT);
-        // Take both out of the old box first: a node can only have one parent.
         if (accountChip.getParent() instanceof javafx.scene.layout.Pane old) old.getChildren().clear();
-        if (compact) {
-            VBox box = new VBox(8, bell, accountChip);
-            box.setAlignment(Pos.CENTER);
-            sidebarFooter.getChildren().setAll(box);
-        } else {
-            HBox box = new HBox(4, accountChip, bell);
-            box.setAlignment(Pos.CENTER_LEFT);
-            HBox.setHgrow(accountChip, Priority.ALWAYS);
-            accountChip.setMinWidth(0);
-            sidebarFooter.getChildren().setAll(box);
-        }
+        HBox box = new HBox(4, accountChip);
+        box.setAlignment(compact ? Pos.CENTER : Pos.CENTER_LEFT);
+        HBox.setHgrow(accountChip, Priority.ALWAYS);
+        accountChip.setMinWidth(0);
+        sidebarFooter.getChildren().setAll(box);
     }
 
     private StackPane avatarCircle() {
@@ -530,7 +681,10 @@ public class MainWindow {
             case SERVERS:
                 return new ServersPage(appContext).build();
             case STORE:
-                return new StorePage(appContext, this::navigateTo).build();
+                storePage = new StorePage(appContext, this::navigateTo);
+                return storePage.build();
+            case ADMIN:
+                return new com.astrolauncher.ui.pages.AdminPage(appContext).build();
             case RANKS:
                 return new RanksPage(this::navigateTo, this::replayRankUp).build();
             case LABS:

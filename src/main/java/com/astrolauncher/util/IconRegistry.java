@@ -35,9 +35,97 @@ public final class IconRegistry {
         return build("M9 21 H5 A2 2 0 0 1 3 19 V5 A2 2 0 0 1 5 3 H9 M16 17 L21 12 L16 7 M21 12 H9");
     }
 
+    /** Left-pointing chevron (the sidebar collapse button rotates it in compact mode). */
+    public static SVGPath chevronLeft() {
+        return build("M14.5 5 L7.5 12 L14.5 19");
+    }
+
+    /** Down-arrow into a tray: the update bar's badge while an update downloads. */
+    public static SVGPath download() {
+        return build("M12 3 V13 M7.5 9.5 L12 14 L16.5 9.5 M4 17 V19 A2 2 0 0 0 6 21 H18 A2 2 0 0 0 20 19 V17");
+    }
+
+    /** Circular arrow: "restart to finish updating" in the update bar. */
+    public static SVGPath restart() {
+        return build("M19.5 12 A7.5 7.5 0 1 1 12 4.5 M19.5 3.5 V9 H14");
+    }
+
     /** Small magnifying-glass glyph used inside the top-bar search field. */
     public static SVGPath search() {
         return build("M11 4 A7 7 0 1 0 11.01 4 Z M16.2 16.2 L21 21");
+    }
+
+    /** Outlined star (rank summary, activity feed). */
+    public static SVGPath star() {
+        return build("M12 3.2 L14.7 8.8 L20.9 9.7 L16.4 14.1 L17.5 20.3 L12 17.3 L6.5 20.3 L7.6 14.1 L3.1 9.7 L9.3 8.8 Z");
+    }
+
+    /** Crown with a base line (rank summary, leaderboard titles). */
+    public static SVGPath crown() {
+        return build("M3.5 18.5 L5 8.5 L9.2 12.5 L12 5.5 L14.8 12.5 L19 8.5 L20.5 18.5 Z M4.5 21 H19.5");
+    }
+
+    /** Clock face with hands (playtime, last played). */
+    public static SVGPath clock() {
+        return build("M12 4.2 A7.8 7.8 0 1 1 11.99 4.2 Z M12 7.6 V12 L15.2 13.8");
+    }
+
+    /** Isometric box (installed mods, version pill). */
+    public static SVGPath cube() {
+        return build("M12 3 L20 7.5 V16.5 L12 21 L4 16.5 V7.5 Z M4 7.5 L12 12 L20 7.5 M12 12 V21");
+    }
+
+    /** Rocket (Astro Labs card). */
+    public static SVGPath rocket() {
+        return build("M12 3 C14.8 5.8 16.2 9.2 16.2 12.8 L12 20.5 L7.8 12.8 C7.8 9.2 9.2 5.8 12 3 Z"
+                + " M12 8.6 A1.7 1.7 0 1 0 12.01 8.6 Z M7.9 12.8 L5 15.8 L8.3 15.6 M16.1 12.8 L19 15.8 L15.7 15.6");
+    }
+
+    /** Lightning bolt (recent activity). */
+    public static SVGPath bolt() {
+        return build("M13 2.5 L4.8 13.2 H11 L9.8 21.5 L18.8 10.2 H12.4 Z");
+    }
+
+    /** Trophy cup (current rank, rank progress). */
+    public static SVGPath trophy() {
+        return build("M7.5 4 H16.5 V10.5 A4.5 4.5 0 0 1 7.5 10.5 Z M7.5 6.5 H4.2 C4.2 9.4 5.8 11 8.2 11.3"
+                + " M16.5 6.5 H19.8 C19.8 9.4 18.2 11 15.8 11.3 M12 15 V18.5 M8.8 21 H15.2 M10.2 18.5 H13.8 V21 H10.2 Z");
+    }
+
+    /** Ascending bars (stats header, leaderboard shortcuts). */
+    public static SVGPath chartBars() {
+        return build("M4 20 V15 M10 20 V11 M16 20 V6 M2 20 H22");
+    }
+
+    /** Tick (installed activity). */
+    public static SVGPath check() {
+        return build("M4.5 12.8 L9.3 17.6 L19.5 6.8");
+    }
+
+    /** Down chevron (version pill, Play dropdown). */
+    public static SVGPath chevronDown() {
+        return build("M5 9 L12 16 L19 9");
+    }
+
+    /** Flowing cape silhouette (Store category tile). */
+    public static SVGPath capeGlyph() {
+        return build("M8 3.5 H16 L17.6 20.5 C14.8 18.9 9.2 18.9 6.4 20.5 Z M8.4 8.6 C10.2 10 13.8 10 15.6 8.6");
+    }
+
+    /** Gift box with bow (Store category tile, free-cosmetics banner). */
+    public static SVGPath gift() {
+        return build("M4 11.5 H20 V20.5 H4 Z M3.5 8 H20.5 V11.5 H3.5 Z M12 8 V20.5"
+                + " M12 8 C12 5.2 9.8 4.2 8.6 5.2 C7.6 6.1 8.4 8 12 8 M12 8 C12 5.2 14.2 4.2 15.4 5.2 C16.4 6.1 15.6 8 12 8");
+    }
+
+    /** Picture frame with sun and mountains (Store category tile). */
+    public static SVGPath imageGlyph() {
+        return build("M4 5 H20 V19 H4 Z M8.6 9.8 A1.5 1.5 0 1 0 8.61 9.8 Z M5 17 L9.8 12.4 L13 15.6 L15.8 13 L19 16.2");
+    }
+
+    /** Right arrow (store tile action button). */
+    public static SVGPath arrowRight() {
+        return build("M4 12 H19 M13.8 6.2 L19.4 12 L13.8 17.8");
     }
 
     private static SVGPath build(String path) {
@@ -70,6 +158,9 @@ public final class IconRegistry {
             case LABS:
                 // Four-point sparkle for the special-features page.
                 return "M12 3 L14.2 9.8 L21 12 L14.2 14.2 L12 21 L9.8 14.2 L3 12 L9.8 9.8 Z";
+            case ADMIN:
+                // Shield with a check: the admin dashboard.
+                return "M12 3 L19 5.5 V11 C19 16.5 16 19.6 12 21 C8 19.6 5 16.5 5 11 V5.5 Z M9 11.5 L11.2 13.7 L15.2 9.3";
             case ACCOUNTS:
                 // A person: round head over rounded shoulders. The head is two half-circle arcs (a zero-length
                 // arc is unreliable across renderers) and the shoulders are an open curve with round caps.

@@ -96,7 +96,7 @@ public class SettingsPage {
         autoCheck.selectedProperty().addListener((obs, ov, nv) -> { settings.checkForUpdatesOnStartup = nv; persist(); });
 
         Label version = new Label("Current version: v" + com.astrolauncher.update.AppVersion.CURRENT);
-        version.getStyleClass().add("about-path-label");
+        version.getStyleClass().add("av-version-label");
 
         Label statusLabel = new Label();
         statusLabel.getStyleClass().add("about-mirror-note");
@@ -116,7 +116,7 @@ public class SettingsPage {
                             statusLabel.setText("You're up to date.");
                         } else {
                             statusLabel.setText(maybeUpdate.get().displayName
-                                    + " is available \u2014 see the About page to download it.");
+                                    + " is available \u2014 use the update bar at the bottom of the screen to install it.");
                         }
                     }));
         });
@@ -146,7 +146,7 @@ public class SettingsPage {
         boolean needsSetup = settings.minecraftDirectory == null || settings.minecraftDirectory.isBlank();
         VBox banner = new VBox(10);
         banner.setPadding(new Insets(16));
-        banner.setStyle("-fx-background-color: rgba(91,95,240,0.15); -fx-background-radius: 0; -fx-border-color: rgba(91,95,240,0.35); -fx-border-radius: 0; -fx-border-width: 1;");
+        banner.setStyle("-fx-background-color: rgba(91,95,240,0.15); -fx-background-radius: 0;");
 
         if (!needsSetup) {
             banner.setVisible(false);

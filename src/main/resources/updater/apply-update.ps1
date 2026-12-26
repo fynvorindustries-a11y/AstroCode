@@ -10,7 +10,8 @@
    3  re-verify staged files (SHA-256) and free disk space  -> nothing in the install folder has been touched yet
    4  back up everything that will be replaced or deleted, write a journal
    5  replace files (copy to a temp name next to the target, then atomic File.Replace/Move), delete removed files
-   6  re-verify the installed files, start the new launcher with AVERO_UPDATE_HEALTH_FILE set
+   6  re-verify the installed files, start the new launcher with ASTRO_UPDATE_HEALTH_FILE set
+      (and its legacy AVERO_ name, for launchers built before the rename)
    7  wait for the launcher's startup-ok signal  -> commit (drop backup)   |  otherwise ROLL BACK and restart the old version
  Compatible with Windows PowerShell 5.1 and PowerShell 7.
 #>
@@ -231,8 +232,9 @@ try {
 
     # --- start the new version and wait for its explicit startup signal
     if (Test-Path -LiteralPath $healthFile) { Remove-Item -LiteralPath $healthFile -Force }
+    $env:ASTRO_UPDATE_HEALTH_FILE = $healthFile
     $env:AVERO_UPDATE_HEALTH_FILE = $healthFile
-    try { $newProc = Start-Launcher $exe $installDir } finally { Remove-Item Env:\AVERO_UPDATE_HEALTH_FILE -ErrorAction SilentlyContinue }
+    try { $newProc = Start-Launcher $exe $installDir } finally { Remove-Item Env:\ASTRO_UPDATE_HEALTH_FILE -ErrorAction SilentlyContinue; Remove-Item Env:\AVERO_UPDATE_HEALTH_FILE -ErrorAction SilentlyContinue }
 
     $timeout = [int](Get-Opt $plan 'healthTimeoutSec' 90)
     $grace = [int](Get-Opt $plan 'exitGraceSec' 15)

@@ -82,6 +82,9 @@ public class LauncherSettings {
      * celebration the next time the player actually looks — see MainWindow#celebrateIfNew.
      */
     public String rankCelebratedKey;
+    public String lastPlayedVersionId; // version last actually launched (Home "Continue Playing"), null = never
+    public long lastPlayedAt;          // epoch ms of that launch, 0 = never
+    public java.util.List<String> recentActivity = new java.util.ArrayList<>(); // "epoch|kind|title|sub", newest first
     public java.util.List<com.astrolauncher.model.ServerEntry> savedServers = new java.util.ArrayList<>();
     /** Server addresses (host:port, lowercase) starred on the Servers page. Shown first, in the Favorites tab. */
     public java.util.Set<String> favoriteServerAddresses = new java.util.LinkedHashSet<>();

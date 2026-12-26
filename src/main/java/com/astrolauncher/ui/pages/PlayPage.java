@@ -2,6 +2,7 @@ package com.astrolauncher.ui.pages;
 
 import com.astrolauncher.loaders.LoaderService;
 import com.astrolauncher.logging.AppLogger;
+import com.astrolauncher.util.ActivityLog;
 import com.astrolauncher.model.Account;
 import com.astrolauncher.model.DownloadTask;
 import com.astrolauncher.model.manifest.VersionManifest;
@@ -95,6 +96,20 @@ public class PlayPage {
     private final ComboBox<VersionManifest.VersionEntry> versionBox = new ComboBox<>();
     private final ToggleButton showSnapshotsBox = filterToggle("Snapshots");
     private final ToggleButton showModdedBox = filterToggle("Modded");
+    // Loader family filter for the version picker (All = no family filter).
+    private final ToggleButton loaderAnyChip = filterToggle("All versions");
+    private final ToggleButton loaderVanillaChip = filterToggle("Vanilla");
+    private final ToggleButton loaderFabricChip = filterToggle("Fabric");
+    private final ToggleButton loaderQuiltChip = filterToggle("Quilt");
+    private final ToggleButton loaderForgeChip = filterToggle("Forge");
+    private final ToggleButton loaderNeoForgeChip = filterToggle("NeoForge");
+    private final ToggleGroup loaderChipGroup = new ToggleGroup();
+    private HBox loaderFilterRow;
+    // Launch-facts strip under the Play button (Java needed / memory / download size).
+    private final Label javaStat = new Label("Java \u2014");
+    private final Label ramStat = new Label("\u2014 GB");
+    private final Label sizeStat = new Label("\u2014");
+    private HBox playStatsRow;
     private final AvButton retryVersionsButton = new AvButton("Retry", AvButton.Kind.GHOST);
     private final AvButton installLoaderButton = new AvButton("Install mod loader", AvButton.Kind.GHOST);
     private LoaderService loaderService;   // created on first use
@@ -406,7 +421,24 @@ public class PlayPage {
         playButton.setOnAction(e -> onPlayClicked());
         StackPane playBox = new StackPane(playButton);
         playBox.setMaxSize(Region.USE_PREF_SIZE, Region.USE_PREF_SIZE);
-        VBox centreCol = new VBox(18, card, playBox);
+
+        javaStat.getStyleClass().add("play-stat-value");
+        ramStat.getStyleClass().add("play-stat-value");
+        sizeStat.getStyleClass().add("play-stat-value");
+        VBox javaTile = new VBox(2, statName("Java"), javaStat);
+        VBox ramTile = new VBox(2, statName("Memory"), ramStat);
+        VBox sizeTile = new VBox(2, statName("Download"), sizeStat);
+        for (VBox t : List.of(javaTile, ramTile, sizeTile)) {
+            t.getStyleClass().add("play-stat");
+            t.setAlignment(Pos.CENTER);
+        }
+        AvButton launchSettings = new AvButton("Launch settings", AvButton.Kind.GHOST);
+        launchSettings.getStyleClass().add("play-row-btn");
+        launchSettings.setOnAction(e -> { if (navigator != null) navigator.accept(NavPage.SETTINGS); });
+        playStatsRow = new HBox(8, javaTile, ramTile, sizeTile, launchSettings);
+        playStatsRow.setAlignment(Pos.CENTER);
+
+        VBox centreCol = new VBox(18, card, playBox, playStatsRow);
         centreCol.setAlignment(Pos.TOP_CENTER);
         centreCol.setPickOnBounds(false);
 
@@ -759,6 +791,16 @@ public class PlayPage {
         HBox filterRow = new HBox(6, showSnapshotsBox, showModdedBox);
         filterRow.setAlignment(Pos.CENTER);
 
+        for (ToggleButton chip : List.of(loaderAnyChip, loaderVanillaChip, loaderFabricChip,
+                loaderQuiltChip, loaderForgeChip, loaderNeoForgeChip)) {
+            chip.setToggleGroup(loaderChipGroup);
+            chip.setOnAction(e -> applyVersionFilter());
+        }
+        loaderAnyChip.setSelected(true);
+        loaderFilterRow = new HBox(6, loaderAnyChip, loaderVanillaChip, loaderFabricChip,
+                loaderQuiltChip, loaderForgeChip, loaderNeoForgeChip);
+        loaderFilterRow.setAlignment(Pos.CENTER);
+
         versionBox.setMaxWidth(Double.MAX_VALUE);
         versionSkeleton = Skeleton.block(0, 44);
         pickerRow = new StackPane(versionBox, versionSkeleton);
@@ -786,7 +828,7 @@ public class PlayPage {
         installLoaderButton.setTooltip(new Tooltip("Install Fabric, Quilt, NeoForge or Forge for a Minecraft version"));
         installLoaderButton.setOnAction(e -> openLoaderInstaller());
 
-        return new VBox(10, pickerRow, filterRow, installLoaderButton, noticeRow, errorHolder);
+        return new VBox(10, pickerRow, filterRow, loaderFilterRow, installLoaderButton, noticeRow, errorHolder);
     }
 
     /** Opens the built-in mod loader installer. */
@@ -806,6 +848,7 @@ public class PlayPage {
     /** A loader finished installing: refresh the lists and select it so Play launches it. */
     private void onLoaderInstalled(String id) {
         showModdedBox.setSelected(true);
+        loaderAnyChip.setSelected(true);
         scanLocalModdedVersions();
         applyVersionFilter();
         applyBrowserFilter();
@@ -897,6 +940,7 @@ public class PlayPage {
         setShown(installLoaderButton, pickerVisible && !versionsLoading);
         showSnapshotsBox.setDisable(launching || versionsLoading);
         showModdedBox.setDisable(launching || versionsLoading);
+        if (loaderFilterRow != null) loaderFilterRow.setDisable(launching || versionsLoading);
         setShown(noticeRow, versionsFailed && !allVersions.isEmpty() && !versionsLoading);
         setShown(errorHolder, noVersions && !versionsLoading);
 
@@ -928,6 +972,7 @@ public class PlayPage {
         setShown(logBox, logShown);
         setShown(showSnapshotsBox, !packTab);
         setShown(showModdedBox, !packTab);
+        if (loaderFilterRow != null) setShown(loaderFilterRow, !packTab);
         refreshPlayer();
 
         // chips under the picker: what it is, and whether it needs a download first
@@ -945,11 +990,34 @@ public class PlayPage {
         setShown(typeChip, type != null);
         setShown(installChip, infoId != null);
         setShown(chipsRow, !noVersions && !versionsLoading && (type != null || infoId != null));
+
+        if (playStatsRow != null) {
+            VersionInfo info = infoId != null ? infoCache.get(infoId) : null;
+            javaStat.setText(info != null && info.javaMajor() > 0 ? "Java " + info.javaMajor() : "Java \u2014");
+            double gbv = appContext.settings.maxRamMb / 1024.0;
+            ramStat.setText((gbv == Math.rint(gbv) ? String.valueOf((long) gbv)
+                    : String.format(java.util.Locale.US, "%.1f", gbv)) + " GB");
+            sizeStat.setText(info == null || info.jarBytes() < 0 ? "\u2014" : formatBytes(info.jarBytes()));
+            setShown(playStatsRow, !packTab && !noVersions && !versionsLoading);
+        }
     }
 
     private static void setShown(Node n, boolean shown) {
         n.setVisible(shown);
         n.setManaged(shown);
+    }
+
+    private static Label statName(String text) {
+        Label l = new Label(text.toUpperCase(java.util.Locale.ROOT));
+        l.getStyleClass().add("play-stat-name");
+        return l;
+    }
+
+    private static String formatBytes(long bytes) {
+        if (bytes < 1024 * 1024) return Math.max(1, bytes / 1024) + " KB";
+        double mb = bytes / (1024.0 * 1024.0);
+        return mb >= 1024 ? String.format(java.util.Locale.US, "%.2f GB", mb / 1024)
+                : String.format(java.util.Locale.US, "%.0f MB", mb);
     }
 
     private static ToggleButton filterToggle(String text) {
@@ -1415,10 +1483,34 @@ public class PlayPage {
         }
     }
 
+    /** The loader family the picker is filtered to, or null for "All versions". */
+    private String loaderFamilyFilter() {
+        Object sel = loaderChipGroup.getSelectedToggle();
+        if (sel == loaderFabricChip) return "fabric";
+        if (sel == loaderQuiltChip) return "quilt";
+        if (sel == loaderForgeChip) return "forge";
+        if (sel == loaderNeoForgeChip) return "neoforge";
+        if (sel == loaderVanillaChip) return "vanilla";
+        return null;
+    }
+
+    /** Vanilla releases/snapshots are their own family; local modded versions are named by loader. */
+    private static String loaderFamilyOf(VersionManifest.VersionEntry v) {
+        if (!"local-modded".equals(v.type)) return "vanilla";
+        String id = v.id == null ? "" : v.id.toLowerCase(java.util.Locale.ROOT);
+        if (id.contains("neoforge")) return "neoforge";
+        if (id.contains("fabric")) return "fabric";
+        if (id.contains("quilt")) return "quilt";
+        if (id.contains("forge")) return "forge";
+        return "other";
+    }
+
     private void applyVersionFilter() {
         boolean snapshots = showSnapshotsBox.isSelected();
         boolean modded    = showModdedBox.isSelected();
+        String family = loaderFamilyFilter();
         List<VersionManifest.VersionEntry> filtered = allVersions.stream()
+                .filter(v -> family == null || family.equals(loaderFamilyOf(v)))
                 .filter(v -> "release".equals(v.type)
                         || (snapshots && "snapshot".equals(v.type))
                         || (modded   && "local-modded".equals(v.type)))
@@ -1867,6 +1959,12 @@ public class PlayPage {
             launchFailed = false;
             logShown = true;
             statusLabel.setText("Minecraft is running (PID " + process.pid() + ")");
+            appContext.settings.lastPlayedVersionId = appContext.settings.defaultVersionId;
+            appContext.settings.lastPlayedAt = System.currentTimeMillis();
+            ActivityLog.record(appContext.settings, appContext.settingsRepository, "launch",
+                    "Launched Minecraft",
+                    appContext.settings.defaultVersionId == null ? ""
+                            : HomePage.VersionName.of(appContext.settings.defaultVersionId).title());
             refreshChrome();
             process.onExit().thenAccept(finished -> Platform.runLater(() -> {
                 if (phase == Phase.RUNNING) phase = Phase.READY;

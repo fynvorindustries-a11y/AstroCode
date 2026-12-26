@@ -74,8 +74,7 @@ final class AstroHealthPanel {
     private static final String TEXT = "#eaf3ff";
     private static final String MUTED = "#9db6dc";
     private static final String MINT = "#5eead4";
-    private static final String GLASS = "-fx-background-color: rgba(255,255,255,0.07); -fx-background-radius: 18;"
-            + "-fx-border-color: rgba(160,200,255,0.18); -fx-border-radius: 18; -fx-border-width: 1;";
+    private static final String GLASS = "-fx-background-color: rgba(255,255,255,0.07); -fx-background-radius: 18;";
 
     private static final String[] ZODIAC = {
             "\u2648", "\u2649", "\u264A", "\u264B", "\u264C", "\u264D",
@@ -462,7 +461,7 @@ final class AstroHealthPanel {
         row.setAlignment(Pos.CENTER_LEFT);
         row.setPadding(new Insets(12, 18, 12, 14));
         row.setStyle("-fx-background-color: rgba(255,255,255,0.07); -fx-background-radius: 16;"
-                + "-fx-border-color: rgba(160,200,255,0.14); -fx-border-radius: 16;");
+                + "");
         return row;
     }
 

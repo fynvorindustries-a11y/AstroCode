@@ -258,7 +258,7 @@
 
 /* Featured stage: art + scrim + opaque preview card (same language as the Play stage) */
 .store-stage         { -fx-background-color: -av-line, -av-bg-0; -fx-background-insets: 0, 1; }
-.store-stage-art     { -fx-background-image: url("../images/about-hero.png"); -fx-background-size: cover; -fx-background-position: center center; -fx-background-repeat: no-repeat; -fx-opacity: 0.85; }
+.store-stage-art     { -fx-background-image: url("../images/themes/dragon-moon.jpg"); -fx-background-size: cover; -fx-background-position: center center; -fx-background-repeat: no-repeat; -fx-opacity: 0.85; }
 /* rgba stops: gradients cannot take alpha from a looked-up colour (same base as -av-bg-0) */
 .store-stage-scrim   { -fx-background-color: linear-gradient(to right, rgba(7,13,23,0.92) 0%, rgba(7,13,23,0.82) 55%, rgba(7,13,23,0.50) 100%); }
 .store-stage-content { -fx-padding: 28 32 28 32; }
