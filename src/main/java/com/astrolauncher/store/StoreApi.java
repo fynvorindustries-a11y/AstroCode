@@ -169,6 +169,69 @@ public class StoreApi {
         public boolean accessValid() { return accessToken != null && System.currentTimeMillis() < accessExpiresAtMs - REFRESH_MARGIN_MS; }
     }
 
+    /** One player row of the admin dashboard (server admin API; fields the server omits stay null/0). */
+    public static class AdminUser {
+        public String id;
+        public String username;
+        public String email;
+        /** Suspended by an admin: the account can neither sign in nor refresh. */
+        public boolean disabled;
+        public boolean premium;
+        public String createdAt;
+        public String lastLoginAt;
+        public String minecraftUsername;
+        /** Id of the equipped cosmetic, or null. */
+        public String capeEquipped;
+        /** How many cosmetics the account owns (0 when the server does not report it). */
+        public int capeCount;
+        /** Lifetime Astro Points when the server reports them (0 = unknown). */
+        public long grantedAp;
+        public List<LinkedProfile> profiles = new ArrayList<>();
+    }
+
+    /** One page of {@link #adminUsers}. */
+    public static class AdminUserPage {
+        public List<AdminUser> users = new ArrayList<>();
+        public long total;
+    }
+
+    /** Headline counts for the admin dashboard header. */
+    public static class AdminStats {
+        public long total;
+        public long premium;
+        public long suspended;
+        public long newThisWeek;
+    }
+
+    /** A news post shown on the Home updates card (title, description, background image). */
+    public static class NewsItem {
+        public String id;
+        public String title;
+        public String description;
+        public String imageUrl;
+        public String publishedAt; // ISO-8601
+    }
+
+    /** A notification delivered to the signed-in player (unseen ones only). */
+    public static class UserNotification {
+        public String id;
+        public String title;
+        public String body;
+        public String createdAt;
+    }
+
+    /** A notification an admin sent (admin list view). */
+    public static class SentNotification {
+        public String id;
+        public String title;
+        public String body;
+        /** ALL | PREMIUM | USER */
+        public String audience;
+        public String userId;
+        public String createdAt;
+        public long recipients;
+    }
+
     public static class StoreException extends RuntimeException {
         public final String code;
         /** HTTP status when the server answered, or 0 for client-side / connection failures. */
@@ -871,6 +934,226 @@ public class StoreApi {
             JsonObject body = new JsonObject();
             body.addProperty("code", code.trim());
             return parseWardrobe(call("POST", "/me/redeem", body, true));
+        });
+    }
+
+    // -------------------------------------------------------- admin dashboard
+    //
+    // Server contract (every /admin route must require an admin account server-side
+    // and answer 403 otherwise; the launcher's page gating is only a convenience):
+    //   GET    /admin/stats                        -> AdminStats
+    //   GET    /admin/users?q=&status=&page=&size= -> {users:[AdminUser], total}
+    //   POST   /admin/users/{id}/set-disabled      {disabled}
+    //   POST   /admin/users/{id}/revoke-sessions   {}
+    //   POST   /admin/users/{id}/premium           {premium}
+    //   POST   /admin/users/{id}/gift              {capeId}
+    //   POST   /admin/users/{id}/codes             {capeId}        -> {code}
+    //   POST   /admin/users/{id}/quests            {title, description, rewardAp, target}
+    //   GET    /admin/notifications                -> {notifications:[SentNotification]}
+    //   POST   /admin/notifications                {title, body, audience, userId?} -> SentNotification
+    //   DELETE /admin/notifications/{id}
+    //   GET    /admin/news                         -> {news:[NewsItem]}
+    //   POST   /admin/news                         {title, description, imageUrl} -> NewsItem
+    //   DELETE /admin/news/{id}
+    //   GET    /news/latest                        -> NewsItem (404 while nothing is published)
+    //   GET    /me/notifications                   -> {notifications:[UserNotification]} (unseen only)
+    //   POST   /me/notifications/seen              {ids:[...]}
+
+    private static StoreException demoAdmin() {
+        return new StoreException("Admin tools need a store server (demo mode).");
+    }
+
+    private static String enc(String v) {
+        return java.net.URLEncoder.encode(v, java.nio.charset.StandardCharsets.UTF_8);
+    }
+
+    public CompletableFuture<AdminStats> adminStats() {
+        if (isDemo()) return CompletableFuture.failedFuture(demoAdmin());
+        return CompletableFuture.supplyAsync(() ->
+                GSON.fromJson(call("GET", "/admin/stats", null, true), AdminStats.class));
+    }
+
+    public CompletableFuture<AdminUserPage> adminUsers(String query, String status, int page, int size) {
+        if (isDemo()) return CompletableFuture.failedFuture(demoAdmin());
+        return CompletableFuture.supplyAsync(() -> {
+            StringBuilder path = new StringBuilder("/admin/users?page=").append(page).append("&size=").append(size);
+            if (status != null && !status.isBlank()) path.append("&status=").append(enc(status));
+            if (query != null && !query.isBlank()) path.append("&q=").append(enc(query.trim()));
+            JsonObject o = call("GET", path.toString(), null, true);
+            AdminUserPage out = new AdminUserPage();
+            if (o.has("users") && o.get("users").isJsonArray()) {
+                List<AdminUser> users = GSON.fromJson(o.get("users"),
+                        new TypeToken<List<AdminUser>>() {}.getType());
+                if (users != null) out.users = users;
+            }
+            if (o.has("total")) out.total = o.get("total").getAsLong();
+            return out;
+        });
+    }
+
+    /** Suspends (true) or reinstates (false) an account: a suspended account cannot sign in or refresh. */
+    public CompletableFuture<Void> adminSetDisabled(String userId, boolean disabled) {
+        if (isDemo()) return CompletableFuture.failedFuture(demoAdmin());
+        return CompletableFuture.supplyAsync(() -> {
+            JsonObject body = new JsonObject();
+            body.addProperty("disabled", disabled);
+            call("POST", "/admin/users/" + userId + "/set-disabled", body, true);
+            return null;
+        });
+    }
+
+    /** Signs the account out everywhere: every refresh token is revoked. */
+    public CompletableFuture<Void> adminRevokeSessions(String userId) {
+        if (isDemo()) return CompletableFuture.failedFuture(demoAdmin());
+        return CompletableFuture.supplyAsync(() -> {
+            call("POST", "/admin/users/" + userId + "/revoke-sessions", new JsonObject(), true);
+            return null;
+        });
+    }
+
+    public CompletableFuture<Void> adminSetPremium(String userId, boolean premium) {
+        if (isDemo()) return CompletableFuture.failedFuture(demoAdmin());
+        return CompletableFuture.supplyAsync(() -> {
+            JsonObject body = new JsonObject();
+            body.addProperty("premium", premium);
+            call("POST", "/admin/users/" + userId + "/premium", body, true);
+            return null;
+        });
+    }
+
+    /** Gives the account a cosmetic for free. */
+    public CompletableFuture<Void> adminGiftCape(String userId, String capeId) {
+        if (isDemo()) return CompletableFuture.failedFuture(demoAdmin());
+        return CompletableFuture.supplyAsync(() -> {
+            JsonObject body = new JsonObject();
+            body.addProperty("capeId", capeId);
+            call("POST", "/admin/users/" + userId + "/gift", body, true);
+            return null;
+        });
+    }
+
+    /** Issues a one-time redeem code that grants the cosmetic to whoever redeems it. */
+    public CompletableFuture<String> adminIssueCode(String userId, String capeId) {
+        if (isDemo()) return CompletableFuture.failedFuture(demoAdmin());
+        return CompletableFuture.supplyAsync(() -> {
+            JsonObject body = new JsonObject();
+            body.addProperty("capeId", capeId);
+            return call("POST", "/admin/users/" + userId + "/codes", body, true).get("code").getAsString();
+        });
+    }
+
+    /** Assigns a private quest to one player (bonus AP on completion). */
+    public CompletableFuture<Void> adminAssignQuest(String userId, String title, String description,
+                                                     int rewardAp, int target) {
+        if (isDemo()) return CompletableFuture.failedFuture(demoAdmin());
+        return CompletableFuture.supplyAsync(() -> {
+            JsonObject body = new JsonObject();
+            body.addProperty("title", title);
+            body.addProperty("description", description == null ? "" : description);
+            body.addProperty("rewardAp", rewardAp);
+            body.addProperty("target", target);
+            call("POST", "/admin/users/" + userId + "/quests", body, true);
+            return null;
+        });
+    }
+
+    public CompletableFuture<List<SentNotification>> adminNotifications() {
+        if (isDemo()) return CompletableFuture.failedFuture(demoAdmin());
+        return CompletableFuture.supplyAsync(() -> {
+            JsonObject o = call("GET", "/admin/notifications", null, true);
+            List<SentNotification> list = o.has("notifications")
+                    ? GSON.fromJson(o.get("notifications"), new TypeToken<List<SentNotification>>() {}.getType())
+                    : null;
+            return list != null ? list : new ArrayList<>();
+        });
+    }
+
+    /** audience: ALL (every player), PREMIUM (premium only) or USER (one player, needs userId). */
+    public CompletableFuture<SentNotification> adminSendNotification(String title, String body,
+                                                                      String audience, String userId) {
+        if (isDemo()) return CompletableFuture.failedFuture(demoAdmin());
+        return CompletableFuture.supplyAsync(() -> {
+            JsonObject b = new JsonObject();
+            b.addProperty("title", title);
+            b.addProperty("body", body);
+            b.addProperty("audience", audience);
+            if (userId != null && !userId.isBlank()) b.addProperty("userId", userId);
+            return GSON.fromJson(call("POST", "/admin/notifications", b, true), SentNotification.class);
+        });
+    }
+
+    public CompletableFuture<Void> adminDeleteNotification(String id) {
+        if (isDemo()) return CompletableFuture.failedFuture(demoAdmin());
+        return CompletableFuture.supplyAsync(() -> {
+            call("DELETE", "/admin/notifications/" + id, null, true);
+            return null;
+        });
+    }
+
+    public CompletableFuture<List<NewsItem>> adminNews() {
+        if (isDemo()) return CompletableFuture.failedFuture(demoAdmin());
+        return CompletableFuture.supplyAsync(() -> {
+            JsonObject o = call("GET", "/admin/news", null, true);
+            List<NewsItem> list = o.has("news")
+                    ? GSON.fromJson(o.get("news"), new TypeToken<List<NewsItem>>() {}.getType())
+                    : null;
+            return list != null ? list : new ArrayList<>();
+        });
+    }
+
+    public CompletableFuture<NewsItem> adminPublishNews(String title, String description, String imageUrl) {
+        if (isDemo()) return CompletableFuture.failedFuture(demoAdmin());
+        return CompletableFuture.supplyAsync(() -> {
+            JsonObject b = new JsonObject();
+            b.addProperty("title", title);
+            b.addProperty("description", description == null ? "" : description);
+            if (imageUrl != null && !imageUrl.isBlank()) b.addProperty("imageUrl", imageUrl.trim());
+            return GSON.fromJson(call("POST", "/admin/news", b, true), NewsItem.class);
+        });
+    }
+
+    public CompletableFuture<Void> adminDeleteNews(String id) {
+        if (isDemo()) return CompletableFuture.failedFuture(demoAdmin());
+        return CompletableFuture.supplyAsync(() -> {
+            call("DELETE", "/admin/news/" + id, null, true);
+            return null;
+        });
+    }
+
+    /** The newest published news post, or null when the server has none (404). Used by the Home card. */
+    public CompletableFuture<NewsItem> latestNews() {
+        if (isDemo()) return CompletableFuture.failedFuture(demoAdmin());
+        return CompletableFuture.supplyAsync(() -> {
+            try {
+                return GSON.fromJson(call("GET", "/news/latest", null, true), NewsItem.class);
+            } catch (StoreException e) {
+                if (e.status == 404) return null;
+                throw e;
+            }
+        });
+    }
+
+    /** Unseen notifications for the signed-in player (shown on first open after they were sent). */
+    public CompletableFuture<List<UserNotification>> myNotifications() {
+        if (isDemo()) return CompletableFuture.failedFuture(demoAdmin());
+        return CompletableFuture.supplyAsync(() -> {
+            JsonObject o = call("GET", "/me/notifications", null, true);
+            List<UserNotification> list = o.has("notifications")
+                    ? GSON.fromJson(o.get("notifications"), new TypeToken<List<UserNotification>>() {}.getType())
+                    : null;
+            return list != null ? list : new ArrayList<>();
+        });
+    }
+
+    public CompletableFuture<Void> markNotificationsSeen(List<String> ids) {
+        if (isDemo() || ids == null || ids.isEmpty()) return CompletableFuture.completedFuture(null);
+        return CompletableFuture.supplyAsync(() -> {
+            JsonObject b = new JsonObject();
+            com.google.gson.JsonArray arr = new com.google.gson.JsonArray();
+            for (String id : ids) if (id != null) arr.add(id);
+            b.add("ids", arr);
+            call("POST", "/me/notifications/seen", b, true);
+            return null;
         });
     }
 

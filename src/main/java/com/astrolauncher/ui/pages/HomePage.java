@@ -91,6 +91,13 @@ public class HomePage {
     };
     private final Runnable playNow;
     private boolean stale;
+    // Latest news published from the Admin dashboard; null = the built-in version card below.
+    private com.astrolauncher.store.StoreApi.NewsItem serverNews;
+    private Label newsPill, newsTitle, newsBody, newsFoot;
+    private StackPane newsArt;
+    private ImageView newsIv;
+    private Image newsImg;
+    private Runnable newsCover;
 
     public HomePage(LauncherSettings settings, Consumer<NavPage> navigator,
                     AccountRepository accountRepository, SettingsRepository settingsRepository,
@@ -1024,69 +1031,134 @@ public class HomePage {
      * running (real version, no invented date) and opens About, where the version lives.
      */
     private Node buildNewsCard() {
-        Label pill = new Label("Update");
-        pill.getStyleClass().addAll("home-pill", "home-pill-idle");
-        Label title = new Label("Astro v" + com.astrolauncher.update.AppVersion.CURRENT + " is here");
-        title.getStyleClass().add("home-news-title");
-        title.setWrapText(true);
-        Label body = new Label("You're running the newest build of the Astro launcher.");
-        body.getStyleClass().add("home-news-body");
-        body.setWrapText(true);
-        Label foot = new Label("This build");
-        foot.getStyleClass().add("home-news-foot");
-        HBox footRow = new HBox(6, iconNode(com.astrolauncher.util.IconRegistry.clock(), 13), foot);
+        serverNews = null;
+        newsPill = new Label("Update");
+        newsPill.getStyleClass().addAll("home-pill", "home-pill-idle");
+        newsTitle = new Label("Astro v" + com.astrolauncher.update.AppVersion.CURRENT + " is here");
+        newsTitle.getStyleClass().add("home-news-title");
+        newsTitle.setWrapText(true);
+        newsBody = new Label("You're running the newest build of the Astro launcher.");
+        newsBody.getStyleClass().add("home-news-body");
+        newsBody.setWrapText(true);
+        newsFoot = new Label("This build");
+        newsFoot.getStyleClass().add("home-news-foot");
+        HBox footRow = new HBox(6, iconNode(com.astrolauncher.util.IconRegistry.clock(), 13), newsFoot);
         footRow.setAlignment(Pos.CENTER_LEFT);
-        VBox text = new VBox(8, pill, title, body, footRow);
+        VBox text = new VBox(8, newsPill, newsTitle, newsBody, footRow);
         text.setAlignment(Pos.TOP_LEFT);
 
-        StackPane art = new StackPane();
-        art.setMinHeight(150);
-        art.setPrefHeight(150);
-        Image img = loadClasspathImage("/images/themes/castle-daybreak.jpg");
-        if (img != null) {
-            ImageView iv = new ImageView(img);
-            iv.setPreserveRatio(false);
-            iv.setSmooth(true);
-            iv.fitWidthProperty().bind(art.widthProperty());
-            iv.fitHeightProperty().bind(art.heightProperty());
-            Runnable cover = () -> {
-                double w = art.getWidth(), h = art.getHeight();
-                if (w <= 0 || h <= 0) return;
-                double iw = img.getWidth(), ih = img.getHeight();
-                double scale = Math.max(w / iw, h / ih);
-                double vw = w / scale, vh = h / scale;
-                iv.setViewport(new javafx.geometry.Rectangle2D((iw - vw) / 2, (ih - vh) / 2, vw, vh));
-            };
-            art.widthProperty().addListener(o -> cover.run());
-            art.heightProperty().addListener(o -> cover.run());
-            art.getChildren().add(iv);
-        }
+        newsArt = new StackPane();
+        newsArt.setMinHeight(150);
+        newsArt.setPrefHeight(150);
+        newsIv = new ImageView();
+        newsIv.setPreserveRatio(false);
+        newsIv.setSmooth(true);
+        newsIv.fitWidthProperty().bind(newsArt.widthProperty());
+        newsIv.fitHeightProperty().bind(newsArt.heightProperty());
+        newsCover = () -> {
+            Image img = newsImg;
+            if (img == null || newsIv == null) return;
+            double w = newsArt.getWidth(), h = newsArt.getHeight();
+            if (w <= 0 || h <= 0) return;
+            double iw = img.getWidth(), ih = img.getHeight();
+            if (iw <= 0 || ih <= 0) return;
+            double scale = Math.max(w / iw, h / ih);
+            double vw = w / scale, vh = h / scale;
+            newsIv.setViewport(new javafx.geometry.Rectangle2D((iw - vw) / 2, (ih - vh) / 2, vw, vh));
+        };
+        newsArt.widthProperty().addListener(o -> newsCover.run());
+        newsArt.heightProperty().addListener(o -> newsCover.run());
+        newsArt.getChildren().add(newsIv);
+        applyNewsArt(loadClasspathImage("/images/themes/castle-daybreak.jpg"));
         Color page = Color.web("#0d0b15");
-        art.getChildren().add(shade(art, new LinearGradient(0, 0, 1, 0, true, CycleMethod.NO_CYCLE,
+        newsArt.getChildren().add(shade(newsArt, new LinearGradient(0, 0, 1, 0, true, CycleMethod.NO_CYCLE,
                 new Stop(0.00, fade(page, 0.85)), new Stop(0.60, fade(page, 0.35)),
                 new Stop(1.00, fade(page, 0.05)))));
         StackPane.setAlignment(text, Pos.TOP_LEFT);
         StackPane.setMargin(text, new Insets(16, 18, 16, 18));
-        art.getChildren().add(text);
+        newsArt.getChildren().add(text);
         Rectangle clip = new Rectangle();
-        clip.widthProperty().bind(art.widthProperty());
-        clip.heightProperty().bind(art.heightProperty());
+        clip.widthProperty().bind(newsArt.widthProperty());
+        clip.heightProperty().bind(newsArt.heightProperty());
         clip.setArcWidth(36);
         clip.setArcHeight(36);
-        art.setClip(clip);
+        newsArt.setClip(clip);
 
-        Card card = new Card(art).interactive();
+        Card card = new Card(newsArt).interactive();
         card.getStyleClass().add("home-wide-card");
         HBox.setHgrow(card, Priority.ALWAYS);
         card.setPrefWidth(0);
         card.setMinWidth(0);
         card.setMaxWidth(Double.MAX_VALUE);
         card.setCursor(javafx.scene.Cursor.HAND);
-        card.setOnMouseClicked(e -> navigator.accept(NavPage.ABOUT));
+        card.setOnMouseClicked(e -> {
+            if (serverNews != null) showNewsDialog(serverNews);
+            else navigator.accept(NavPage.ABOUT);
+        });
         card.setAccessibleText("Astro v" + com.astrolauncher.update.AppVersion.CURRENT
                 + " is here. You're running the newest build. Open About.");
         intro.add(card);
+        fetchServerNews();
         return card;
+    }
+
+    /** Swaps the updates-card artwork (built-in art first, then the published news image). */
+    private void applyNewsArt(Image img) {
+        if (img == null || newsIv == null || img.getWidth() <= 0) return;
+        newsImg = img;
+        newsIv.setImage(img);
+        if (newsCover != null) newsCover.run();
+    }
+
+    /** Pulls the newest news post from the server (Admin dashboard); anything failing keeps the built-in card. */
+    private void fetchServerNews() {
+        var api = com.astrolauncher.store.AstroId.get().api();
+        if (api.isDemo()) return;
+        api.latestNews().whenComplete((item, err) -> Platform.runLater(() -> {
+            if (err != null || item == null || newsTitle == null) return;
+            serverNews = item;
+            if (item.title != null && !item.title.isBlank()) newsTitle.setText(item.title);
+            if (item.description != null && !item.description.isBlank()) newsBody.setText(item.description);
+            newsPill.setText("News");
+            newsFoot.setText(newsDate(item.publishedAt));
+            if (item.imageUrl != null && !item.imageUrl.isBlank()) {
+                try {
+                    Image remote = new Image(item.imageUrl.trim(), true);
+                    remote.progressProperty().addListener(o -> {
+                        if (!remote.isError() && remote.getProgress() >= 1.0) applyNewsArt(remote);
+                    });
+                    if (!remote.isError() && remote.getProgress() >= 1.0) applyNewsArt(remote);
+                } catch (RuntimeException ignored) {
+                    // keep the built-in artwork
+                }
+            }
+        }));
+    }
+
+    private String newsDate(String iso) {
+        if (iso == null || iso.isBlank()) return "This build";
+        try {
+            return java.time.LocalDateTime.ofInstant(java.time.Instant.parse(iso), java.time.ZoneId.systemDefault())
+                    .format(java.time.format.DateTimeFormatter.ofPattern("d MMM yyyy"));
+        } catch (RuntimeException e) {
+            return "This build";
+        }
+    }
+
+    private void showNewsDialog(com.astrolauncher.store.StoreApi.NewsItem item) {
+        Label t = new Label(item.title == null ? "News" : item.title);
+        t.getStyleClass().add("home-card-head");
+        Label b = new Label(item.description == null ? "" : item.description);
+        b.getStyleClass().add("rank-note");
+        b.setWrapText(true);
+        b.setMaxWidth(460);
+        VBox box = new VBox(10, t, b);
+        javafx.scene.control.Dialog<Void> dialog = new javafx.scene.control.Dialog<>();
+        dialog.setTitle(item.title == null ? "News" : item.title);
+        dialog.getDialogPane().setContent(box);
+        dialog.getDialogPane().getButtonTypes().add(javafx.scene.control.ButtonType.CLOSE);
+        com.astrolauncher.ui.DialogStyler.style(dialog);
+        dialog.showAndWait();
     }
 
     /** Recent activity feed (launches, mod installs, rank-ups — recorded as they happen). */

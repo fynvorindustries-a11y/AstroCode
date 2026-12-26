@@ -10,6 +10,7 @@ public enum NavPage {
     STORE("Store"),
     RANKS("Ranks"),
     LABS("Astro Labs"),
+    ADMIN("Admin"),
     ACCOUNTS("Accounts"),
     SETTINGS("Settings"),
     ABOUT("About");

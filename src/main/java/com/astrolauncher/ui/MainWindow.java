@@ -282,6 +282,7 @@ public class MainWindow {
     }
 
     private void navigateTo(NavPage page) {
+        if (page == NavPage.ADMIN && !isAdminAccount()) return; // allowlisted accounts only
         Parent panel = pageCache.computeIfAbsent(page, this::wrapScrollable);
         ValText.watch(panel);
         sidebar.select(page);
@@ -406,6 +407,8 @@ public class MainWindow {
         topBarAvatarInitial.setText(initial);
         accountTip.setText(guest ? "Sign in" : name + " \u00B7 " + tag);
         updateTopBarHead(active);
+        if (sidebar != null) sidebar.setAdminVisible(isAdminAccount());
+        checkPendingNotifications();
     }
 
     /** Shows the player's head (from their skin) in the account chip; guests keep the letter avatar. */
@@ -427,6 +430,64 @@ public class MainWindow {
             topBarAvatar.setStyle("-fx-background-color: transparent;");
             topBarAvatar.getChildren().setAll(com.astrolauncher.ui.kit.SkinModel3D.head(prepared, 36));
         }));
+    }
+
+    private String notificationSessionChecked;
+
+    /** True when the signed-in Astro account may open the Admin dashboard (demo shows a preview). */
+    private boolean isAdminAccount() {
+        var astroId = com.astrolauncher.store.AstroId.get();
+        if (astroId.api().isDemo()) return true;
+        var s = astroId.session();
+        return s != null && com.astrolauncher.ui.pages.AdminPage.isAdminAccount(s.username, s.email);
+    }
+
+    /**
+     * First open after an admin sent notifications: fetch the unseen ones, mirror them into the
+     * notification bell and show them once in a dialog. Closing the dialog marks them seen on the
+     * server, so they do not greet the player again on the next launch.
+     */
+    private void checkPendingNotifications() {
+        var astroId = com.astrolauncher.store.AstroId.get();
+        if (!astroId.isSignedIn() || astroId.api().isDemo()) return;
+        var s = astroId.session();
+        String key = s == null ? null : s.sessionId;
+        if (key == null || key.equals(notificationSessionChecked)) return;
+        notificationSessionChecked = key;
+        astroId.api().myNotifications().whenComplete((list, err) -> Platform.runLater(() -> {
+            if (err != null || list == null || list.isEmpty()) return;
+            java.util.List<String> ids = new java.util.ArrayList<>();
+            for (var n : list) {
+                com.astrolauncher.notify.NotificationCenter.get().post(
+                        n.title == null ? "Astro notice" : n.title, n.body == null ? "" : n.body);
+                if (n.id != null) ids.add(n.id);
+            }
+            showNotificationsDialog(list, ids);
+        }));
+    }
+
+    private void showNotificationsDialog(java.util.List<com.astrolauncher.store.StoreApi.UserNotification> list,
+                                          java.util.List<String> ids) {
+        javafx.scene.layout.VBox box = new javafx.scene.layout.VBox(14);
+        for (var n : list) {
+            javafx.scene.control.Label t = new javafx.scene.control.Label(n.title == null ? "Notice" : n.title);
+            t.getStyleClass().add("home-card-head");
+            javafx.scene.control.Label b = new javafx.scene.control.Label(n.body == null ? "" : n.body);
+            b.getStyleClass().add("rank-note");
+            b.setWrapText(true);
+            b.setMaxWidth(460);
+            box.getChildren().add(new javafx.scene.layout.VBox(4, t, b));
+        }
+        javafx.scene.control.ScrollPane scroll = new javafx.scene.control.ScrollPane(box);
+        scroll.setFitToWidth(true);
+        scroll.setMaxHeight(420);
+        javafx.scene.control.Dialog<Void> dialog = new javafx.scene.control.Dialog<>();
+        dialog.setTitle("News from Astro");
+        dialog.getDialogPane().setContent(scroll);
+        dialog.getDialogPane().getButtonTypes().add(javafx.scene.control.ButtonType.CLOSE);
+        com.astrolauncher.ui.DialogStyler.style(dialog);
+        dialog.setOnCloseRequest(e -> com.astrolauncher.store.AstroId.get().api().markNotificationsSeen(ids));
+        dialog.showAndWait();
     }
 
     private javafx.scene.control.TextField topSearch;
@@ -622,6 +683,8 @@ public class MainWindow {
             case STORE:
                 storePage = new StorePage(appContext, this::navigateTo);
                 return storePage.build();
+            case ADMIN:
+                return new com.astrolauncher.ui.pages.AdminPage(appContext).build();
             case RANKS:
                 return new RanksPage(this::navigateTo, this::replayRankUp).build();
             case LABS:

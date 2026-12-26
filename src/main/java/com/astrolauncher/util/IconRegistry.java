@@ -158,6 +158,9 @@ public final class IconRegistry {
             case LABS:
                 // Four-point sparkle for the special-features page.
                 return "M12 3 L14.2 9.8 L21 12 L14.2 14.2 L12 21 L9.8 14.2 L3 12 L9.8 9.8 Z";
+            case ADMIN:
+                // Shield with a check: the admin dashboard.
+                return "M12 3 L19 5.5 V11 C19 16.5 16 19.6 12 21 C8 19.6 5 16.5 5 11 V5.5 Z M9 11.5 L11.2 13.7 L15.2 9.3";
             case ACCOUNTS:
                 // A person: round head over rounded shoulders. The head is two half-circle arcs (a zero-length
                 // arc is unreliable across renderers) and the shoulders are an open curve with round caps.

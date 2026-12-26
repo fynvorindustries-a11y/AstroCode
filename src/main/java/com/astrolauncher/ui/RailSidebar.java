@@ -60,6 +60,8 @@ public final class RailSidebar extends VBox {
      * @param footer the account area pinned to the bottom (built by MainWindow, which owns its state)
      * @param onToggleCompact collapse/expand the sidebar (MainWindow flips the pinned setting)
      */
+    private VBox adminSection;
+
     public RailSidebar(Consumer<NavPage> onNavigate, Runnable onEscape, Node footer, Runnable onToggleCompact) {
         getStyleClass().add("av-rail");
         setMaxHeight(Double.MAX_VALUE);
@@ -86,6 +88,12 @@ public final class RailSidebar extends VBox {
         List<Node> kids = new ArrayList<>();
         kids.add(brand);
         for (int i = 0; i < groups.size() - 1; i++) kids.add(section(groups.get(i), onNavigate));
+        // Admin row: built like any group but only shown to allowlisted admin accounts
+        // (MainWindow flips it via setAdminVisible as the signed-in identity changes).
+        adminSection = section(new NavPage.Group("Admin", List.of(NavPage.ADMIN)), onNavigate);
+        adminSection.setVisible(false);
+        adminSection.setManaged(false);
+        kids.add(adminSection);
         kids.add(spring);
         kids.add(section(groups.get(groups.size() - 1), onNavigate));
         kids.add(collapseBtn);
@@ -167,6 +175,13 @@ public final class RailSidebar extends VBox {
         }
         clearing = true;
         try { group.selectToggle(null); } finally { clearing = false; }
+    }
+
+    /** Shows or hides the Admin row (only allowlisted admin accounts get it; see MainWindow). */
+    public void setAdminVisible(boolean visible) {
+        if (adminSection == null) return;
+        adminSection.setVisible(visible);
+        adminSection.setManaged(visible);
     }
 
     public boolean isCompact() {
