@@ -562,7 +562,7 @@ public class AdminPage {
         notifAudience.setPrefWidth(260);
 
         notifTarget = field("Account ID (shown on the Accounts tab)");
-        notifTargetLabel = fieldLabel("Player account ID");
+        Label notifTargetLabel = fieldLabel("Player account ID");
         notifTargetRow = new HBox(10, notifTargetLabel, notifTarget);
         HBox.setHgrow(notifTarget, Priority.ALWAYS);
         notifTargetRow.setAlignment(Pos.CENTER_LEFT);
