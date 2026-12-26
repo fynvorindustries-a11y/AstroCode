@@ -147,7 +147,23 @@ public class HomePage {
 
         HBox quickRow = buildQuickRow();
 
-        HBox midRow = new HBox(16, buildContinueCard(), buildRankProgressCard(), buildNewsCard());
+        Region continueCard = (Region) buildContinueCard();
+        Region rankCard = (Region) buildRankProgressCard();
+        Region newsCard = (Region) buildNewsCard();
+        HBox midRow = new HBox(16, continueCard, rankCard, newsCard);
+        // Bound widths (see buildQuickRow): the news artwork otherwise reports its full image
+        // width as pref/min and squeezes the rank card out of the row entirely.
+        DoubleBinding unit = midRow.widthProperty().subtract(32).divide(3.3);
+        DoubleBinding newsW = unit.multiply(1.3);
+        continueCard.minWidthProperty().bind(unit);
+        continueCard.prefWidthProperty().bind(unit);
+        continueCard.maxWidthProperty().bind(unit);
+        rankCard.minWidthProperty().bind(unit);
+        rankCard.prefWidthProperty().bind(unit);
+        rankCard.maxWidthProperty().bind(unit);
+        newsCard.minWidthProperty().bind(newsW);
+        newsCard.prefWidthProperty().bind(newsW);
+        newsCard.maxWidthProperty().bind(newsW);
         midRow.setFillHeight(true);
 
         HBox bottomRow = new HBox(16, buildRecentActivity(), buildLabsCard());
@@ -383,11 +399,14 @@ public class HomePage {
     /** Minecraft, your server, your mods and the Store. Each card opens its page. */
     private HBox buildQuickRow() {
         HBox row = new HBox(16);
+        // Equal widths bound to the row. setPrefWidth(0)/setMinWidth(0) are ignored by Region
+        // (only values > 0 count), and the artwork ImageViews report their full image width as
+        // pref/min before layout - distributing by those lets one card swallow its neighbours.
+        DoubleBinding w = row.widthProperty().subtract(48).divide(4);
         for (Card c : new Card[] { versionCard(), serverQuickCard(), modsCard(), storeCard() }) {
-            HBox.setHgrow(c, Priority.ALWAYS);
-            c.setPrefWidth(0);
-            c.setMinWidth(0);
-            c.setMaxWidth(Double.MAX_VALUE);
+            c.minWidthProperty().bind(w);
+            c.prefWidthProperty().bind(w);
+            c.maxWidthProperty().bind(w);
             row.getChildren().add(c);
             intro.add(c);
         }
@@ -550,6 +569,7 @@ public class HomePage {
         body.setMinHeight(148);
         body.setPrefHeight(148);
         body.setMaxHeight(148);
+        body.setMinWidth(1); // > 0 so it is honored: stops the artwork's full image width becoming the body's minimum
         if (imagePath != null) {
             Image img = loadClasspathImage(imagePath);
             if (img != null) {
@@ -1051,6 +1071,7 @@ public class HomePage {
         newsArt = new StackPane();
         newsArt.setMinHeight(150);
         newsArt.setPrefHeight(150);
+        newsArt.setMinWidth(1); // see quickCard: keeps the artwork's image width out of the min-width chain
         newsIv = new ImageView();
         newsIv.setPreserveRatio(false);
         newsIv.setSmooth(true);
