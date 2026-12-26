@@ -190,7 +190,7 @@ public class HomePage {
         StackPane hero = new StackPane();
         hero.getStyleClass().add("home-stage");
         hero.setMinHeight(300);
-        hero.setMinWidth(0);
+        hero.setMinWidth(1); // > 0 so it is honored (0 is ignored): stops the artwork photo's width becoming the hero's minimum
 
         Node photo = buildHeroPhoto(hero);
         if (photo != null) hero.getChildren().add(photo);
@@ -295,7 +295,7 @@ public class HomePage {
 
         VBox left = new VBox(0, welcomeRow, title, sub, actions);
         left.setAlignment(Pos.TOP_LEFT);
-        left.setMinWidth(0);
+        left.setMinWidth(1); // see buildHero: 0 would be ignored and the column's content minimum would force the hero wide
         left.setMaxHeight(Region.USE_PREF_SIZE);
         left.setPickOnBounds(false);
         intro.addAll(List.of(welcomeRow, title, sub, actions));
