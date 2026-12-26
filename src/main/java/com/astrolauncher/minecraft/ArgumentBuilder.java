@@ -164,7 +164,7 @@ public final class ArgumentBuilder {
                 .replace("${user_properties}", "{}")
                 .replace("${version_type}", "ASTRO")
                 .replace("${natives_directory}", ctx.nativesDir.toString())
-                .replace("${launcher_name}", "ASTRO")
+                .replace("${launcher_name}", "Astro Launcher")
                 .replace("${launcher_version}", "0.1.0")
                 .replace("${classpath}", ctx.classpath)
                 // Forge / NeoForge (1.17+) build their module path from these; left unreplaced the game cannot start.
