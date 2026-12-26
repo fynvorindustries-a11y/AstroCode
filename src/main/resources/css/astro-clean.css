@@ -1040,3 +1040,73 @@
     -fx-padding: 5 12 6 12;
 }
 .rank-reward-done { -fx-text-fill: #7be3a2; -fx-background-color: rgba(52,199,120,0.14); }
+
+/* ── Store: reference layout (featured + categories, compact tiles, free banner) ── */
+.store-stage { -fx-min-height: 318px; }
+.store-feature-name {
+    -fx-font-family: "Astro Display";
+    -fx-font-size: 38px;
+    -fx-text-fill: white;
+}
+.store-featured-label {
+    -fx-font-family: Montserrat; -fx-font-weight: bold; -fx-font-size: 13px;
+    -fx-text-fill: #b79cff;
+}
+.store-featured-star { -fx-fill: #b79cff; }
+.store-section-icon { -fx-fill: #b79cff; }
+.store-view-all {
+    -fx-text-fill: #b79cff;
+    -fx-font-family: Montserrat; -fx-font-size: 12.5px; -fx-font-weight: bold;
+}
+.store-view-all:hover { -fx-text-fill: #d9ccff; }
+.store-tile-body { -fx-padding: 10 14 12 14; }
+.store-buy-btn { -fx-background-radius: 999; }
+.store-icon-btn {
+    -fx-background-color: rgba(124,77,255,0.14);
+    -fx-background-radius: 10;
+    -fx-border-color: transparent; -fx-border-width: 0;
+    -fx-min-width: 32; -fx-min-height: 30;
+    -fx-padding: 4 8 4 8;
+    -fx-cursor: hand;
+}
+.store-icon-btn:hover { -fx-background-color: rgba(124,77,255,0.24); }
+.store-cat-head {
+    -fx-font-family: Montserrat; -fx-font-weight: bold; -fx-font-size: 16px;
+    -fx-text-fill: white;
+}
+.store-cat-tile .av-card {
+    -fx-background-color: linear-gradient(to bottom right, rgba(124,77,255,0.16), rgba(124,77,255,0.03) 55%, rgba(224,92,240,0.07)), #1a1429;
+    -fx-background-insets: 0; -fx-background-radius: 14;
+    -fx-border-color: transparent; -fx-border-width: 0;
+    -fx-effect: dropshadow(gaussian, rgba(0,0,0,0.28), 12, 0.2, 0, 4);
+}
+.store-cat-label {
+    -fx-text-fill: white;
+    -fx-font-family: Montserrat; -fx-font-size: 13px; -fx-font-weight: bold;
+}
+.store-cat-icon { -fx-fill: #b79cff; }
+.store-cat-icon-gold { -fx-fill: #f0b94a; }
+.store-free-banner .av-card {
+    -fx-background-color: linear-gradient(to right, rgba(124,77,255,0.24), rgba(124,77,255,0.06) 55%, rgba(224,92,240,0.10)), #171227;
+    -fx-background-insets: 0; -fx-background-radius: 18;
+    -fx-border-color: transparent; -fx-border-width: 0;
+    -fx-effect: dropshadow(gaussian, rgba(0,0,0,0.34), 18, 0.2, 0, 6);
+}
+.store-free-title {
+    -fx-text-fill: white;
+    -fx-font-family: Montserrat; -fx-font-size: 16px; -fx-font-weight: bold;
+}
+.store-free-sub {
+    -fx-text-fill: #a79bd2;
+    -fx-font-family: Montserrat; -fx-font-size: 12.5px;
+}
+.store-claim-btn {
+    -fx-background-color: transparent;
+    -fx-border-color: #8b5cf6; -fx-border-width: 1.5; -fx-border-radius: 999;
+    -fx-background-radius: 999;
+    -fx-text-fill: #e9e2ff;
+    -fx-font-family: Montserrat; -fx-font-size: 13px; -fx-font-weight: bold;
+    -fx-padding: 8 22 9 22;
+    -fx-cursor: hand;
+}
+.store-claim-btn:hover { -fx-background-color: rgba(139,92,246,0.18); }

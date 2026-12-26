@@ -107,6 +107,27 @@ public final class IconRegistry {
         return build("M5 9 L12 16 L19 9");
     }
 
+    /** Flowing cape silhouette (Store category tile). */
+    public static SVGPath capeGlyph() {
+        return build("M8 3.5 H16 L17.6 20.5 C14.8 18.9 9.2 18.9 6.4 20.5 Z M8.4 8.6 C10.2 10 13.8 10 15.6 8.6");
+    }
+
+    /** Gift box with bow (Store category tile, free-cosmetics banner). */
+    public static SVGPath gift() {
+        return build("M4 11.5 H20 V20.5 H4 Z M3.5 8 H20.5 V11.5 H3.5 Z M12 8 V20.5"
+                + " M12 8 C12 5.2 9.8 4.2 8.6 5.2 C7.6 6.1 8.4 8 12 8 M12 8 C12 5.2 14.2 4.2 15.4 5.2 C16.4 6.1 15.6 8 12 8");
+    }
+
+    /** Picture frame with sun and mountains (Store category tile). */
+    public static SVGPath imageGlyph() {
+        return build("M4 5 H20 V19 H4 Z M8.6 9.8 A1.5 1.5 0 1 0 8.61 9.8 Z M5 17 L9.8 12.4 L13 15.6 L15.8 13 L19 16.2");
+    }
+
+    /** Right arrow (store tile action button). */
+    public static SVGPath arrowRight() {
+        return build("M4 12 H19 M13.8 6.2 L19.4 12 L13.8 17.8");
+    }
+
     private static SVGPath build(String path) {
         SVGPath svg = new SVGPath();
         svg.setContent(path);

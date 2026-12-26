@@ -88,6 +88,8 @@ public class MainWindow {
     private final StackPane sidebarFooter = new StackPane();
     private com.astrolauncher.notify.NotificationBell bell;
     private PlayPage playPage;
+    private com.astrolauncher.ui.pages.StorePage storePage;
+    private NavPage currentPage;
 
     public MainWindow(Stage stage, LauncherSettings settings, SettingsRepository settingsRepository, LaunchService launchService,
                        ModrinthService modrinthService, com.astrolauncher.service.CurseForgeService curseForgeService,
@@ -283,6 +285,20 @@ public class MainWindow {
         Parent panel = pageCache.computeIfAbsent(page, this::wrapScrollable);
         ValText.watch(panel);
         sidebar.select(page);
+        NavPage previousPage = currentPage;
+        currentPage = page;
+        if (topSearch != null) {
+            // The top-bar search is contextual: on the Store it filters the catalog live
+            // (reference layout), everywhere else it jumps between pages. Leaving the Store
+            // clears its filter so the catalog is whole again on return.
+            topSearch.setPromptText(page == NavPage.STORE ? "Search in store\u2026" : "Search anything\u2026  (Ctrl+K)");
+            topSearch.setAccessibleText(page == NavPage.STORE ? "Search the store by item name"
+                    : "Search: type a page name and press Enter to jump to it");
+            if (previousPage == NavPage.STORE && page != NavPage.STORE && storePage != null) {
+                storePage.setStoreQuery("");
+            }
+            if (!topSearch.getText().isEmpty()) topSearch.clear();
+        }
         accountChip.pseudoClassStateChanged(CURRENT, page == NavPage.ACCOUNTS);
         refreshTopBarAccount();
         transition.show(panel);
@@ -428,6 +444,9 @@ public class MainWindow {
         topSearch.setPrefWidth(420);
         topSearch.setMaxWidth(520);
         topSearch.setOnAction(e -> jumpToPageByName(topSearch.getText()));
+        topSearch.textProperty().addListener((o, was, now) -> {
+            if (currentPage == NavPage.STORE && storePage != null) storePage.setStoreQuery(now);
+        });
 
         javafx.scene.control.Button downloads = new javafx.scene.control.Button();
         downloads.getStyleClass().add("av-top-icon-btn");
@@ -454,6 +473,11 @@ public class MainWindow {
     /** Enter in the search box: jump to the page whose name (or a friendly alias) matches. */
     private void jumpToPageByName(String raw) {
         if (topSearch == null || raw == null) return;
+        if (currentPage == NavPage.STORE) {
+            // Enter inside the store search just keeps the live filter (already applied as typed).
+            if (storePage != null) storePage.setStoreQuery(raw);
+            return;
+        }
         String q = raw.trim().toLowerCase(java.util.Locale.ROOT);
         if (!q.isEmpty()) {
             for (NavPage p : NavPage.values()) {
@@ -596,7 +620,8 @@ public class MainWindow {
             case SERVERS:
                 return new ServersPage(appContext).build();
             case STORE:
-                return new StorePage(appContext, this::navigateTo).build();
+                storePage = new StorePage(appContext, this::navigateTo);
+                return storePage.build();
             case RANKS:
                 return new RanksPage(this::navigateTo, this::replayRankUp).build();
             case LABS:

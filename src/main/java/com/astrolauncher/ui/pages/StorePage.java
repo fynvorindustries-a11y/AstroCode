@@ -8,14 +8,13 @@ import com.astrolauncher.store.StoreApi.Wardrobe;
 import com.astrolauncher.ui.AppContext;
 import com.astrolauncher.ui.Motion;
 import com.astrolauncher.ui.NavPage;
-import com.astrolauncher.ui.ValDeco;
 import com.astrolauncher.util.IconRegistry;
+import com.astrolauncher.ui.DialogStyler;
 import com.astrolauncher.ui.kit.AvButton;
 import com.astrolauncher.ui.kit.CapePreview;
 import com.astrolauncher.ui.kit.Card;
 import com.astrolauncher.ui.kit.EmptyState;
 import com.astrolauncher.ui.kit.ErrorState;
-import com.astrolauncher.ui.kit.PageHeader;
 import com.astrolauncher.ui.kit.Skeleton;
 import com.astrolauncher.ui.kit.StepProgress;
 import javafx.animation.Animation;
@@ -32,8 +31,11 @@ import javafx.scene.control.OverrunStyle;
 import javafx.scene.control.ScrollPane;
 import javafx.scene.control.TextField;
 import javafx.scene.control.ToggleButton;
+import javafx.scene.control.Tooltip;
 import javafx.scene.input.KeyCode;
+import javafx.scene.layout.ColumnConstraints;
 import javafx.scene.layout.FlowPane;
+import javafx.scene.layout.GridPane;
 import javafx.scene.layout.HBox;
 import javafx.scene.layout.Pane;
 import javafx.scene.layout.Priority;
@@ -41,6 +43,7 @@ import javafx.scene.layout.Region;
 import javafx.scene.layout.StackPane;
 import javafx.scene.layout.VBox;
 import javafx.scene.shape.Polygon;
+import javafx.scene.shape.SVGPath;
 import javafx.scene.shape.Rectangle;
 import javafx.util.Duration;
 
@@ -66,7 +69,7 @@ public class StorePage {
     private static final double TILE_W = 186;
     // The backgrounds list is long, so it sits in its own scroll area about two rows tall (the page itself
     // stays short) and is filtered by category chips above it.
-    private static final double THEME_ART_H = 168;
+    private static final double THEME_ART_H = 132;
     private static final double VIEW_H = 480; // about two rows of tiles, with the third peeking to show it scrolls
 
     private final AppContext appContext;
@@ -108,6 +111,11 @@ public class StorePage {
     private final ScrollPane capeScroll = CategoryUi.shortScroll(grid, VIEW_H);
     private Object capeFilter;  // null = All, LIMITED, else a ThemeArt.CapeCategory
     private static final String LIMITED = "limited";
+    private static final String FREE = "free";
+    private final VBox categoriesBody = new VBox(10);
+    private Node freeBanner;
+    private boolean built;
+    private String storeQuery = ""; // lower-cased top-bar store search ("" = off)
 
     // featured stage
     private StackPane stagePane;
@@ -145,16 +153,8 @@ public class StorePage {
         VBox root = new VBox();
         root.getStyleClass().addAll("av-page-body", "gap-16");
 
-        AvButton refresh = new AvButton("Refresh", AvButton.Kind.GHOST);
-        refresh.setAccessibleText("Refresh the store");
-        refresh.setOnAction(e -> load());
-        PageHeader header = new PageHeader("Store",
-                "Capes are tied to your Astro ID — they follow every Minecraft profile you link.")
-                .actions(refresh);
-        root.getChildren().add(header);
-
         if (api.isDemo()) {
-            Label demo = new Label("DEMO MODE — no store server is configured. Purchases are local and reset on "
+            Label demo = new Label("DEMO MODE \u2014 no store server is configured. Purchases are local and reset on "
                     + "restart. Set ASTRO_STORE_API to your server URL.");
             demo.getStyleClass().add("store-notice-text");
             demo.setWrapText(true);
@@ -169,12 +169,23 @@ public class StorePage {
         setStatus("");
         root.getChildren().add(statusLabel);
 
-        // ── gallery (left) ──
+        // \u2500\u2500 featured stage (left, grows) + categories (right) \u2500\u2500
+        Node stage = buildStage();
+        HBox.setHgrow(stage, Priority.ALWAYS);
+        HBox topRow = new HBox(16, stage, buildCategories());
+        topRow.setAlignment(Pos.TOP_LEFT);
+
+        // \u2500\u2500 cape gallery (full width) \u2500\u2500
         grid.getStyleClass().add("gap-12");
         galleryBody.getStyleClass().add("gap-12");
         Label galleryTitle = new Label("Capes");
         galleryTitle.getStyleClass().addAll("av-section-title", "store-section-title");
+        Label capeViewAll = viewAllLabel(() -> { capeFilter = null; renderGallery(); });
+        HBox capeHead = new HBox(12, sectionIcon(IconRegistry.capeGlyph()), galleryTitle, capeChips, capeViewAll);
+        capeHead.setAlignment(Pos.CENTER_LEFT);
+        HBox.setHgrow(capeChips, Priority.ALWAYS);
 
+        // \u2500\u2500 backgrounds (full width) \u2500\u2500
         themeGrid.getStyleClass().add("gap-12");
         themeBody.getStyleClass().add("gap-12");
         themeChips.getStyleClass().add("store-cat-row");
@@ -184,23 +195,17 @@ public class StorePage {
         Label themeHint = new Label("Astro Labs card backgrounds. Buy here; pick which one is active on the Labs page.");
         themeHint.getStyleClass().add("store-side-sub");
         themeHint.setWrapText(true);
-
-        HBox capeHead = new HBox(12, galleryTitle, capeChips);
-        capeHead.setAlignment(Pos.CENTER_LEFT);
-        HBox.setHgrow(capeChips, Priority.ALWAYS);
-        HBox themeHead = new HBox(12, themeTitle, themeChips);
+        Label themeViewAll = viewAllLabel(() -> { themeFilter = null; renderThemes(); });
+        HBox themeHead = new HBox(12, sectionIcon(IconRegistry.imageGlyph()), themeTitle, themeChips, themeViewAll);
         themeHead.setAlignment(Pos.CENTER_LEFT);
         HBox.setHgrow(themeChips, Priority.ALWAYS);
-        VBox gallery = new VBox(16, buildStage(), capeHead, galleryBody, themeHead, themeHint, themeBody);
-        gallery.setMinWidth(0);
-        HBox.setHgrow(gallery, Priority.ALWAYS);
 
-        // ── side column (right) ──
-        VBox side = buildSide();
+        Node freeBanner = buildFreeBanner();
+        Node sideCards = buildSideCards();
 
-        HBox main = new HBox(16, gallery, side);
-        main.setAlignment(Pos.TOP_LEFT);
-        root.getChildren().add(main);
+        root.getChildren().addAll(topRow, capeHead, galleryBody, themeHead, themeHint, themeBody,
+                freeBanner, sideCards);
+        built = true;
 
         // Cached page: stop the poll when leaving; reload (catalog, wardrobe, sign-in state) on return.
         root.sceneProperty().addListener((o, was, now) -> {
@@ -232,7 +237,7 @@ public class StorePage {
         scrim.getStyleClass().add("store-stage-scrim");
 
         // Opaque preview card (bright top bar, chamfered V bottom) — same language as the Play stage.
-        featuredPreview = new CapePreview(200, 280);
+        featuredPreview = new CapePreview(220, 300);
         VBox previewCard = new VBox(featuredPreview);
         previewCard.getStyleClass().add("store-feature-card");
         previewCard.setAlignment(Pos.TOP_CENTER);
@@ -272,7 +277,14 @@ public class StorePage {
         waitProgress.setMaxWidth(420);
         setShown(waitProgress, false);
 
-        featuredDetails = new VBox(8, stateChip, featuredName, featuredChips, featuredDesc, actions, waitProgress);
+        SVGPath featuredStar = IconRegistry.star();
+        featuredStar.getStyleClass().add("store-featured-star");
+        Label featuredLabel = new Label("Featured");
+        featuredLabel.getStyleClass().add("store-featured-label");
+        HBox featuredHead = new HBox(8, iconNode(featuredStar, 16), featuredLabel, spring(), stateChip);
+        featuredHead.setAlignment(Pos.CENTER_LEFT);
+
+        featuredDetails = new VBox(8, featuredHead, featuredName, featuredChips, featuredDesc, actions, waitProgress);
         featuredDetails.setAlignment(Pos.CENTER_LEFT);
 
         featuredSkeleton = new VBox(12, Skeleton.line(90), Skeleton.block(260, 34), Skeleton.lines(3), Skeleton.block(160, 44));
@@ -282,15 +294,11 @@ public class StorePage {
         detailsSlot.setAlignment(Pos.CENTER_LEFT);
         HBox.setHgrow(detailsSlot, Priority.ALWAYS);
 
-        HBox row = new HBox(32, previewCard, detailsSlot);
+        HBox row = new HBox(32, detailsSlot, previewCard);
         row.getStyleClass().add("store-stage-content");
         row.setAlignment(Pos.CENTER_LEFT);
 
-        // The slashes' own polygons would otherwise set the pane's preferred height (feedback loop).
-        Pane slashes = ValDeco.slashes(0.5);
-        slashes.setMinSize(0, 0);
-        slashes.setPrefSize(0, 0);
-        stage.getChildren().addAll(art, scrim, slashes, row);
+        stage.getChildren().addAll(art, scrim, row);
 
         Rectangle clip = new Rectangle();
         clip.widthProperty().bind(stage.widthProperty());
@@ -301,7 +309,7 @@ public class StorePage {
 
     // ── side column ─────────────────────────────────────────────────────────
 
-    private VBox buildSide() {
+    private HBox buildSideCards() {
         // Astro ID (compact: full profile management lives on Accounts)
         Label idTitle = new Label("Astro ID");
         idTitle.getStyleClass().add("av-section-title");
@@ -359,17 +367,192 @@ public class StorePage {
         ingame.setWrapText(true);
         VBox modBox = sideCard(modTitle, modRow, ingame);
 
-        VBox side = new VBox(12, idBox, codeBox, modBox);
-        side.setMinWidth(280);
-        side.setPrefWidth(280);
-        side.setMaxWidth(280);
-        return side;
+        HBox row = new HBox(16, idBox, codeBox, modBox);
+        row.setAlignment(Pos.TOP_LEFT);
+        HBox.setHgrow(idBox, Priority.ALWAYS);
+        HBox.setHgrow(codeBox, Priority.ALWAYS);
+        HBox.setHgrow(modBox, Priority.ALWAYS);
+        return row;
     }
 
     private static VBox sideCard(Node... children) {
         VBox box = new VBox(10, children);
         box.getStyleClass().add("store-side");
         return box;
+    }
+
+    // \u2500\u2500 categories panel, free banner, store search \u2500\u2500
+
+    /** Right-hand panel in the top row: real catalog groups as tiles (reference layout). */
+    private VBox buildCategories() {
+        Label head = new Label("Categories");
+        head.getStyleClass().add("store-cat-head");
+
+        AvButton refresh = new AvButton("", AvButton.Kind.GHOST);
+        refresh.getStyleClass().add("store-icon-btn");
+        refresh.setGraphic(iconNode(IconRegistry.refresh(), 15));
+        refresh.setAccessibleText("Refresh the store");
+        refresh.setTooltip(new Tooltip("Refresh"));
+        refresh.setOnAction(e -> load());
+
+        Label viewAll = viewAllLabel(() -> {
+            capeFilter = null;
+            themeFilter = null;
+            renderGallery();
+            renderThemes();
+        });
+        HBox headRow = new HBox(8, iconNode(IconRegistry.cube(), 18), head, spring(), refresh, viewAll);
+        headRow.setAlignment(Pos.CENTER_LEFT);
+
+        VBox panel = new VBox(14, headRow, categoriesBody);
+        panel.getStyleClass().add("store-side");
+        panel.setMinWidth(280);
+        panel.setPrefWidth(280);
+        panel.setMaxWidth(280);
+        return panel;
+    }
+
+    /** Rebuilds the category tiles from what the catalogs actually contain (empty groups are hidden). */
+    private void renderCategories() {
+        long limited = catalog.stream().filter(c -> c.limited).count();
+        long free = catalog.stream().filter(c -> c.priceCents <= 0).count()
+                + themeCatalog.stream().filter(c -> c.priceCents <= 0).count();
+
+        GridPane tiles = new GridPane();
+        tiles.setHgap(10);
+        tiles.setVgap(10);
+        tiles.setMaxWidth(Double.MAX_VALUE);
+        for (int c = 0; c < 2; c++) {
+            ColumnConstraints cc = new ColumnConstraints();
+            cc.setPercentWidth(50);
+            tiles.getColumnConstraints().add(cc);
+        }
+        int i = 0;
+        i = addCategoryTile(tiles, i, IconRegistry.capeGlyph(), "Capes", false,
+                () -> { capeFilter = null; renderGallery(); });
+        i = addCategoryTile(tiles, i, IconRegistry.imageGlyph(), "Backgrounds", false,
+                () -> { themeFilter = null; renderThemes(); });
+        if (limited > 0) {
+            i = addCategoryTile(tiles, i, IconRegistry.crown(), "Limited", true,
+                    () -> { capeFilter = LIMITED; renderGallery(); });
+        }
+        if (free > 0) {
+            i = addCategoryTile(tiles, i, IconRegistry.gift(), "Free", false,
+                    () -> { capeFilter = FREE; themeFilter = FREE; renderGallery(); renderThemes(); });
+        }
+        categoriesBody.getChildren().setAll(tiles);
+    }
+
+    private int addCategoryTile(GridPane tiles, int index, SVGPath icon, String label, boolean gold, Runnable go) {
+        icon.getStyleClass().add(gold ? "store-cat-icon-gold" : "store-cat-icon");
+        Label text = new Label(label);
+        text.getStyleClass().add("store-cat-label");
+        VBox inner = new VBox(6, iconNode(icon, 26), text);
+        inner.setAlignment(Pos.CENTER);
+        inner.setPadding(new Insets(14, 6, 12, 6));
+        Card tile = new Card(inner).interactive();
+        tile.getStyleClass().add("store-cat-tile");
+        tile.setCursor(javafx.scene.Cursor.HAND);
+        tile.setFocusTraversable(true);
+        tile.setAccessibleText(label);
+        tile.setOnMouseClicked(e -> go.run());
+        tile.setOnKeyPressed(e -> {
+            if (e.getCode() == KeyCode.ENTER || e.getCode() == KeyCode.SPACE) go.run();
+        });
+        GridPane.setHgrow(tile, Priority.ALWAYS);
+        tiles.add(tile, index % 2, index / 2);
+        return index + 1;
+    }
+
+    /** "Free cosmetics" banner, shown only while the catalogs actually contain an unowned free item. */
+    private Node buildFreeBanner() {
+        SVGPath gift = IconRegistry.gift();
+        gift.getStyleClass().add("store-cat-icon");
+        Label title = new Label("Free cosmetics");
+        title.getStyleClass().add("store-free-title");
+        Label sub = new Label("Claim free items just for being part of Astro.");
+        sub.getStyleClass().add("store-free-sub");
+        VBox text = new VBox(2, title, sub);
+        text.setAlignment(Pos.CENTER_LEFT);
+
+        AvButton claim = new AvButton("Claim", AvButton.Kind.GHOST);
+        claim.getStyleClass().add("store-claim-btn");
+        claim.setAccessibleText("Show free cosmetics");
+        claim.setOnAction(e -> {
+            capeFilter = FREE;
+            themeFilter = FREE;
+            renderGallery();
+            renderThemes();
+        });
+
+        HBox row = new HBox(16, iconNode(gift, 30), text, spring(), claim);
+        row.setAlignment(Pos.CENTER_LEFT);
+        row.setPadding(new Insets(18, 22, 18, 22));
+        Card card = new Card(row);
+        card.getStyleClass().add("store-free-banner");
+        freeBanner = card;
+        setShown(card, false);
+        return card;
+    }
+
+    private void updateFreeBanner() {
+        if (freeBanner == null) return;
+        boolean any = catalog.stream().anyMatch(c -> c.priceCents <= 0 && !wardrobe.owned.contains(c.id))
+                || themeCatalog.stream().anyMatch(c -> c.priceCents <= 0 && !wardrobe.owned.contains(c.id));
+        setShown(freeBanner, any);
+    }
+
+    /**
+     * Store search from the top bar (it searches the store while this page is open, jumps between
+     * pages elsewhere). Live-filters both grids by name/id; "" clears.
+     */
+    public void setStoreQuery(String query) {
+        storeQuery = query == null ? "" : query.trim().toLowerCase(java.util.Locale.ROOT);
+        if (!built) return;
+        renderGallery();
+        renderThemes();
+    }
+
+    private boolean matchesQuery(CapeItem item) {
+        if (storeQuery.isEmpty()) return true;
+        String hay = ((item.name == null ? "" : item.name) + " " + (item.id == null ? "" : item.id))
+                .toLowerCase(java.util.Locale.ROOT);
+        return hay.contains(storeQuery);
+    }
+
+    private static Label viewAllLabel(Runnable go) {
+        Label l = new Label("View all  \u2192");
+        l.getStyleClass().add("store-view-all");
+        l.setCursor(javafx.scene.Cursor.HAND);
+        l.setOnMouseClicked(e -> go.run());
+        l.setAccessibleText("View all");
+        return l;
+    }
+
+    private static Node sectionIcon(SVGPath path) {
+        path.getStyleClass().add("store-section-icon");
+        return iconNode(path, 20);
+    }
+
+    /** A stroke icon scaled into a fixed box (the 24-grid paths scale to {@code size}). */
+    private static Node iconNode(SVGPath path, double size) {
+        double sc = size / 24.0;
+        path.setScaleX(sc);
+        path.setScaleY(sc);
+        path.setTranslateX(12 * (1 - sc));
+        path.setTranslateY(12 * (1 - sc));
+        StackPane box = new StackPane(path);
+        box.setMinSize(size, size);
+        box.setPrefSize(size, size);
+        box.setMaxSize(size, size);
+        box.setMouseTransparent(true);
+        return box;
+    }
+
+    private static Region spring() {
+        Region r = new Region();
+        HBox.setHgrow(r, Priority.ALWAYS);
+        return r;
     }
 
     // ─────────────────────────────────────────────────────────────────────────
@@ -499,6 +682,8 @@ public class StorePage {
         renderGallery();
         renderFeatured();
         renderThemes();
+        renderCategories();
+        updateFreeBanner();
     }
 
     private void renderSide() {
@@ -528,7 +713,7 @@ public class StorePage {
         if (loading) {
             FlowPane sk = new FlowPane();
             sk.getStyleClass().add("gap-12");
-            for (int i = 0; i < 6; i++) sk.getChildren().add(Skeleton.block(TILE_W, 262));
+            for (int i = 0; i < 6; i++) sk.getChildren().add(Skeleton.block(TILE_W, 204));
             galleryBody.getChildren().setAll(sk);
             return;
         }
@@ -542,7 +727,12 @@ public class StorePage {
         }
         ensureFeatured();
         buildCapeChips();
-        fillCapeGrid();
+        int shownCapes = fillCapeGrid();
+        if (shownCapes == 0 && !storeQuery.isEmpty()) {
+            galleryBody.getChildren().setAll(new EmptyState("No capes match \u201C" + storeQuery + "\u201D",
+                    "Try a different search, or clear the search box in the top bar."));
+            return;
+        }
         galleryBody.getChildren().setAll(capeScroll);
     }
 
@@ -563,35 +753,44 @@ public class StorePage {
     private void buildCapeChips() {
         java.util.Map<ThemeArt.CapeCategory, Integer> counts = new java.util.EnumMap<>(ThemeArt.CapeCategory.class);
         int limited = 0;
+        int freeCapes = 0;
         for (CapeItem c : catalog) {
             counts.merge(ThemeArt.capeCategoryOf(c.id, c.name), 1, Integer::sum);
             if (c.limited) limited++;
+            if (c.priceCents <= 0) freeCapes++;
         }
         if (LIMITED.equals(capeFilter) && limited == 0) capeFilter = null;
+        if (FREE.equals(capeFilter) && freeCapes == 0) capeFilter = null;
         if (capeFilter instanceof ThemeArt.CapeCategory cc && !counts.containsKey(cc)) capeFilter = null;
 
         List<CategoryUi.Chip> chips = new ArrayList<>();
         chips.add(new CategoryUi.Chip("All  " + catalog.size(), null));
         if (limited > 0) chips.add(new CategoryUi.Chip("Limited  " + limited, LIMITED));
+        if (freeCapes > 0) chips.add(new CategoryUi.Chip("Free  " + freeCapes, FREE));
         for (ThemeArt.CapeCategory c : ThemeArt.CapeCategory.values()) {
             Integer n = counts.get(c);
             if (n != null) chips.add(new CategoryUi.Chip(c.label + "  " + n, c));
         }
         CategoryUi.fill(capeChips, chips, capeFilter, key -> {
             capeFilter = key;
-            buildCapeChips();
-            fillCapeGrid();
-            capeScroll.setVvalue(0);
+            renderGallery();
         });
     }
 
-    private void fillCapeGrid() {
+    private int fillCapeGrid() {
         grid.getChildren().clear();
+        int shown = 0;
         for (CapeItem cape : catalog) {
             boolean show = capeFilter == null
-                    || (LIMITED.equals(capeFilter) ? cape.limited : capeFilter == ThemeArt.capeCategoryOf(cape.id, cape.name));
-            if (show) grid.getChildren().add(capeTile(cape));
+                    || (LIMITED.equals(capeFilter) ? cape.limited
+                    : FREE.equals(capeFilter) ? cape.priceCents <= 0
+                    : capeFilter == ThemeArt.capeCategoryOf(cape.id, cape.name));
+            if (show && matchesQuery(cape)) {
+                grid.getChildren().add(capeTile(cape));
+                shown++;
+            }
         }
+        return shown;
     }
 
     /** Keeps a sensible featured cape: the one selected, else the equipped one, else an owned one, else the first. */
@@ -652,36 +851,64 @@ public class StorePage {
             featuredChips.getChildren().add(lim);
         }
 
-        // One primary action per screen: Equip / Buy / Get free / Sign in. "Remove" is always ghost.
-        setShown(ghostBtn, equipped);
+        // One primary action per screen: Equip / Buy / Get free / Sign in. The ghost button is
+        // always there: "Remove cape" while equipped, a big Preview otherwise (reference layout).
         setShown(primaryBtn, !equipped);
+        setShown(ghostBtn, true);
         if (equipped) {
             ghostBtn.setText("Remove cape");
             ghostBtn.setOnAction(e -> equip(null));
-        } else if (owned) {
-            primaryBtn.setText("Equip cape");
-            primaryBtn.setOnAction(e -> equip(cape.id));
-        } else if (!signedIn) {
-            primaryBtn.setText("Sign in to buy");
-            primaryBtn.setOnAction(e -> navigate.accept(NavPage.ACCOUNTS));
+            ghostBtn.setAccessibleText("Remove " + cape.name);
         } else {
-            primaryBtn.setText(cape.priceCents <= 0 ? "Get free" : "Buy · " + cape.priceLabel());
-            primaryBtn.setOnAction(e -> buy(cape));
+            ghostBtn.setText("Preview");
+            ghostBtn.setOnAction(e -> openPreview(cape));
+            ghostBtn.setAccessibleText("Preview " + cape.name);
+            if (owned) {
+                primaryBtn.setText("Equip cape");
+                primaryBtn.setOnAction(e -> equip(cape.id));
+            } else if (!signedIn) {
+                primaryBtn.setText("Sign in to buy");
+                primaryBtn.setOnAction(e -> navigate.accept(NavPage.ACCOUNTS));
+            } else {
+                primaryBtn.setText(cape.priceCents <= 0 ? "Get free" : "Buy · " + cape.priceLabel());
+                primaryBtn.setOnAction(e -> buy(cape));
+            }
         }
         primaryBtn.setAccessibleText(primaryBtn.getText() + " " + cape.name);
         updateWaiting();
     }
 
-    /** Gallery tile in the reference-store layout: art with a corner ribbon and a quick-view "+",
-     *  name + category, a two-line description, then the price (or Owned/Equipped) with a violet
-     *  buy/equip button. Clicking the tile still features the cape in the stage above. */
+    /** Big look at a cape (the stage's Preview button): the same preview tile, larger, in a dialog. */
+    private void openPreview(CapeItem cape) {
+        CapePreview big = new CapePreview(300, 380);
+        big.showCape(cape.id, cape.name, cape.previewUrl);
+        Label desc = new Label(cape.description != null && !cape.description.isBlank()
+                ? cape.description : "Astro cosmetic cape");
+        desc.getStyleClass().add("store-tile-desc");
+        desc.setWrapText(true);
+        desc.setMaxWidth(340);
+        VBox content = new VBox(12, big, desc);
+        content.setAlignment(Pos.CENTER);
+        HBox wrap = new HBox(content);
+        wrap.setAlignment(Pos.CENTER);
+        javafx.scene.control.Dialog<Void> dialog = new javafx.scene.control.Dialog<>();
+        dialog.setTitle(cape.name);
+        dialog.getDialogPane().setContent(wrap);
+        dialog.getDialogPane().getButtonTypes().add(javafx.scene.control.ButtonType.CLOSE);
+        DialogStyler.style(dialog);
+        dialog.showAndWait();
+    }
+
+    /** Gallery tile in the reference-store layout: landscape art with a corner ribbon, the name,
+     *  then the price (or Owned/Equipped) with a round violet action button. Clicking the tile
+     *  features the cape in the stage above, where its description lives. */
     private Card capeTile(CapeItem cape) {
         boolean owned = wardrobe.owned.contains(cape.id);
         boolean equipped = cape.id.equals(wardrobe.equipped);
         String stateText = equipped ? "equipped" : owned ? "owned"
                 : cape.priceCents <= 0 ? "free" : cape.priceLabel();
 
-        CapePreview preview = new CapePreview(TILE_W - 2, 168);
+        CapePreview preview = new CapePreview(TILE_W - 2, 132);
         preview.showCape(cape.id, cape.name, cape.previewUrl);
         StackPane art = new StackPane(preview);
         Label ribbon = ribbonFor(cape, owned, equipped);
@@ -690,27 +917,12 @@ public class StorePage {
             StackPane.setMargin(ribbon, new Insets(0, 10, 0, 0));
             art.getChildren().add(ribbon);
         }
-        Button plus = plusButton("View " + cape.name + " in the featured preview");
-        StackPane.setAlignment(plus, Pos.TOP_LEFT);
-        StackPane.setMargin(plus, new Insets(10, 0, 0, 10));
-        art.getChildren().add(plus);
 
         Label name = new Label(cape.name);
         name.getStyleClass().add("store-tile-name");
         name.setTextOverrun(OverrunStyle.ELLIPSIS);
         name.setMaxWidth(Double.MAX_VALUE);
         HBox.setHgrow(name, Priority.ALWAYS);
-        Label meta = new Label(ThemeArt.capeCategoryOf(cape.id, cape.name).label);
-        meta.getStyleClass().add("store-tile-meta");
-        HBox nameRow = new HBox(8, name, meta);
-        nameRow.setAlignment(Pos.CENTER_LEFT);
-
-        Label desc = new Label(cape.description != null && !cape.description.isBlank()
-                ? cape.description : "Astro cosmetic cape");
-        desc.getStyleClass().add("store-tile-desc");
-        desc.setWrapText(true);
-        desc.setMaxWidth(Double.MAX_VALUE);
-        desc.setMaxHeight(30);
 
         Button buyBtn = tileButton(owned, equipped);
         Region spacer = new Region();
@@ -719,7 +931,7 @@ public class StorePage {
         footer.setAlignment(Pos.CENTER_LEFT);
         VBox.setMargin(footer, new Insets(3, 0, 0, 0));
 
-        VBox body = new VBox(5, nameRow, desc, footer);
+        VBox body = new VBox(6, name, footer);
         body.getStyleClass().add("store-tile-body");
         VBox inner = new VBox(art, body);
 
@@ -741,7 +953,6 @@ public class StorePage {
             featuredDetails.setOpacity(0);
             Motion.animate(featuredDetails.opacityProperty(), 1.0, Motion.PANEL);
         };
-        plus.setOnAction(e -> pick.run());
         buyBtn.setOnAction(e -> {
             if (equipped) pick.run();
             else if (owned) equip(cape.id);
@@ -775,16 +986,6 @@ public class StorePage {
         return null;
     }
 
-    /** Small round "+" quick-action button (top-left of the art, like the reference cards). */
-    private static Button plusButton(String accessible) {
-        Button b = new Button("+");
-        b.getStyleClass().add("store-tile-plus");
-        b.setAccessibleText(accessible);
-        b.setFocusTraversable(false);
-        b.setOnMouseClicked(e -> e.consume()); // the tile underneath owns the click
-        return b;
-    }
-
     /** Left side of a tile footer: big price + gold coin, or the Owned/Equipped word in colour. */
     private static HBox priceLeft(CapeItem item, boolean owned, boolean equipped) {
         Label text;
@@ -807,25 +1008,24 @@ public class StorePage {
         text.getStyleClass().add("store-tile-price");
         Region coin = new Region();
         coin.getStyleClass().add("store-coin");
-        HBox left = new HBox(6, text, coin);
+        HBox left = new HBox(6, coin, text);
         left.setAlignment(Pos.CENTER_LEFT);
         return left;
     }
 
-    /** The violet footer button: a shopping bag while unowned, an arrow once owned/equipped. */
+    /** The round violet footer button: an arrow into the action (buy / equip / view), like the
+     *  reference cards. The button's accessible name carries the exact verb. */
     private static Button tileButton(boolean owned, boolean equipped) {
         Button b = new Button();
         b.getStyleClass().add("store-buy-btn");
         b.setFocusTraversable(false);
         b.setOnMouseClicked(e -> e.consume()); // the tile underneath owns the click
-        if (!owned && !equipped) {
-            SVGPath bag = IconRegistry.icon(NavPage.STORE);
-            bag.setScaleX(0.62);
-            bag.setScaleY(0.62);
-            b.setGraphic(bag);
-        } else {
-            b.setText("\u2192");
-        }
+        SVGPath arrow = IconRegistry.arrowRight();
+        arrow.setScaleX(0.72);
+        arrow.setScaleY(0.72);
+        arrow.setTranslateX(3.2);
+        arrow.setTranslateY(3.2);
+        b.setGraphic(arrow);
         return b;
     }
 
@@ -833,7 +1033,7 @@ public class StorePage {
         if (themesLoading) {
             FlowPane sk = new FlowPane();
             sk.getStyleClass().add("gap-12");
-            for (int i = 0; i < 4; i++) sk.getChildren().add(Skeleton.block(TILE_W, 262));
+            for (int i = 0; i < 4; i++) sk.getChildren().add(Skeleton.block(TILE_W, 204));
             themeBody.getChildren().setAll(sk);
             return;
         }
@@ -847,37 +1047,52 @@ public class StorePage {
             return;
         }
         buildThemeChips();
-        fillThemeGrid();
+        int shownThemes = fillThemeGrid();
+        if (shownThemes == 0 && !storeQuery.isEmpty()) {
+            themeBody.getChildren().setAll(new EmptyState("No backgrounds match \u201C" + storeQuery + "\u201D",
+                    "Try a different search, or clear the search box in the top bar."));
+            return;
+        }
         themeBody.getChildren().setAll(themeScroll);
     }
 
     /** Category chips with counts. Only categories that actually have items are shown. */
     private void buildThemeChips() {
         java.util.Map<ThemeArt.Category, Integer> counts = new java.util.EnumMap<>(ThemeArt.Category.class);
-        for (CapeItem t : themeCatalog) counts.merge(ThemeArt.categoryOf(t.id, t.name), 1, Integer::sum);
+        int freeThemes = 0;
+        for (CapeItem t : themeCatalog) {
+            counts.merge(ThemeArt.categoryOf(t.id, t.name), 1, Integer::sum);
+            if (t.priceCents <= 0) freeThemes++;
+        }
         if (themeFilter instanceof ThemeArt.Category c && !counts.containsKey(c)) themeFilter = null;
+        if (FREE.equals(themeFilter) && freeThemes == 0) themeFilter = null;
 
         List<CategoryUi.Chip> chips = new ArrayList<>();
         chips.add(new CategoryUi.Chip("All  " + themeCatalog.size(), null));
+        if (freeThemes > 0) chips.add(new CategoryUi.Chip("Free  " + freeThemes, FREE));
         for (ThemeArt.Category c : ThemeArt.order()) {
             Integer n = counts.get(c);
             if (n != null) chips.add(new CategoryUi.Chip(c.label + "  " + n, c));
         }
         CategoryUi.fill(themeChips, chips, themeFilter, key -> {
             themeFilter = key;
-            buildThemeChips();
-            fillThemeGrid();
-            themeScroll.setVvalue(0);
+            renderThemes();
         });
     }
 
-    private void fillThemeGrid() {
+    private int fillThemeGrid() {
         themeGrid.getChildren().clear();
+        int shown = 0;
         for (CapeItem theme : themeCatalog) {
-            if (themeFilter == null || themeFilter == ThemeArt.categoryOf(theme.id, theme.name)) {
+            boolean show = themeFilter == null
+                    || (FREE.equals(themeFilter) ? theme.priceCents <= 0
+                    : themeFilter == ThemeArt.categoryOf(theme.id, theme.name));
+            if (show && matchesQuery(theme)) {
                 themeGrid.getChildren().add(themeTile(theme));
+                shown++;
             }
         }
+        return shown;
     }
 
     /** Background tile: same reference-card layout as the capes. No "Equip" here (backgrounds
@@ -917,29 +1132,12 @@ public class StorePage {
             StackPane.setMargin(ribbon, new Insets(0, 10, 0, 0));
             art.getChildren().add(ribbon);
         }
-        Button plus = plusButton(theme.name + (owned ? ": pick it on the Astro Labs page" : ": buy"));
-        plus.setOnAction(e -> act.run());
-        StackPane.setAlignment(plus, Pos.TOP_LEFT);
-        StackPane.setMargin(plus, new Insets(10, 0, 0, 10));
-        art.getChildren().add(plus);
 
         Label name = new Label(theme.name);
         name.getStyleClass().add("store-tile-name");
         name.setTextOverrun(OverrunStyle.ELLIPSIS);
         name.setMaxWidth(Double.MAX_VALUE);
         HBox.setHgrow(name, Priority.ALWAYS);
-        ThemeArt.Category cat = ThemeArt.categoryOf(theme.id, theme.name);
-        Label meta = new Label(cat != null ? cat.label : "");
-        meta.getStyleClass().add("store-tile-meta");
-        HBox nameRow = new HBox(8, name, meta);
-        nameRow.setAlignment(Pos.CENTER_LEFT);
-
-        Label desc = new Label(theme.description != null && !theme.description.isBlank()
-                ? theme.description : "Astro Labs background");
-        desc.getStyleClass().add("store-tile-desc");
-        desc.setWrapText(true);
-        desc.setMaxWidth(Double.MAX_VALUE);
-        desc.setMaxHeight(30);
 
         Button buyBtn = tileButton(owned, false);
         buyBtn.setOnAction(e -> act.run());
@@ -952,7 +1150,7 @@ public class StorePage {
         footer.setAlignment(Pos.CENTER_LEFT);
         VBox.setMargin(footer, new Insets(3, 0, 0, 0));
 
-        VBox body = new VBox(5, nameRow, desc, footer);
+        VBox body = new VBox(6, name, footer);
         body.getStyleClass().add("store-tile-body");
         VBox inner = new VBox(art, body);
 
