@@ -119,7 +119,11 @@ public class AdminPage {
     // ─────────────────────────────────────────────────────────────────────────
 
     public VBox build() {
-        root.getStyleClass().addAll("av-page-body", "home-page");
+        // NOTE: no "home-page" class here — astro-clean.css gives .av-page-body.home-page zero
+        // side padding (Home builds its own padded sections). Without it this page gets the
+        // standard .av-page-body padding; zero padding made every row run flush off the right edge.
+        root.getStyleClass().add("av-page-body");
+        root.setMinWidth(1);
         if (!gateOpen()) {
             root.getChildren().add(lockedCard());
             return root;
@@ -202,6 +206,7 @@ public class AdminPage {
         lab.getStyleClass().add("admin-stat-label");
         VBox card = new VBox(4, num, lab);
         card.getStyleClass().add("admin-stat");
+        card.setMinWidth(1); // let the four cards share the row width instead of forcing overflow
         return card;
     }
 
@@ -245,6 +250,7 @@ public class AdminPage {
     private Node buildAccountsView() {
         searchField = new TextField();
         searchField.setPromptText("Search by username or email…");
+        searchField.setMinWidth(1);
         searchField.getStyleClass().add("admin-field");
         HBox.setHgrow(searchField, Priority.ALWAYS);
 
@@ -379,8 +385,10 @@ public class AdminPage {
         Label meta = new Label(metaLine(u));
         meta.getStyleClass().add("admin-meta");
         meta.setWrapText(true);
+        meta.setMinWidth(1); // the meta line is long (email · dates · ID): allow it to wrap/shrink
 
         VBox who = new VBox(2, nameRow, meta);
+        who.setMinWidth(1);
         HBox.setHgrow(who, Priority.ALWAYS);
 
         Button premiumBtn = smallBtn(u.premium ? "Remove premium" : "Make premium");
