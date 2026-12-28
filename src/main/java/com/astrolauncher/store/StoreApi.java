@@ -56,7 +56,7 @@ public class StoreApi {
      * e.g. {@code "https://store.yourdomain.com/api/v1"}. Leave empty while developing: the
      * launcher then runs in demo mode (or uses ASTRO_STORE_API / -Dastro.store.api if set).
      */
-    private static final String PRODUCTION_URL = "https://rzgojdzvscarhytixszk.supabase.co/functions/v1/avero/api/v1";
+    private static final String PRODUCTION_URL = "https://rzgojdzvscarhytixszk.supabase.co/functions/v1/store-api/api/v1";
 
     /** Refresh the access token this many ms before it actually expires. */
     private static final long REFRESH_MARGIN_MS = 60_000;
