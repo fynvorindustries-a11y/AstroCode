@@ -203,3 +203,124 @@ jobs:
           if [ "${HAVE_SETUP:-}" = "1" ]; then FILES+=("$ASSET_NAME-Setup-$VERSION.exe"); fi
           gh release create "$VERSION" --repo "$LAUNCHER_REPO" --draft --title "Astro Launcher $VERSION" --notes-file notes.md "${FILES[@]}"
           gh release edit "$VERSION" --repo "$LAUNCHER_REPO" --draft=false --latest
+
+  # Linux + macOS downloads ride along on the same GitHub release as the Windows build.
+  # They are plain app-image archives (no auto-update manifest entries — the self-updater is
+  # Windows-only for now) and they must never block the Windows release, hence continue-on-error.
+  linux:
+    runs-on: ubuntu-latest
+    continue-on-error: true
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+
+      - name: Pick the version
+        run: |
+          V="${{ github.event.inputs.version }}"
+          if [ -z "$V" ]; then
+            BASE=$(tr -d '[:space:]' < VERSION_BASE 2>/dev/null || true)
+            if ! echo "$BASE" | grep -Eq '^[0-9]+\.[0-9]+$'; then BASE="5.1"; fi
+            V="$BASE.${{ github.run_number }}"
+          fi
+          echo "VERSION=$V" >> "$GITHUB_ENV"
+
+      - name: Build
+        run: |
+          chmod +x gradlew
+          ./gradlew installDist -PappVersion="$VERSION" --no-daemon
+
+      - name: Make the Linux app image
+        run: |
+          LIBDIR=$(ls -d build/install/*/lib | head -1)
+          MAINJAR=$(basename "$(ls build/libs/*.jar | grep -v -- '-plain' | head -1)")
+          test -f "$LIBDIR/$MAINJAR" || { echo "::error::$MAINJAR not found in $LIBDIR"; exit 1; }
+          MODS=$(jdeps --multi-release 21 --ignore-missing-deps --print-module-deps "$LIBDIR"/*.jar 2>/dev/null || true)
+          ALL="java.base,java.desktop,java.logging,java.net.http,java.sql,java.naming,java.prefs,java.management,java.xml,java.security.jgss,jdk.unsupported,jdk.crypto.ec,jdk.httpserver,jdk.zipfs,jdk.net"
+          if [ -n "$MODS" ]; then ALL="$ALL,$MODS"; fi
+          mkdir -p dist
+          jpackage --type app-image --name "$APP_NAME" --dest dist \
+            --input "$LIBDIR" --main-jar "$MAINJAR" --main-class "$MAIN_CLASS" \
+            --app-version "$VERSION" --icon src/main/resources/icons/app-icon.png \
+            --add-modules "$ALL" --java-options "-Dfile.encoding=UTF-8"
+          test -x "dist/$APP_NAME/$APP_NAME" || test -x "dist/$APP_NAME/bin/$APP_NAME" \
+            || { echo "::error::jpackage did not produce the Linux launcher"; find dist -maxdepth 3 | head -20; exit 1; }
+          tar -czf "$ASSET_NAME-$VERSION-linux-x64.tar.gz" -C dist "$APP_NAME"
+          ls -lh "$ASSET_NAME-$VERSION-linux-x64.tar.gz"
+
+      - name: Upload to the release
+        env:
+          GH_TOKEN: ${{ secrets.RELEASE_TOKEN }}
+        run: |
+          # The Windows job creates the release; wait for it to exist, then attach our archive.
+          for i in $(seq 1 36); do
+            gh release view "$VERSION" --repo "$LAUNCHER_REPO" >/dev/null 2>&1 && break
+            sleep 10
+          done
+          gh release upload "$VERSION" "$ASSET_NAME-$VERSION-linux-x64.tar.gz" --repo "$LAUNCHER_REPO" --clobber
+
+  macos:
+    runs-on: macos-latest
+    continue-on-error: true
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+
+      - name: Pick the version
+        run: |
+          V="${{ github.event.inputs.version }}"
+          if [ -z "$V" ]; then
+            BASE=$(tr -d '[:space:]' < VERSION_BASE 2>/dev/null || true)
+            if ! echo "$BASE" | grep -Eq '^[0-9]+\.[0-9]+$'; then BASE="5.1"; fi
+            V="$BASE.${{ github.run_number }}"
+          fi
+          echo "VERSION=$V" >> "$GITHUB_ENV"
+
+      - name: Build
+        run: |
+          chmod +x gradlew
+          ./gradlew installDist -PappVersion="$VERSION" --no-daemon
+
+      - name: Make the macOS app image
+        run: |
+          LIBDIR=$(ls -d build/install/*/lib | head -1)
+          MAINJAR=$(basename "$(ls build/libs/*.jar | grep -v -- '-plain' | head -1)")
+          test -f "$LIBDIR/$MAINJAR" || { echo "::error::$MAINJAR not found in $LIBDIR"; exit 1; }
+          MODS=$(jdeps --multi-release 21 --ignore-missing-deps --print-module-deps "$LIBDIR"/*.jar 2>/dev/null || true)
+          ALL="java.base,java.desktop,java.logging,java.net.http,java.sql,java.naming,java.prefs,java.management,java.xml,java.security.jgss,jdk.unsupported,jdk.crypto.ec,jdk.httpserver,jdk.zipfs,jdk.net"
+          if [ -n "$MODS" ]; then ALL="$ALL,$MODS"; fi
+          mkdir -p dist
+          # No --icon: jpackage on macOS wants an .icns; the default icon is acceptable here.
+          jpackage --type app-image --name "$APP_NAME" --dest dist \
+            --input "$LIBDIR" --main-jar "$MAINJAR" --main-class "$MAIN_CLASS" \
+            --app-version "$VERSION" \
+            --add-modules "$ALL" --java-options "-Dfile.encoding=UTF-8"
+          test -d "dist/$APP_NAME.app" || { echo "::error::jpackage did not produce $APP_NAME.app"; ls dist; exit 1; }
+          # Ad-hoc sign so Gatekeeper does not claim the bundle is "damaged" (still unsigned/unnotarized:
+          # first launch needs right-click -> Open).
+          codesign --force --deep --sign - "dist/$APP_NAME.app" || true
+          ditto -c -k --keepParent "dist/$APP_NAME.app" "$ASSET_NAME-$VERSION-macos-arm64.zip"
+          ls -lh "$ASSET_NAME-$VERSION-macos-arm64.zip"
+
+      - name: Upload to the release
+        env:
+          GH_TOKEN: ${{ secrets.RELEASE_TOKEN }}
+        run: |
+          for i in $(seq 1 36); do
+            gh release view "$VERSION" --repo "$LAUNCHER_REPO" >/dev/null 2>&1 && break
+            sleep 10
+          done
+          gh release upload "$VERSION" "$ASSET_NAME-$VERSION-macos-arm64.zip" --repo "$LAUNCHER_REPO" --clobber

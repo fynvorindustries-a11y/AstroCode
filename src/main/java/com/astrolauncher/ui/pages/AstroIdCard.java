@@ -9,6 +9,7 @@ import com.astrolauncher.store.StoreApi.LinkedProfile;
 import com.astrolauncher.store.StoreApi.SessionInfo;
 import com.astrolauncher.ui.AppContext;
 import com.astrolauncher.ui.ValDeco;
+import com.astrolauncher.ui.kit.ShareCards;
 import javafx.application.Platform;
 import javafx.geometry.Insets;
 import javafx.geometry.Pos;
@@ -51,6 +52,7 @@ public class AstroIdCard extends VBox {
     private boolean showCosmetics;
     private boolean showSessions;
     private boolean showProfiles;
+    private boolean showInvite;
     private boolean showRegister;
     private boolean showForgot;
     private boolean showReset;
@@ -472,6 +474,12 @@ public class AstroIdCard extends VBox {
                 showProfiles,
                 () -> { showProfiles = !showProfiles; render(); },
                 profilesSection()));
+
+        getChildren().add(collapsibleSection(
+                "Invite friends",
+                showInvite,
+                () -> { showInvite = !showInvite; render(); },
+                inviteSection(sess)));
     }
 
     // Was 92 — trimmed down since this banner (plus everything below it: the action buttons and
@@ -536,6 +544,105 @@ public class AstroIdCard extends VBox {
     }
 
     // ─── Collapsible section helper ──────────────────────────────────────
+
+    // ─── Invite friends ────────────────────────────────────────────────────
+
+    private VBox inviteSection(AstroSession sess) {
+        VBox box = new VBox(8);
+        box.getStyleClass().add("astro-section");
+
+        String username = sess.username != null && !sess.username.isBlank() ? sess.username : "Astro player";
+
+        Label codeTitle = new Label("Your invite code");
+        codeTitle.getStyleClass().add("astro-section-label");
+        Label codeValue = new Label(ShareCards.inviteCodeFor(username));
+        codeValue.setStyle("-fx-font-size: 17px; -fx-font-weight: bold;");
+
+        Label hint = note("Share it anywhere — when a friend signs up with your code, you both earn bonus AP.");
+        hint.setWrapText(true);
+
+        Button copyCodeBtn = smallButton("Copy code");
+        copyCodeBtn.setOnAction(e -> {
+            ShareCards.copyText(codeValue.getText());
+            setStatus("Invite code copied.");
+        });
+        Button copyMsgBtn = smallButton("Copy invite message");
+        copyMsgBtn.setOnAction(e -> {
+            ShareCards.copyText(ShareCards.inviteMessage(username, codeValue.getText()));
+            setStatus("Invite message copied — paste it into Discord, WhatsApp, anywhere.");
+        });
+        Button waBtn = smallButton("WhatsApp");
+        waBtn.setOnAction(e -> ShareCards.openUrl(
+                "https://wa.me/?text=" + enc(ShareCards.inviteMessage(username, codeValue.getText()))));
+        Button xBtn = smallButton("Post to X");
+        xBtn.setOnAction(e -> ShareCards.openUrl(
+                "https://twitter.com/intent/tweet?text=" + enc(ShareCards.inviteMessage(username, codeValue.getText()))));
+
+        FlowPane shareRow = new FlowPane(8, 8, copyCodeBtn, copyMsgBtn, waBtn, xBtn);
+
+        Label redeemHint = note("Got a friend's code? Apply it here to claim your bonus.");
+        redeemHint.setWrapText(true);
+        TextField friendCode = styledField("Friend's invite code", 220);
+        Button applyBtn = smallButton("Apply");
+        HBox redeemRow = new HBox(8, friendCode, applyBtn);
+        redeemRow.setAlignment(Pos.CENTER_LEFT);
+
+        Runnable applyReferral = () -> {
+            String code = friendCode.getText() == null ? "" : friendCode.getText().trim();
+            if (code.isEmpty()) {
+                setStatus("Paste your friend's invite code first.");
+                return;
+            }
+            applyBtn.setDisable(true);
+            setStatus("Applying code\u2026");
+            api.redeemReferral(code).whenComplete((v, err) -> Platform.runLater(() -> {
+                applyBtn.setDisable(false);
+                if (err == null) {
+                    friendCode.clear();
+                    setStatus("Referral applied — welcome bonus unlocked once you start playing.");
+                    return;
+                }
+                Throwable r = err;
+                while (r.getCause() != null && r.getCause() != r) r = r.getCause();
+                if (r instanceof StoreApi.StoreException se && (se.status == 404 || se.status == 501
+                        || "NOT_FOUND".equals(se.code) || "NOT_SUPPORTED".equals(se.code))) {
+                    // The referral endpoints are not live on the server yet; keep the code for later.
+                    setStatus("Referral rewards aren't switched on yet — keep the code, it will work once they are.");
+                } else {
+                    setStatus("Couldn't apply that code: " + msg(err));
+                }
+            }));
+        };
+        applyBtn.setOnAction(e -> applyReferral.run());
+        friendCode.setOnAction(e -> applyReferral.run());
+
+        box.getChildren().addAll(codeTitle, codeValue, hint, shareRow, redeemHint, redeemRow);
+
+        // Prefer the server-issued code and counts when the referral endpoint answers; until it
+        // goes live this simply fails and the locally generated code above stays — not an error.
+        api.referralInfo().whenComplete((info, err) -> Platform.runLater(() -> {
+            if (err == null && info != null) {
+                if (info.code != null && !info.code.isBlank()) {
+                    codeValue.setText(info.code);
+                }
+                if (info.invited > 0) {
+                    hint.setText("You've invited " + info.invited + " player" + (info.invited == 1 ? "" : "s") + " so far — keep going!");
+                }
+            }
+        }));
+        return box;
+    }
+
+    private static Button smallButton(String text) {
+        Button b = new Button(text);
+        b.getStyleClass().add("secondary-button");
+        b.setStyle("-fx-padding: 6 12 6 12; -fx-font-size: 12px;");
+        return b;
+    }
+
+    private static String enc(String s) {
+        return java.net.URLEncoder.encode(s, java.nio.charset.StandardCharsets.UTF_8).replace("+", "%20");
+    }
 
     private VBox collapsibleSection(String title, boolean expanded, Runnable toggle, Node content) {
         Button toggleBtn = new Button((expanded ? "\u25BE  " : "\u25B8  ") + title);

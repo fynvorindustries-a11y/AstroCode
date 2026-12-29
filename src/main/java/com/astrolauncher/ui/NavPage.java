@@ -5,6 +5,7 @@ import java.util.List;
 public enum NavPage {
     HOME("Home"),
     PLAY("Play"),
+    INSTANCES("Instances"),
     MODS("Mods"),
     SERVERS("Servers"),
     STORE("Store"),
@@ -36,7 +37,7 @@ public enum NavPage {
     public static List<Group> groups() {
         return List.of(
                 new Group("Launcher", List.of(HOME, PLAY)),
-                new Group("Library", List.of(MODS, SERVERS, STORE)),
+                new Group("Library", List.of(INSTANCES, MODS, SERVERS, STORE)),
                 new Group("Progress", List.of(RANKS)),
                 new Group("Discover", List.of(LABS)),
                 new Group("Preferences", List.of(SETTINGS, ABOUT)));

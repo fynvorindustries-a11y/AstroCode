@@ -1,0 +1,41 @@
+package com.astrolauncher.model;
+
+/**
+ * A launcher instance: one isolated game setup with its own folder (mods, saves, configs,
+ * resource packs), version, and launch settings — the Prism/MultiMC-style unit players expect.
+ * Persisted as JSON by {@code InstanceRepository}; the on-disk folder lives under
+ * {@code <minecraft>/instances/<slug>} unless the instance was imported from an existing folder.
+ * Plain mutable POJO serialized with Gson, like {@link LaunchProfile}.
+ */
+public class LauncherInstance {
+
+    public String id;
+    public String name;
+    public String versionId;            // Mojang version id, or an installed loader version id
+    public String gameDirectory;        // absolute path to this instance's own game folder
+
+    // Per-instance launch overrides (null/blank = fall back to global settings)
+    public Integer ramMbOverride;
+    public String jvmArgsExtra = "";
+    public int windowWidth = 1280;
+    public int windowHeight = 720;
+    public boolean fullscreen = false;
+    public String serverAddressAutoJoin; // null = don't auto-join
+    public String accountId;             // null = use the active account
+
+    public long createdAtMs;
+    public long lastPlayedAtMs;
+    public long playtimeSeconds;
+    /** True when discovered from an existing modpack folder rather than created fresh. */
+    public boolean imported;
+
+    public LauncherInstance() {
+    }
+
+    public LauncherInstance(String id, String name, String versionId, String gameDirectory) {
+        this.id = id;
+        this.name = name;
+        this.versionId = versionId;
+        this.gameDirectory = gameDirectory;
+    }
+}

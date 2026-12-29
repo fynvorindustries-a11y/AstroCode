@@ -54,6 +54,15 @@ public final class DiscordPresenceConfig {
     /** Hover text for the small artwork. */
     public static final String SMALL_IMAGE_TEXT = "Minecraft";
 
+    /**
+     * Community Discord server invite (https://discord.gg/...). Blank hides the community card
+     * in About; paste the invite once the server exists and it appears for every player.
+     */
+    public static final String COMMUNITY_DISCORD_URL = "https://discord.com/invite/7BgEPqHyhN";
+
+    /** YouTube channel. Blank hides its button on the About community card. */
+    public static final String YOUTUBE_CHANNEL_URL = "https://www.youtube.com/@AstroLabs-team";
+
     /** Profile button. Leave {@link #BUTTON_URL} blank to hide it. */
     public static final String BUTTON_LABEL = "Download AstroLauncher";
     public static final String BUTTON_URL = "https://github.com/fynvorindustries-a11y/AstroLauncher/releases";
