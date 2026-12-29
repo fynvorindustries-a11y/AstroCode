@@ -262,9 +262,13 @@ public final class DiscordRichPresenceService {
                     ready = true;
                     warnedDisconnected = false;
                 }
-                AppLogger.get().info(TAG, "Discord Rich Presence connected");
+                AppLogger.get().info(TAG, "Discord Rich Presence connected (assets: large="
+                        + DiscordPresenceConfig.LARGE_IMAGE_KEY + ", small=" + DiscordPresenceConfig.SMALL_IMAGE_KEY + ")");
                 pushActivity();
                 return;
+            }
+            if (json.has("message") && !json.get("message").isJsonNull()) {
+                AppLogger.get().warn(TAG, "Discord RPC message: " + json.get("message").getAsString());
             }
             if (json.has("data") && json.get("data").isJsonObject()) {
                 JsonObject data = json.getAsJsonObject("data");
