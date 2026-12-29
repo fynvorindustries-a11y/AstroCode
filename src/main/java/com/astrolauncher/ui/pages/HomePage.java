@@ -116,6 +116,9 @@ public class HomePage {
 
     public VBox build() {
         root.getStyleClass().addAll("av-page-body", "home-page");
+        root.setMinWidth(1); // > 0 so it is honored: let the ScrollPane shrink the page to the
+        // viewport. Without it the Community strip's off-screen track pref width makes the whole
+        // page wider than the window and every row clips on the right (worst with the sidebar expanded).
         rebuild();
         root.sceneProperty().addListener((o, was, now) -> {
             if (now == null) {
@@ -172,6 +175,11 @@ public class HomePage {
         Node community = buildCommunity();
 
         VBox sections = new VBox(16, heroRow, quickRow, midRow, bottomRow, community);
+        heroRow.setMinWidth(1);
+        quickRow.setMinWidth(1);
+        midRow.setMinWidth(1);
+        bottomRow.setMinWidth(1);
+        sections.setMinWidth(1);
         root.getChildren().setAll(sections);
         publishRank(com.astrolauncher.rank.RankService.get().snapshot());
     }
@@ -1205,6 +1213,8 @@ public class HomePage {
         }
 
         VBox content = new VBox(12, headRow, items);
+        content.setMinWidth(1);
+        items.setMinWidth(1);
         content.setPadding(new Insets(16, 18, 16, 18));
         content.setAlignment(Pos.CENTER_LEFT);
         StackPane wrap = new StackPane(content);
@@ -1214,7 +1224,7 @@ public class HomePage {
         card.getStyleClass().add("home-wide-card");
         HBox.setHgrow(card, Priority.ALWAYS);
         card.setPrefWidth(0);
-        card.setMinWidth(0);
+        card.setMinWidth(1); // 0 is ignored by Region: the card must be able to shrink in the bottom row
         card.setMaxWidth(Double.MAX_VALUE);
         intro.add(card);
         return card;
@@ -1246,10 +1256,10 @@ public class HomePage {
         w.getStyleClass().add("home-activity-when");
         VBox text = new VBox(1, t, s, w);
         text.setAlignment(Pos.CENTER_LEFT);
-        text.setMinWidth(0);
+        text.setMinWidth(1);
         HBox item = new HBox(10, circle, text);
         item.setAlignment(Pos.CENTER_LEFT);
-        item.setMinWidth(0);
+        item.setMinWidth(1);
         HBox.setHgrow(item, Priority.ALWAYS);
         item.setAccessibleText(title + ". " + sub + ". " + when);
         return item;
@@ -1310,6 +1320,7 @@ public class HomePage {
         HBox track = new HBox(GAP);
         track.setAlignment(Pos.TOP_LEFT);
         track.setFillHeight(true);
+        track.setMinWidth(1); // the track holds off-screen cards; its pref width must not widen the page
 
         Pane viewport = new Pane(track) {
             @Override protected double computePrefHeight(double width) {
@@ -1330,6 +1341,7 @@ public class HomePage {
             }
         };
         viewport.setMinHeight(Region.USE_PREF_SIZE);
+        viewport.setMinWidth(1); // shrink to the page width; layoutChildren sizes the cards
         Rectangle vclip = new Rectangle();
         vclip.widthProperty().bind(viewport.widthProperty());
         vclip.heightProperty().bind(viewport.heightProperty().add(40));   // room for card shadows below
@@ -1352,6 +1364,7 @@ public class HomePage {
         header.setAlignment(Pos.CENTER_LEFT);
 
         VBox box = new VBox(10, header, viewport);
+        box.setMinWidth(1);
         final int[] index = {0};
         final boolean[] busy = {false};
         Runnable apply = () -> {
