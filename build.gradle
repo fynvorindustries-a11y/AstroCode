@@ -32,6 +32,8 @@ dependencies {
     // WebP decoding for ImageIO - Modrinth serves most project icons as WebP, which JavaFX can't read.
     // Pure-Java plugin (no native libraries to load, unlike the older sejda one).
     implementation 'com.twelvemonkeys.imageio:imageio-webp:3.12.0'
+    // Discord Rich Presence IPC on Windows (named pipes via kernel32; JNA loads its natives itself).
+    implementation 'net.java.dev.jna:jna:5.14.0'
     implementation 'org.slf4j:slf4j-api:2.0.13'
     implementation 'ch.qos.logback:logback-classic:1.5.6'
 

@@ -511,8 +511,19 @@ public class SettingsPage {
         Label pinHint = new Label("Turn off for a slim, icon-only sidebar. Narrow windows always use the slim one.");
         pinHint.getStyleClass().add("play-card-hint");
 
+        CheckBox discord = new CheckBox("Discord Rich Presence");
+        discord.setSelected(settings.discordRichPresenceEnabled);
+        discord.selectedProperty().addListener((obs, ov, nv) -> {
+            settings.discordRichPresenceEnabled = nv;
+            persist();
+            com.astrolauncher.discord.DiscordRichPresenceService.get().setEnabled(nv);
+        });
+        Label discordHint = new Label("Show what you are playing in Discord. No Discord app of your own needed.");
+        discordHint.getStyleClass().add("play-card-hint");
+
         grid.add(animations, 0, 0); grid.add(compact, 0, 1);
         grid.add(pinSidebar, 0, 2); grid.add(pinHint, 0, 3);
+        grid.add(discord, 0, 4); grid.add(discordHint, 0, 5);
         section.getChildren().add(grid);
         return section;
     }
@@ -650,6 +661,8 @@ public class SettingsPage {
         to.lowEndMode = from.lowEndMode;
         to.logLevel = from.logLevel;
         to.checkForUpdatesOnStartup = from.checkForUpdatesOnStartup;
+        to.discordRichPresenceEnabled = from.discordRichPresenceEnabled;
+        to.discordStatusMessage = from.discordStatusMessage;
         to.skippedUpdateVersion = from.skippedUpdateVersion;
         to.activeAccountId = from.activeAccountId;
         to.lastMicrosoftAccountId = from.lastMicrosoftAccountId;

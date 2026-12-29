@@ -101,7 +101,7 @@ jobs:
           # libraries need would be missing and the app would die at startup. Work them out from ALL the jars,
           # and add the ones that are loaded dynamically (TLS, HTTP, zip, sockets) on top.
           MODS=$(jdeps --multi-release 21 --ignore-missing-deps --print-module-deps "$LIBDIR"/*.jar 2>/dev/null || true)
-          ALL="java.base,java.desktop,java.logging,java.net.http,java.sql,java.naming,java.prefs,java.management,java.xml,java.security.jgss,jdk.unsupported,jdk.crypto.ec,jdk.httpserver,jdk.zipfs"
+          ALL="java.base,java.desktop,java.logging,java.net.http,java.sql,java.naming,java.prefs,java.management,java.xml,java.security.jgss,jdk.unsupported,jdk.crypto.ec,jdk.httpserver,jdk.zipfs,jdk.net"
           if [ -n "$MODS" ]; then ALL="$ALL,$MODS"; fi
           echo "Runtime modules: $ALL"
           mkdir -p dist

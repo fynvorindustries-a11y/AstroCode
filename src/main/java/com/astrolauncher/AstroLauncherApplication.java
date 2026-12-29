@@ -58,6 +58,11 @@ public class AstroLauncherApplication extends Application {
         }
 
         com.astrolauncher.download.MirrorRouter.setEnabled(settings.useMirrorFallback);
+        try {
+            com.astrolauncher.discord.DiscordRichPresenceService.get().init(settings);
+        } catch (Throwable t) {
+            AppLogger.get().warn(TAG, "Discord Rich Presence start skipped: " + t);
+        }
         launchService = new LaunchService();
         modrinthService = new ModrinthService(launchService.getBackgroundExecutor());
         curseForgeService = new CurseForgeService(
@@ -148,6 +153,11 @@ public class AstroLauncherApplication extends Application {
             com.astrolauncher.store.AstroId.get().awaitStartupWork(15_000);
         } catch (Throwable t) {
             AppLogger.get().warn(TAG, "Startup-refresh wait skipped: " + t);
+        }
+        try {
+            com.astrolauncher.discord.DiscordRichPresenceService.get().shutdown();
+        } catch (Throwable t) {
+            AppLogger.get().warn(TAG, "Discord Rich Presence shutdown skipped: " + t);
         }
         try {
             com.astrolauncher.rank.RankService.get().shutdown();   // flush progression before the logger closes
