@@ -34,12 +34,12 @@
 .av-rail {
     -fx-background-color: -av-line, -av-bg-1; -fx-background-insets: 0, 0 1 0 0; -fx-background-radius: 0;
     -fx-border-color: transparent; -fx-border-width: 0; -fx-effect: null;
-    -fx-padding: 20 12 12 12; -fx-spacing: 0;
+    -fx-padding: 14 12 8 12; -fx-spacing: 0;
 }
-.av-rail-brand-row { -fx-padding: 0 8 12 8; }
-.av-rail:compact .av-rail-brand-row { -fx-padding: 0 0 12 0; }
+.av-rail-brand-row { -fx-padding: 0 8 8 8; }
+.av-rail:compact .av-rail-brand-row { -fx-padding: 0 0 8 0; }
 .av-rail-brand { -fx-font-family: "Montserrat"; -fx-font-weight: bold; -fx-font-size: 21px; -fx-text-fill: -av-text; }
-.av-rail-section { -fx-spacing: 4; -fx-padding: 0 0 10 0; }
+.av-rail-section { -fx-spacing: 3; -fx-padding: 0 0 6 0; }
 .av-rail-item, .av-rail-item:focused {
     -fx-background-color: transparent; -fx-background-radius: 10; -fx-background-insets: 0;
     -fx-border-color: transparent; -fx-border-width: 0; -fx-effect: null;
@@ -57,7 +57,7 @@
 .av-rail-item:hover .nav-icon-fill { -fx-fill: -av-text; }
 .av-rail-item:selected .nav-icon-fill { -fx-fill: -av-ice; }
 
-.av-rail-footer { -fx-border-color: -av-line transparent transparent transparent; -fx-border-width: 1 0 0 0; -fx-padding: 12 0 0 0; }
+.av-rail-footer { -fx-border-color: -av-line transparent transparent transparent; -fx-border-width: 1 0 0 0; -fx-padding: 8 0 0 0; }
 .av-account { -fx-background-color: transparent; -fx-background-radius: 10; -fx-padding: 6; -fx-cursor: hand; }
 .av-account:hover { -fx-background-color: -av-line; }
 .av-account:current { -fx-background-color: -av-accent-soft; }
@@ -323,11 +323,11 @@
 /* ── Sidebar: group captions, collapse button, glowing active item ───── */
 .av-rail-caption {
     -fx-font-family: "Montserrat"; -fx-font-size: 10px; -fx-font-weight: bold;
-    -fx-text-fill: -av-text-mute; -fx-padding: 12 12 5 14;
+    -fx-text-fill: -av-text-mute; -fx-padding: 7 12 3 14;
 }
 .av-rail-collapse {
     -fx-background-color: transparent; -fx-background-radius: 10;
-    -fx-padding: 8 12 8 14; -fx-graphic-text-gap: 12;
+    -fx-padding: 6 12 6 14; -fx-graphic-text-gap: 12;
     -fx-font-family: "Montserrat"; -fx-font-size: 12px; -fx-font-weight: bold;
     -fx-text-fill: -av-text-mute; -fx-alignment: center-left; -fx-cursor: hand;
 }
