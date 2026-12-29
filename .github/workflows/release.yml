@@ -204,7 +204,8 @@ jobs:
           gh release create "$VERSION" --repo "$LAUNCHER_REPO" --draft --title "Astro Launcher $VERSION" --notes-file notes.md "${FILES[@]}"
           gh release edit "$VERSION" --repo "$LAUNCHER_REPO" --draft=false --latest
 
-  # Linux + macOS downloads ride along on the same GitHub release as the Windows build.
+  # Linux + macOS downloads (portable archive + .deb/.dmg installer) ride along on the same
+  # GitHub release as the Windows build.
   # They are plain app-image archives (no auto-update manifest entries — the self-updater is
   # Windows-only for now) and they must never block the Windows release, hence continue-on-error.
   linux:
@@ -254,6 +255,25 @@ jobs:
           tar -czf "$ASSET_NAME-$VERSION-linux-x64.tar.gz" -C dist "$APP_NAME"
           ls -lh "$ASSET_NAME-$VERSION-linux-x64.tar.gz"
 
+      - name: Make the Linux installer (.deb)
+        continue-on-error: true
+        run: |
+          sudo apt-get install -y fakeroot >/dev/null 2>&1 || true
+          LIBDIR=$(ls -d build/install/*/lib | head -1)
+          MAINJAR=$(basename "$(ls build/libs/*.jar | grep -v -- '-plain' | head -1)")
+          MODS=$(jdeps --multi-release 21 --ignore-missing-deps --print-module-deps "$LIBDIR"/*.jar 2>/dev/null || true)
+          ALL="java.base,java.desktop,java.logging,java.net.http,java.sql,java.naming,java.prefs,java.management,java.xml,java.security.jgss,jdk.unsupported,jdk.crypto.ec,jdk.httpserver,jdk.zipfs,jdk.net"
+          if [ -n "$MODS" ]; then ALL="$ALL,$MODS"; fi
+          mkdir -p installer-out
+          jpackage --type deb --name "$APP_NAME" --dest installer-out \
+            --input "$LIBDIR" --main-jar "$MAINJAR" --main-class "$MAIN_CLASS" \
+            --app-version "$VERSION" --icon src/main/resources/icons/app-icon.png \
+            --add-modules "$ALL" --java-options "-Dfile.encoding=UTF-8" \
+            --vendor "AstroLabs" --description "Astro Launcher"
+          ls installer-out
+          cp "$(ls installer-out/*.deb | head -1)" "$ASSET_NAME-$VERSION-linux-x64.deb"
+          ls -lh "$ASSET_NAME-$VERSION-linux-x64.deb"
+
       - name: Upload to the release
         env:
           GH_TOKEN: ${{ secrets.RELEASE_TOKEN }}
@@ -263,7 +283,9 @@ jobs:
             gh release view "$VERSION" --repo "$LAUNCHER_REPO" >/dev/null 2>&1 && break
             sleep 10
           done
-          gh release upload "$VERSION" "$ASSET_NAME-$VERSION-linux-x64.tar.gz" --repo "$LAUNCHER_REPO" --clobber
+          FILES=("$ASSET_NAME-$VERSION-linux-x64.tar.gz")
+          if [ -f "$ASSET_NAME-$VERSION-linux-x64.deb" ]; then FILES+=("$ASSET_NAME-$VERSION-linux-x64.deb"); fi
+          gh release upload "$VERSION" "${FILES[@]}" --repo "$LAUNCHER_REPO" --clobber
 
   macos:
     runs-on: macos-latest
@@ -315,6 +337,24 @@ jobs:
           ditto -c -k --keepParent "dist/$APP_NAME.app" "$ASSET_NAME-$VERSION-macos-arm64.zip"
           ls -lh "$ASSET_NAME-$VERSION-macos-arm64.zip"
 
+      - name: Make the macOS installer (.dmg)
+        continue-on-error: true
+        run: |
+          LIBDIR=$(ls -d build/install/*/lib | head -1)
+          MAINJAR=$(basename "$(ls build/libs/*.jar | grep -v -- '-plain' | head -1)")
+          MODS=$(jdeps --multi-release 21 --ignore-missing-deps --print-module-deps "$LIBDIR"/*.jar 2>/dev/null || true)
+          ALL="java.base,java.desktop,java.logging,java.net.http,java.sql,java.naming,java.prefs,java.management,java.xml,java.security.jgss,jdk.unsupported,jdk.crypto.ec,jdk.httpserver,jdk.zipfs,jdk.net"
+          if [ -n "$MODS" ]; then ALL="$ALL,$MODS"; fi
+          mkdir -p installer-out
+          jpackage --type dmg --name "$APP_NAME" --dest installer-out \
+            --input "$LIBDIR" --main-jar "$MAINJAR" --main-class "$MAIN_CLASS" \
+            --app-version "$VERSION" \
+            --add-modules "$ALL" --java-options "-Dfile.encoding=UTF-8" \
+            --vendor "AstroLabs" --description "Astro Launcher"
+          ls installer-out
+          cp "$(ls installer-out/*.dmg | head -1)" "$ASSET_NAME-$VERSION-macos-arm64.dmg"
+          ls -lh "$ASSET_NAME-$VERSION-macos-arm64.dmg"
+
       - name: Upload to the release
         env:
           GH_TOKEN: ${{ secrets.RELEASE_TOKEN }}
@@ -323,4 +363,6 @@ jobs:
             gh release view "$VERSION" --repo "$LAUNCHER_REPO" >/dev/null 2>&1 && break
             sleep 10
           done
-          gh release upload "$VERSION" "$ASSET_NAME-$VERSION-macos-arm64.zip" --repo "$LAUNCHER_REPO" --clobber
+          FILES=("$ASSET_NAME-$VERSION-macos-arm64.zip")
+          if [ -f "$ASSET_NAME-$VERSION-macos-arm64.dmg" ]; then FILES+=("$ASSET_NAME-$VERSION-macos-arm64.dmg"); fi
+          gh release upload "$VERSION" "${FILES[@]}" --repo "$LAUNCHER_REPO" --clobber
