@@ -8,6 +8,7 @@ import com.astrolauncher.model.LauncherInstance;
 import com.astrolauncher.model.manifest.VersionManifest;
 import com.astrolauncher.repository.InstanceRepository;
 import com.astrolauncher.ui.AppContext;
+import com.astrolauncher.ui.DialogStyler;
 import com.astrolauncher.ui.NavPage;
 import com.astrolauncher.ui.kit.ShareCards;
 import com.google.gson.JsonObject;
@@ -16,7 +17,9 @@ import javafx.application.Platform;
 import javafx.geometry.Insets;
 import javafx.geometry.Pos;
 import javafx.scene.control.Alert;
+import javafx.scene.Node;
 import javafx.scene.control.Button;
+import javafx.scene.control.ButtonBar;
 import javafx.scene.control.ButtonType;
 import javafx.scene.control.CheckBox;
 import javafx.scene.control.ComboBox;
@@ -30,8 +33,6 @@ import javafx.scene.layout.Priority;
 import javafx.scene.layout.Region;
 import javafx.scene.layout.StackPane;
 import javafx.scene.layout.VBox;
-import javafx.scene.input.KeyCode;
-import javafx.scene.input.KeyEvent;
 import javafx.stage.Modality;
 
 import java.awt.Desktop;
@@ -67,6 +68,12 @@ import java.util.stream.Stream;
 public final class InstancesPage {
 
     private static final String TAG = "InstancesPage";
+    private static final String NATIVE_OK_STYLE = "-fx-background-color: linear-gradient(to right, #7c5cff, #b44dff);"
+            + " -fx-background-radius: 9; -fx-text-fill: white; -fx-font-weight: bold;"
+            + " -fx-font-size: 13px; -fx-padding: 9 20 9 20; -fx-cursor: hand;";
+    private static final String NATIVE_CANCEL_STYLE = "-fx-background-color: #241b4d; -fx-border-color: #3d2f73;"
+            + " -fx-border-radius: 9; -fx-background-radius: 9; -fx-text-fill: #cfc6f5;"
+            + " -fx-font-size: 13px; -fx-padding: 9 18 9 18; -fx-cursor: hand;";
     private static final DateTimeFormatter DAY_FMT =
             DateTimeFormatter.ofPattern("MMM d, yyyy").withZone(ZoneId.systemDefault());
 
@@ -76,6 +83,7 @@ public final class InstancesPage {
     private final List<LauncherInstance> instances = new ArrayList<>();
     private final VBox content = new VBox(14);
     private final Label statusLabel = new Label();
+    private boolean dialogOpen;
     private TextField searchField;
     private ComboBox<String> sortBox;
     private final Map<String, Long> sizeCache = new ConcurrentHashMap<>();
@@ -423,6 +431,9 @@ public final class InstancesPage {
 
     /** Paste-a-friend's-code dialog: creates a fresh instance folder with the shared settings. */
     private void showImportCodeDialog() {
+        if (dialogOpen) {
+            return; // a dialog is already up; never stack a second identical one
+        }
         if (mcDir() == null) {
             setStatus("Set a Minecraft directory in Settings first.");
             return;
@@ -447,20 +458,12 @@ public final class InstancesPage {
         error.setVisible(false);
         error.setManaged(false);
 
-        Button cancelBtn = new Button("Cancel");
-        cancelBtn.setStyle("-fx-background-color: #241b4d; -fx-border-color: #3d2f73;"
-                + " -fx-border-radius: 9; -fx-background-radius: 9; -fx-text-fill: #cfc6f5;"
-                + " -fx-font-size: 13px; -fx-padding: 9 18 9 18; -fx-cursor: hand;");
-        Button importBtn = new Button("Import instance");
-        importBtn.setStyle("-fx-background-color: linear-gradient(to right, #7c5cff, #b44dff);"
-                + " -fx-background-radius: 9; -fx-text-fill: white; -fx-font-weight: bold;"
-                + " -fx-font-size: 13px; -fx-padding: 9 20 9 20; -fx-cursor: hand;");
-        HBox footer = new HBox(10, spring(), cancelBtn, importBtn);
+        ButtonType okType = new ButtonType("Import instance", ButtonBar.ButtonData.OK_DONE);
 
-        VBox box = new VBox(14, titleLabel, subtitle, codeArea, error, footer);
+        VBox box = new VBox(14, titleLabel, subtitle, codeArea, error);
         box.setPadding(new Insets(20, 22, 20, 22));
 
-        Dialog<Void> dialog = new Dialog<>();
+        Dialog<ButtonType> dialog = new Dialog<>();
         dialog.setTitle("Import instance");
         if (content.getScene() != null) {
             dialog.initOwner(content.getScene().getWindow());
@@ -471,20 +474,19 @@ public final class InstancesPage {
         dialog.getDialogPane().setMinWidth(540);
         dialog.getDialogPane().setStyle("-fx-background-color: linear-gradient(to bottom right, #181233, #0d0a1f);"
                 + " -fx-background-radius: 16; -fx-border-color: rgba(150,120,255,0.35); -fx-border-radius: 16;");
-        cancelBtn.setOnAction(e -> dialog.close());
+        // Native DialogPane buttons: hand-made footer buttons calling dialog.close()
+        // did not close on Windows (same bug as the New instance dialog).
+        dialog.setResultConverter(bt -> bt);
+        dialog.getDialogPane().getButtonTypes().addAll(okType, ButtonType.CANCEL);
+        DialogStyler.style(dialog);
         dialog.setOnShown(e -> {
-            if (dialog.getDialogPane().getScene() != null) {
-                dialog.getDialogPane().getScene().addEventFilter(KeyEvent.KEY_PRESSED, ev -> {
-                    if (ev.getCode() == KeyCode.ESCAPE) {
-                        dialog.close();
-                        ev.consume();
-                    }
-                });
-            }
+            styleNativeButtons(dialog, okType);
             codeArea.requestFocus();
         });
-
-        importBtn.setOnAction(e -> {
+        dialog.setOnCloseRequest(e -> {
+            if (dialog.getResult() != okType) {
+                return; // Cancel / Esc / window X: close without importing
+            }
             String text = codeArea.getText() == null ? "" : codeArea.getText().trim();
             try {
                 String b64 = text.startsWith("ASTROINST1.") ? text.substring("ASTROINST1.".length()) : text;
@@ -497,6 +499,8 @@ public final class InstancesPage {
                     error.setText("That code doesn't look like an instance share code (missing name or version).");
                     error.setVisible(true);
                     error.setManaged(true);
+                    dialog.setResult(null);
+                    e.consume();
                     return;
                 }
                 LauncherInstance created = InstanceManager.create(appContext.settings, name, version, instances);
@@ -510,15 +514,20 @@ public final class InstancesPage {
                 save();
                 sizeRequested.remove(created.id);
                 setStatus("Imported instance \u201c" + created.name + "\u201d.");
-                dialog.close();
-                render();
             } catch (Exception ex) {
-                error.setText("Couldn't read that code — paste the whole thing again (it starts with ASTROINST1.).");
+                error.setText("Couldn't read that code \u2014 paste the whole thing again (it starts with ASTROINST1.).");
                 error.setVisible(true);
                 error.setManaged(true);
+                dialog.setResult(null);
+                e.consume();
             }
         });
-        dialog.showAndWait();
+        dialogOpen = true;
+        try {
+            dialog.showAndWait();
+        } finally {
+            dialogOpen = false;
+        }
     }
 
     // ------------------------------------------------------------------ actions
@@ -686,6 +695,9 @@ public final class InstancesPage {
 
     private void showInstanceDialog(LauncherInstance editing) {
         boolean isNew = editing == null;
+        if (dialogOpen) {
+            return; // a dialog is already up; never stack a second identical one
+        }
 
         // Premium dark styling, inline (the dialog window does not inherit the page's scene CSS
         // reliably, and the old default light fields looked broken against the dark launcher).
@@ -804,20 +816,13 @@ public final class InstancesPage {
         HBox headerRow = new HBox(10, titleBox, closeBtn);
         headerRow.setAlignment(Pos.TOP_LEFT);
 
-        Button cancelBtn = new Button("Cancel");
-        cancelBtn.setStyle("-fx-background-color: #241b4d; -fx-border-color: #3d2f73;"
-                + " -fx-border-radius: 9; -fx-background-radius: 9; -fx-text-fill: #cfc6f5;"
-                + " -fx-font-size: 13px; -fx-padding: 9 18 9 18; -fx-cursor: hand;");
-        Button saveBtn = new Button(isNew ? "Create instance" : "Save changes");
-        saveBtn.setStyle("-fx-background-color: linear-gradient(to right, #7c5cff, #b44dff);"
-                + " -fx-background-radius: 9; -fx-text-fill: white; -fx-font-weight: bold;"
-                + " -fx-font-size: 13px; -fx-padding: 9 20 9 20; -fx-cursor: hand;");
-        HBox footer = new HBox(10, spring(), cancelBtn, saveBtn);
+        ButtonType okType = new ButtonType(isNew ? "Create instance" : "Save changes",
+                ButtonBar.ButtonData.OK_DONE);
 
-        VBox contentBox = new VBox(15, headerRow, grid, hint, dialogError, footer);
+        VBox contentBox = new VBox(15, headerRow, grid, hint, dialogError);
         contentBox.setPadding(new Insets(20, 22, 20, 22));
 
-        Dialog<Void> dialog = new Dialog<>();
+        Dialog<ButtonType> dialog = new Dialog<>();
         dialog.setTitle(isNew ? "New instance" : "Edit instance");
         if (content.getScene() != null) {
             dialog.initOwner(content.getScene().getWindow());
@@ -828,30 +833,34 @@ public final class InstancesPage {
         dialog.getDialogPane().setMinWidth(560);
         dialog.getDialogPane().setStyle("-fx-background-color: linear-gradient(to bottom right, #181233, #0d0a1f);"
                 + " -fx-background-radius: 16; -fx-border-color: rgba(150,120,255,0.35); -fx-border-radius: 16;");
-        // Close reliably three ways: the \u2715 button, Cancel, Esc — plus the window's own X.
-        closeBtn.setOnAction(e -> dialog.close());
-        cancelBtn.setOnAction(e -> dialog.close());
+        // Native DialogPane buttons, like every other dialog in the app. The previous
+        // hand-made footer buttons called dialog.close() directly and never closed on
+        // Windows \u2014 Cancel, the \u2715 and Esc all appeared dead. Validation now happens in
+        // the close-request handler, which can veto the close and keep the dialog open.
+        dialog.setResultConverter(bt -> bt);
+        dialog.getDialogPane().getButtonTypes().addAll(okType, ButtonType.CANCEL);
+        DialogStyler.style(dialog);
+        closeBtn.setOnAction(e -> fireCancel(dialog));
         dialog.setOnShown(e -> {
-            if (dialog.getDialogPane().getScene() != null) {
-                dialog.getDialogPane().getScene().addEventFilter(KeyEvent.KEY_PRESSED, ev -> {
-                    if (ev.getCode() == KeyCode.ESCAPE) {
-                        dialog.close();
-                        ev.consume();
-                    }
-                });
-            }
+            styleNativeButtons(dialog, okType);
             nameField.requestFocus();
         });
-
-        saveBtn.setOnAction(e -> {
+        dialog.setOnCloseRequest(e -> {
+            if (dialog.getResult() != okType) {
+                return; // Cancel / Esc / window X: close without saving
+            }
             String name = nameField.getText() == null ? "" : nameField.getText().trim();
             String version = versionBox.getValue() == null ? "" : versionBox.getValue().trim();
             if (name.isEmpty()) {
                 showError.accept("Give the instance a name first.");
+                dialog.setResult(null);
+                e.consume();
                 return;
             }
             if (version.isEmpty()) {
                 showError.accept("Pick or type a Minecraft version for this instance.");
+                dialog.setResult(null);
+                e.consume();
                 return;
             }
             Integer ram = null;
@@ -862,6 +871,8 @@ public final class InstancesPage {
                     if (ram < 128) throw new NumberFormatException();
                 } catch (NumberFormatException ex) {
                     showError.accept("RAM must be a number of MB (128 or more), or blank to use Settings.");
+                    dialog.setResult(null);
+                    e.consume();
                     return;
                 }
             }
@@ -874,6 +885,8 @@ public final class InstancesPage {
             if (isNew) {
                 if (mcDir() == null) {
                     showError.accept("Set a Minecraft directory in Settings first, then try again.");
+                    dialog.setResult(null);
+                    e.consume();
                     return;
                 }
                 try {
@@ -886,6 +899,8 @@ public final class InstancesPage {
                 } catch (IOException ex) {
                     showError.accept("Could not create the instance folder: " + ex.getMessage());
                     AppLogger.get().error(TAG, "Create instance failed", ex);
+                    dialog.setResult(null);
+                    e.consume();
                     return;
                 }
             } else {
@@ -895,10 +910,34 @@ public final class InstancesPage {
                 save();
                 setStatus("Saved \u201c" + editing.name + "\u201d.");
             }
-            dialog.close();
             render();
         });
-        dialog.showAndWait();
+        AppLogger.get().info(TAG, "Opening instance dialog");
+        dialogOpen = true;
+        try {
+            dialog.showAndWait();
+        } finally {
+            dialogOpen = false;
+        }
+        AppLogger.get().info(TAG, "Instance dialog closed");
+    }
+
+    /** Fires the native Cancel button so the dialog closes through DialogPane's own path. */
+    private static void fireCancel(Dialog<?> dialog) {
+        Node b = dialog.getDialogPane().lookupButton(ButtonType.CANCEL);
+        if (b instanceof Button btn) {
+            btn.fire();
+        } else {
+            dialog.close();
+        }
+    }
+
+    /** Premium inline styling for the native DialogPane OK/Cancel buttons. */
+    private static void styleNativeButtons(Dialog<ButtonType> dialog, ButtonType okType) {
+        Node ok = dialog.getDialogPane().lookupButton(okType);
+        if (ok != null) ok.setStyle(NATIVE_OK_STYLE);
+        Node cancel = dialog.getDialogPane().lookupButton(ButtonType.CANCEL);
+        if (cancel != null) cancel.setStyle(NATIVE_CANCEL_STYLE);
     }
 
     private static Label styledLabel(String text, String style) {
