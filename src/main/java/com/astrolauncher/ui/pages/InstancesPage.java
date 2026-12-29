@@ -9,6 +9,9 @@ import com.astrolauncher.model.manifest.VersionManifest;
 import com.astrolauncher.repository.InstanceRepository;
 import com.astrolauncher.ui.AppContext;
 import com.astrolauncher.ui.NavPage;
+import com.astrolauncher.ui.kit.ShareCards;
+import com.google.gson.JsonObject;
+import com.google.gson.JsonParser;
 import javafx.application.Platform;
 import javafx.geometry.Insets;
 import javafx.geometry.Pos;
@@ -19,11 +22,13 @@ import javafx.scene.control.CheckBox;
 import javafx.scene.control.ComboBox;
 import javafx.scene.control.Dialog;
 import javafx.scene.control.Label;
+import javafx.scene.control.TextArea;
 import javafx.scene.control.TextField;
 import javafx.scene.layout.GridPane;
 import javafx.scene.layout.HBox;
 import javafx.scene.layout.Priority;
 import javafx.scene.layout.Region;
+import javafx.scene.layout.StackPane;
 import javafx.scene.layout.VBox;
 import javafx.scene.input.KeyCode;
 import javafx.scene.input.KeyEvent;
@@ -37,7 +42,13 @@ import java.nio.file.Path;
 import java.time.Instant;
 import java.time.ZoneId;
 import java.time.format.DateTimeFormatter;
+import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
+import java.util.Base64;
+import java.util.HashSet;
+import java.util.Map;
+import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Locale;
@@ -65,6 +76,10 @@ public final class InstancesPage {
     private final List<LauncherInstance> instances = new ArrayList<>();
     private final VBox content = new VBox(14);
     private final Label statusLabel = new Label();
+    private TextField searchField;
+    private ComboBox<String> sortBox;
+    private final Map<String, Long> sizeCache = new ConcurrentHashMap<>();
+    private final Set<String> sizeRequested = new HashSet<>();
 
     public InstancesPage(AppContext appContext, Consumer<NavPage> navigator) {
         this.appContext = appContext;
@@ -96,10 +111,26 @@ public final class InstancesPage {
         HBox header = new HBox(12, titles, spring(), importBtn, newBtn);
         header.setAlignment(Pos.CENTER_LEFT);
 
+        searchField = new TextField();
+        searchField.setPromptText("Search instances by name or version\u2026");
+        searchField.setPrefWidth(260);
+        searchField.textProperty().addListener((o, a, b) -> render());
+
+        sortBox = new ComboBox<>();
+        sortBox.getItems().addAll("Last played", "Name A\u2013Z", "Newest first", "Most played");
+        sortBox.setValue("Last played");
+        sortBox.valueProperty().addListener((o, a, b) -> render());
+
+        Button importCodeBtn = smallButton("Import code");
+        importCodeBtn.setOnAction(e -> showImportCodeDialog());
+
+        HBox controls = new HBox(10, searchField, sortBox, importCodeBtn, spring());
+        controls.setAlignment(Pos.CENTER_LEFT);
+
         statusLabel.getStyleClass().add("play-card-hint");
         statusLabel.setWrapText(true);
 
-        root.getChildren().addAll(header, statusLabel, content);
+        root.getChildren().addAll(header, controls, statusLabel, content);
         render();
         return root;
     }
@@ -122,47 +153,78 @@ public final class InstancesPage {
             return;
         }
         if (instances.isEmpty()) {
-            Label empty = new Label("No instances yet. Create one, or press \u201cImport folders\u201d "
-                    + "to adopt modpack folders already on disk.");
+            Label empty = new Label("No instances yet. Create one, press \u201cImport folders\u201d "
+                    + "to adopt modpack folders already on disk, or \u201cImport code\u201d to use a friend's share code.");
             empty.getStyleClass().add("play-card-hint");
             empty.setWrapText(true);
             content.getChildren().add(empty);
             return;
         }
-        List<LauncherInstance> sorted = new ArrayList<>(instances);
-        sorted.sort(Comparator.comparingLong((LauncherInstance i) -> i.lastPlayedAtMs).reversed()
-                .thenComparing(i -> i.name == null ? "" : i.name.toLowerCase(Locale.ROOT)));
-        for (LauncherInstance inst : sorted) {
+        List<LauncherInstance> visible = visibleInstances();
+        if (visible.isEmpty()) {
+            Label empty = new Label("No instances match your search.");
+            empty.getStyleClass().add("play-card-hint");
+            content.getChildren().add(empty);
+            return;
+        }
+        for (LauncherInstance inst : visible) {
             content.getChildren().add(instanceCard(inst));
         }
+        computeSizesAsync();
     }
 
-    private HBox instanceCard(LauncherInstance inst) {
-        Label name = new Label(inst.name == null || inst.name.isBlank() ? "(unnamed instance)" : inst.name);
+    private VBox instanceCard(LauncherInstance inst) {
+        String displayName = inst.name == null || inst.name.isBlank() ? "(unnamed instance)" : inst.name;
+        Label name = new Label(displayName);
         name.setStyle("-fx-font-size: 15px; -fx-font-weight: bold;");
 
-        StringBuilder meta = new StringBuilder();
-        meta.append(inst.versionId == null || inst.versionId.isBlank() ? "no version set" : inst.versionId);
         int mods = 0;
+        int saves = 0;
+        int shots = 0;
         try {
             mods = InstanceManager.modCount(inst);
+            Path root = Path.of(inst.gameDirectory);
+            saves = countDirs(root.resolve("saves"));
+            shots = countFiles(root.resolve("screenshots"));
         } catch (Throwable ignored) {
-            // folder may not exist yet for a hand-edited entry; count is cosmetic
+            // folder may not exist yet for a hand-edited entry; counts are cosmetic
         }
+        Long size = sizeCache.get(inst.id);
+        StringBuilder meta = new StringBuilder();
+        meta.append(inst.versionId == null || inst.versionId.isBlank() ? "no version set" : inst.versionId);
         meta.append("  \u2022  ").append(mods).append(mods == 1 ? " mod" : " mods");
-        if (inst.playtimeSeconds > 0) {
-            meta.append("  \u2022  ").append(formatPlaytime(inst.playtimeSeconds));
-        }
-        meta.append("  \u2022  ").append(inst.lastPlayedAtMs > 0
-                ? "last played " + DAY_FMT.format(Instant.ofEpochMilli(inst.lastPlayedAtMs))
-                : "never played");
-        if (inst.imported) {
-            meta.append("  \u2022  imported folder");
-        }
+        meta.append("  \u2022  ").append(saves).append(saves == 1 ? " save" : " saves");
+        if (shots > 0) meta.append("  \u2022  ").append(shots).append(shots == 1 ? " screenshot" : " screenshots");
+        meta.append("  \u2022  ").append(size == null ? "measuring size\u2026" : formatSize(size));
+        if (inst.imported) meta.append("  \u2022  imported folder");
         Label metaLabel = new Label(meta.toString());
         metaLabel.getStyleClass().add("play-card-hint");
 
-        VBox texts = new VBox(3, name, metaLabel);
+        StringBuilder line2 = new StringBuilder();
+        line2.append(inst.lastPlayedAtMs > 0
+                ? "last played " + DAY_FMT.format(Instant.ofEpochMilli(inst.lastPlayedAtMs))
+                : "never played");
+        if (inst.playtimeSeconds > 0) line2.append("  \u2022  ").append(formatPlaytime(inst.playtimeSeconds));
+        line2.append("  \u2022  RAM: ").append(inst.ramMbOverride != null ? formatRam(inst.ramMbOverride) : "Settings");
+        line2.append("  \u2022  ").append(inst.windowWidth).append("\u00d7").append(inst.windowHeight);
+        if (inst.fullscreen) line2.append(" fullscreen");
+        String acct = accountDisplay(inst);
+        if (acct != null) line2.append("  \u2022  ").append(acct);
+        if (inst.serverAddressAutoJoin != null && !inst.serverAddressAutoJoin.isBlank()) {
+            line2.append("  \u2022  auto-join ").append(inst.serverAddressAutoJoin);
+        }
+        if (inst.createdAtMs > 0) {
+            line2.append("  \u2022  created ").append(DAY_FMT.format(Instant.ofEpochMilli(inst.createdAtMs)));
+        }
+        Label detailLabel = new Label(line2.toString());
+        detailLabel.getStyleClass().add("play-card-hint");
+        detailLabel.setWrapText(true);
+
+        Label pathLabel = new Label(inst.gameDirectory == null ? "" : inst.gameDirectory);
+        pathLabel.setStyle("-fx-text-fill: #6f6699; -fx-font-size: 11px;");
+        pathLabel.setMaxWidth(Double.MAX_VALUE);
+
+        VBox texts = new VBox(3, name, metaLabel, detailLabel, pathLabel);
         texts.setAlignment(Pos.CENTER_LEFT);
         HBox.setHgrow(texts, Priority.ALWAYS);
         texts.setMinWidth(1);
@@ -171,29 +233,292 @@ public final class InstancesPage {
         playBtn.getStyleClass().add("button");
         playBtn.setOnAction(e -> play(inst, playBtn));
 
+        HBox topRow = new HBox(14, instanceTile(displayName), texts, playBtn);
+        topRow.setAlignment(Pos.CENTER_LEFT);
+
         Button editBtn = smallButton("Edit");
         editBtn.setOnAction(e -> showInstanceDialog(inst));
-
         Button dupBtn = smallButton("Duplicate");
         dupBtn.setOnAction(e -> duplicate(inst));
-
+        Button shareBtn = smallButton("Share code");
+        shareBtn.setOnAction(e -> shareInstanceCode(inst));
         Button folderBtn = smallButton("Folder");
         folderBtn.setOnAction(e -> openFolder(inst));
-
+        Button modsBtn = smallButton("Mods");
+        modsBtn.setOnAction(e -> openSubfolder(inst, "mods"));
+        Button savesBtn = smallButton("Saves");
+        savesBtn.setOnAction(e -> openSubfolder(inst, "saves"));
         Button delBtn = smallButton("Delete");
         delBtn.setStyle("-fx-padding: 7 12 7 12; -fx-font-size: 12.5px; -fx-text-fill: #e05a50;");
         delBtn.setOnAction(e -> delete(inst));
 
-        HBox actions = new HBox(8, playBtn, editBtn, dupBtn, folderBtn, delBtn);
-        actions.setAlignment(Pos.CENTER_RIGHT);
+        HBox actions = new HBox(8, editBtn, dupBtn, shareBtn, folderBtn, modsBtn, savesBtn, delBtn);
+        actions.setAlignment(Pos.CENTER_LEFT);
 
-        HBox card = new HBox(14, texts, actions);
-        card.setAlignment(Pos.CENTER_LEFT);
+        VBox card = new VBox(10, topRow, actions);
         card.getStyleClass().addAll("settings-section", "settings-panel");
         card.setPadding(new Insets(14, 16, 14, 16));
         card.setMinWidth(1);
-        HBox.setHgrow(card, Priority.ALWAYS);
+        card.setMaxWidth(Double.MAX_VALUE);
         return card;
+    }
+
+    /** Coloured initial tile — the instance's "icon", tinted by its name. */
+    private static StackPane instanceTile(String name) {
+        String[] palette = {"#7c5cff,#b44dff", "#2f9e6e,#57d9a3", "#e0731d,#f5b04c",
+                "#3d7be0,#62c3f7", "#d84f7a,#f78fb0", "#14b8a6,#5eead4"};
+        String colors = palette[Math.floorMod(name == null ? 0 : name.hashCode(), palette.length)];
+        StackPane tile = new StackPane();
+        tile.setStyle("-fx-background-color: linear-gradient(to bottom right, " + colors + ");"
+                + " -fx-background-radius: 11;");
+        tile.setMinSize(46, 46);
+        tile.setPrefSize(46, 46);
+        String initial = name == null || name.isBlank() ? "?" : name.trim().substring(0, 1).toUpperCase(Locale.ROOT);
+        Label letter = new Label(initial);
+        letter.setStyle("-fx-font-size: 19px; -fx-font-weight: bold; -fx-text-fill: white;");
+        tile.getChildren().add(letter);
+        return tile;
+    }
+
+    /** Instances matching the search text, ordered by the sort picker. */
+    private List<LauncherInstance> visibleInstances() {
+        String q = searchField == null || searchField.getText() == null
+                ? "" : searchField.getText().trim().toLowerCase(Locale.ROOT);
+        List<LauncherInstance> out = new ArrayList<>();
+        for (LauncherInstance inst : instances) {
+            if (q.isEmpty()
+                    || (inst.name != null && inst.name.toLowerCase(Locale.ROOT).contains(q))
+                    || (inst.versionId != null && inst.versionId.toLowerCase(Locale.ROOT).contains(q))) {
+                out.add(inst);
+            }
+        }
+        String sort = sortBox == null ? "Last played" : sortBox.getValue();
+        Comparator<LauncherInstance> byName = Comparator.comparing(
+                (LauncherInstance i) -> i.name == null ? "" : i.name.toLowerCase(Locale.ROOT));
+        if ("Name A\u2013Z".equals(sort)) {
+            out.sort(byName);
+        } else if ("Newest first".equals(sort)) {
+            out.sort(Comparator.comparingLong((LauncherInstance i) -> i.createdAtMs).reversed().thenComparing(byName));
+        } else if ("Most played".equals(sort)) {
+            out.sort(Comparator.comparingLong((LauncherInstance i) -> i.playtimeSeconds).reversed().thenComparing(byName));
+        } else {
+            out.sort(Comparator.comparingLong((LauncherInstance i) -> i.lastPlayedAtMs).reversed().thenComparing(byName));
+        }
+        return out;
+    }
+
+    /** Folder sizes in the background (one pass), then one re-render to show them. */
+    private void computeSizesAsync() {
+        List<LauncherInstance> missing = new ArrayList<>();
+        for (LauncherInstance inst : instances) {
+            if (!sizeRequested.contains(inst.id)) missing.add(inst);
+        }
+        if (missing.isEmpty()) return;
+        for (LauncherInstance inst : missing) sizeRequested.add(inst.id);
+        appContext.launchService.getBackgroundExecutor().execute(() -> {
+            for (LauncherInstance inst : missing) {
+                long bytes = 0;
+                try {
+                    Path root = Path.of(inst.gameDirectory);
+                    if (Files.isDirectory(root)) {
+                        try (Stream<Path> walk = Files.walk(root)) {
+                            bytes = walk.filter(Files::isRegularFile).mapToLong(p -> {
+                                try { return Files.size(p); } catch (IOException e) { return 0L; }
+                            }).sum();
+                        }
+                    }
+                } catch (IOException e) {
+                    bytes = 0;
+                }
+                sizeCache.put(inst.id, bytes);
+            }
+            Platform.runLater(this::render);
+        });
+    }
+
+    private void openSubfolder(LauncherInstance inst, String sub) {
+        try {
+            InstanceManager.ensureFolder(inst);
+            File dir = new File(inst.gameDirectory, sub);
+            if (Desktop.isDesktopSupported() && Desktop.getDesktop().isSupported(Desktop.Action.OPEN)) {
+                Desktop.getDesktop().open(dir);
+            } else {
+                setStatus(sub + " folder: " + dir.getPath());
+            }
+        } catch (Exception e) {
+            setStatus("Could not open the " + sub + " folder: " + e.getMessage());
+        }
+    }
+
+    private String accountDisplay(LauncherInstance inst) {
+        try {
+            String wanted = inst.accountId != null ? inst.accountId : appContext.settings.activeAccountId;
+            if (wanted == null) return null;
+            for (Account a : appContext.accountRepository.load()) {
+                if (wanted.equals(a.id)) {
+                    return a.username != null && !a.username.isBlank() ? a.username : "account";
+                }
+            }
+        } catch (Throwable ignored) {
+            // cosmetic only
+        }
+        return null;
+    }
+
+    private static int countFiles(Path dir) {
+        if (!Files.isDirectory(dir)) return 0;
+        try (Stream<Path> entries = Files.list(dir)) {
+            return (int) entries.filter(Files::isRegularFile).count();
+        } catch (IOException e) {
+            return 0;
+        }
+    }
+
+    private static int countDirs(Path dir) {
+        if (!Files.isDirectory(dir)) return 0;
+        try (Stream<Path> entries = Files.list(dir)) {
+            return (int) entries.filter(Files::isDirectory).count();
+        } catch (IOException e) {
+            return 0;
+        }
+    }
+
+    private static String formatSize(long bytes) {
+        if (bytes < 1024) return bytes + " B";
+        double kb = bytes / 1024.0;
+        if (kb < 1024) return String.format(Locale.US, "%.0f KB", kb);
+        double mb = kb / 1024.0;
+        if (mb < 1024) return String.format(Locale.US, "%.1f MB", mb);
+        return String.format(Locale.US, "%.2f GB", mb / 1024.0);
+    }
+
+    private static String formatRam(int mb) {
+        return mb >= 1024 ? String.format(Locale.US, "%.1f GB", mb / 1024.0) : mb + " MB";
+    }
+
+    // ------------------------------------------------------------------ share codes
+
+    /** Encodes the portable parts of an instance (no ids/paths/account) as a paste-anywhere code. */
+    private void shareInstanceCode(LauncherInstance inst) {
+        JsonObject o = new JsonObject();
+        o.addProperty("v", 1);
+        o.addProperty("name", inst.name == null ? "Instance" : inst.name);
+        o.addProperty("versionId", inst.versionId == null ? "" : inst.versionId);
+        if (inst.ramMbOverride != null) o.addProperty("ramMb", inst.ramMbOverride);
+        o.addProperty("jvmArgs", inst.jvmArgsExtra == null ? "" : inst.jvmArgsExtra);
+        o.addProperty("width", inst.windowWidth);
+        o.addProperty("height", inst.windowHeight);
+        o.addProperty("fullscreen", inst.fullscreen);
+        if (inst.serverAddressAutoJoin != null && !inst.serverAddressAutoJoin.isBlank()) {
+            o.addProperty("server", inst.serverAddressAutoJoin);
+        }
+        String code = "ASTROINST1." + Base64.getUrlEncoder().withoutPadding()
+                .encodeToString(o.toString().getBytes(StandardCharsets.UTF_8));
+        if (ShareCards.copyText(code)) {
+            setStatus("Share code for \u201c" + inst.name + "\u201d copied — anyone can import it with Instances \u2192 Import code.");
+        } else {
+            setStatus("Clipboard unavailable here — code: " + code);
+        }
+    }
+
+    /** Paste-a-friend's-code dialog: creates a fresh instance folder with the shared settings. */
+    private void showImportCodeDialog() {
+        if (mcDir() == null) {
+            setStatus("Set a Minecraft directory in Settings first.");
+            return;
+        }
+        Label titleLabel = new Label("Import an instance");
+        titleLabel.setStyle("-fx-font-size: 19px; -fx-font-weight: bold; -fx-text-fill: #f4efff;");
+        Label subtitle = new Label("Paste a share code a friend sent you. A fresh instance is created with their "
+                + "version and settings — mods still need installing for modded versions.");
+        subtitle.setStyle("-fx-text-fill: #9d92cf; -fx-font-size: 12.5px;");
+        subtitle.setWrapText(true);
+
+        TextArea codeArea = new TextArea();
+        codeArea.setPromptText("Paste code here (starts with ASTROINST1.)");
+        codeArea.setPrefRowCount(4);
+        codeArea.setStyle("-fx-control-inner-background: #1d1740; -fx-text-fill: #efeaff;"
+                + " -fx-prompt-text-fill: #776da3; -fx-border-color: #372b66;"
+                + " -fx-border-radius: 8; -fx-background-radius: 8; -fx-font-size: 12px;");
+
+        Label error = new Label();
+        error.setStyle("-fx-text-fill: #ff8a7a; -fx-font-size: 12.5px;");
+        error.setWrapText(true);
+        error.setVisible(false);
+        error.setManaged(false);
+
+        Button cancelBtn = new Button("Cancel");
+        cancelBtn.setStyle("-fx-background-color: #241b4d; -fx-border-color: #3d2f73;"
+                + " -fx-border-radius: 9; -fx-background-radius: 9; -fx-text-fill: #cfc6f5;"
+                + " -fx-font-size: 13px; -fx-padding: 9 18 9 18; -fx-cursor: hand;");
+        Button importBtn = new Button("Import instance");
+        importBtn.setStyle("-fx-background-color: linear-gradient(to right, #7c5cff, #b44dff);"
+                + " -fx-background-radius: 9; -fx-text-fill: white; -fx-font-weight: bold;"
+                + " -fx-font-size: 13px; -fx-padding: 9 20 9 20; -fx-cursor: hand;");
+        HBox footer = new HBox(10, spring(), cancelBtn, importBtn);
+
+        VBox box = new VBox(14, titleLabel, subtitle, codeArea, error, footer);
+        box.setPadding(new Insets(20, 22, 20, 22));
+
+        Dialog<Void> dialog = new Dialog<>();
+        dialog.setTitle("Import instance");
+        if (content.getScene() != null) {
+            dialog.initOwner(content.getScene().getWindow());
+        }
+        dialog.initModality(Modality.APPLICATION_MODAL);
+        dialog.setResizable(false);
+        dialog.getDialogPane().setContent(box);
+        dialog.getDialogPane().setMinWidth(540);
+        dialog.getDialogPane().setStyle("-fx-background-color: linear-gradient(to bottom right, #181233, #0d0a1f);"
+                + " -fx-background-radius: 16; -fx-border-color: rgba(150,120,255,0.35); -fx-border-radius: 16;");
+        cancelBtn.setOnAction(e -> dialog.close());
+        dialog.setOnShown(e -> {
+            if (dialog.getDialogPane().getScene() != null) {
+                dialog.getDialogPane().getScene().addEventFilter(KeyEvent.KEY_PRESSED, ev -> {
+                    if (ev.getCode() == KeyCode.ESCAPE) {
+                        dialog.close();
+                        ev.consume();
+                    }
+                });
+            }
+            codeArea.requestFocus();
+        });
+
+        importBtn.setOnAction(e -> {
+            String text = codeArea.getText() == null ? "" : codeArea.getText().trim();
+            try {
+                String b64 = text.startsWith("ASTROINST1.") ? text.substring("ASTROINST1.".length()) : text;
+                byte[] raw = Base64.getUrlDecoder().decode(b64);
+                JsonObject o = JsonParser.parseString(new String(raw, StandardCharsets.UTF_8)).getAsJsonObject();
+                String name = o.has("name") && !o.get("name").isJsonNull() ? o.get("name").getAsString().trim() : "";
+                String version = o.has("versionId") && !o.get("versionId").isJsonNull()
+                        ? o.get("versionId").getAsString().trim() : "";
+                if (name.isEmpty() || version.isEmpty()) {
+                    error.setText("That code doesn't look like an instance share code (missing name or version).");
+                    error.setVisible(true);
+                    error.setManaged(true);
+                    return;
+                }
+                LauncherInstance created = InstanceManager.create(appContext.settings, name, version, instances);
+                if (o.has("ramMb") && !o.get("ramMb").isJsonNull()) created.ramMbOverride = o.get("ramMb").getAsInt();
+                if (o.has("jvmArgs")) created.jvmArgsExtra = o.get("jvmArgs").getAsString();
+                if (o.has("width")) created.windowWidth = o.get("width").getAsInt();
+                if (o.has("height")) created.windowHeight = o.get("height").getAsInt();
+                if (o.has("fullscreen")) created.fullscreen = o.get("fullscreen").getAsBoolean();
+                if (o.has("server") && !o.get("server").isJsonNull()) created.serverAddressAutoJoin = o.get("server").getAsString();
+                instances.add(created);
+                save();
+                sizeRequested.remove(created.id);
+                setStatus("Imported instance \u201c" + created.name + "\u201d.");
+                dialog.close();
+                render();
+            } catch (Exception ex) {
+                error.setText("Couldn't read that code — paste the whole thing again (it starts with ASTROINST1.).");
+                error.setVisible(true);
+                error.setManaged(true);
+            }
+        });
+        dialog.showAndWait();
     }
 
     // ------------------------------------------------------------------ actions
