@@ -39,7 +39,9 @@ public final class RailSidebar extends VBox {
     public static final double WIDE_W = 216;
     public static final double COMPACT_W = 72;
 
-    private static final double ITEM_H = 40;
+    // 34px rows (min 30) so the expanded sidebar fits a 720px window with the admin row visible;
+    // at 40px the Preferences group, collapse button and account footer fell off the bottom.
+    private static final double ITEM_H = 34;
     private static final PseudoClass KBD = PseudoClass.getPseudoClass("kbd");
     private static final PseudoClass COMPACT = PseudoClass.getPseudoClass("compact");
 
@@ -70,7 +72,7 @@ public final class RailSidebar extends VBox {
         versionLabel.getStyleClass().add("av-rail-version");
         VBox brandText = new VBox(1, wordmark, versionLabel);
         brandText.setAlignment(Pos.CENTER_LEFT);
-        brand = new HBox(10, AppAssets.buildLogoMark("brand-mark", "A", 42), brandText);
+        brand = new HBox(10, AppAssets.buildLogoMark("brand-mark", "A", 38), brandText);
         brand.getStyleClass().add("av-rail-brand-row");
         brand.setAlignment(Pos.CENTER_LEFT);
         brand.setOnMouseClicked(e -> {
@@ -111,6 +113,11 @@ public final class RailSidebar extends VBox {
                 e.consume();
             }
         });
+        // On short windows the group captions hide (like compact mode) so every row stays on screen.
+        heightProperty().addListener((o, was, now) -> {
+            boolean show = !compact && now.doubleValue() >= 660;
+            for (Label c : captions) { c.setVisible(show); c.setManaged(show); }
+        });
         applyWidth();
     }
 
@@ -135,7 +142,7 @@ public final class RailSidebar extends VBox {
         b.getStyleClass().add("av-rail-item");
         b.setToggleGroup(group);
         b.setMnemonicParsing(false);
-        b.setMinHeight(ITEM_H);
+        b.setMinHeight(ITEM_H - 4); // compress a little on short windows instead of overflowing
         b.setPrefHeight(ITEM_H);
         b.setMaxWidth(Double.MAX_VALUE);
         b.setAccessibleText(page.label());   // the label is hidden in compact mode
@@ -204,7 +211,8 @@ public final class RailSidebar extends VBox {
         wordmark.setManaged(!compact);
         versionLabel.setVisible(!compact);
         versionLabel.setManaged(!compact);
-        for (Label c : captions) { c.setVisible(!compact); c.setManaged(!compact); }
+        boolean showCaptions = !compact && (getHeight() == 0 || getHeight() >= 660);
+        for (Label c : captions) { c.setVisible(showCaptions); c.setManaged(showCaptions); }
         collapseBtn.setText(compact ? "" : "Collapse sidebar");
         collapseBtn.setAccessibleText(compact ? "Expand sidebar" : "Collapse sidebar");
         collapseBtn.setTooltip(compact ? new Tooltip("Expand sidebar") : null);
