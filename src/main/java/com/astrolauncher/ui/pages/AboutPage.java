@@ -66,8 +66,9 @@ public class AboutPage {
                 buildBuiltWith(),
                 buildLegal()
         );
-        // Community card only once a Discord invite exists (central config, same for everyone).
-        if (!DiscordPresenceConfig.COMMUNITY_DISCORD_URL.isBlank()) {
+        // Community card only once a Discord invite or channel exists (central config, same for everyone).
+        if (!DiscordPresenceConfig.COMMUNITY_DISCORD_URL.isBlank()
+                || !DiscordPresenceConfig.YOUTUBE_CHANNEL_URL.isBlank()) {
             root.getChildren().add(root.getChildren().size() - 1, buildCommunityCard());
         }
 
@@ -353,15 +354,25 @@ public class AboutPage {
         header.getStyleClass().add("section-header");
 
         Label text = new Label("Questions, sneak peeks, events and meeting other Astro players — "
-                + "join our Discord server.");
+                + "join our Discord server, and catch videos on our YouTube channel.");
         text.getStyleClass().add("play-card-hint");
         text.setWrapText(true);
 
-        Button join = new Button("Join our Discord");
-        join.getStyleClass().add("button");
-        join.setOnAction(e -> openInBrowser(DiscordPresenceConfig.COMMUNITY_DISCORD_URL));
+        HBox buttons = new HBox(10);
+        if (!DiscordPresenceConfig.COMMUNITY_DISCORD_URL.isBlank()) {
+            Button join = new Button("Join our Discord");
+            join.getStyleClass().add("button");
+            join.setOnAction(e -> openInBrowser(DiscordPresenceConfig.COMMUNITY_DISCORD_URL));
+            buttons.getChildren().add(join);
+        }
+        if (!DiscordPresenceConfig.YOUTUBE_CHANNEL_URL.isBlank()) {
+            Button yt = new Button("YouTube");
+            yt.getStyleClass().add("secondary-button");
+            yt.setOnAction(e -> openInBrowser(DiscordPresenceConfig.YOUTUBE_CHANNEL_URL));
+            buttons.getChildren().add(yt);
+        }
 
-        VBox card = new VBox(14, header, text, join);
+        VBox card = new VBox(14, header, text, buttons);
         card.getStyleClass().addAll("settings-section", "settings-panel");
         return card;
     }
