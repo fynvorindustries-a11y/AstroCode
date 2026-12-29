@@ -7,6 +7,7 @@ on:
 
 permissions:
   contents: read
+  issues: write
 
 jobs:
   diag:
@@ -17,13 +18,31 @@ jobs:
         with:
           distribution: temurin
           java-version: '21'
-      - name: Compile and surface errors as annotations
+      - name: Compile
         run: |
+          set +e
           bash ./gradlew compileJava --no-daemon > build-out.txt 2>&1
-          CODE=$?
-          grep -E "error:|Could not resolve|BUILD FAILED|What went wrong" -A 4 -B 1 build-out.txt | head -n 160 > errors.txt || true
-          while IFS= read -r line; do
-            clean=$(printf '%s' "$line" | tr '\r\n%' '   ')
-            echo "::error::$clean"
-          done < errors.txt
-          exit $CODE
+          echo $? > build-code.txt
+          grep -E "error:|Could not resolve|BUILD FAILED|What went wrong|FAILED" -A 4 -B 1 build-out.txt | head -n 200 > errors.txt || true
+          if [ ! -s errors.txt ]; then tail -n 120 build-out.txt > errors.txt; fi
+          cat errors.txt
+      - name: Publish errors as a temporary issue
+        if: always()
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          if [ "$(cat build-code.txt)" = "0" ]; then
+            echo "Compile succeeded" > issue-body.txt
+          else
+            { echo "Temporary diagnostic issue for run ${{ github.run_id }}. Close/delete after reading."
+              echo ""
+              echo '```'
+              cat errors.txt
+              echo '```'; } > issue-body.txt
+          fi
+          gh issue create --title "Diag compile run ${{ github.run_id }}" --body-file issue-body.txt --repo "$GITHUB_REPOSITORY"
+      - name: Fail if compile failed
+        if: always()
+        run: |
+          CODE=$(cat build-code.txt)
+          if [ "$CODE" != "0" ]; then echo "compile failed with $CODE"; exit 1; fi
