@@ -25,6 +25,9 @@ import javafx.scene.layout.HBox;
 import javafx.scene.layout.Priority;
 import javafx.scene.layout.Region;
 import javafx.scene.layout.VBox;
+import javafx.scene.input.KeyCode;
+import javafx.scene.input.KeyEvent;
+import javafx.stage.Modality;
 
 import java.awt.Desktop;
 import java.io.File;
@@ -359,8 +362,30 @@ public final class InstancesPage {
     private void showInstanceDialog(LauncherInstance editing) {
         boolean isNew = editing == null;
 
+        // Premium dark styling, inline (the dialog window does not inherit the page's scene CSS
+        // reliably, and the old default light fields looked broken against the dark launcher).
+        final String fieldStyle = "-fx-background-color: #1d1740; -fx-border-color: #372b66;"
+                + " -fx-border-radius: 8; -fx-background-radius: 8; -fx-text-fill: #efeaff;"
+                + " -fx-prompt-text-fill: #776da3; -fx-padding: 8 11 8 11; -fx-font-size: 13px;";
+        final String comboStyle = "-fx-background-color: #1d1740; -fx-border-color: #372b66;"
+                + " -fx-border-radius: 8; -fx-background-radius: 8; -fx-text-fill: #efeaff;"
+                + " -fx-prompt-text-fill: #776da3; -fx-font-size: 13px;";
+        final String labelStyle = "-fx-text-fill: #b3a6e0; -fx-font-size: 12px; -fx-font-weight: bold;";
+
+        Label dialogError = new Label();
+        dialogError.setStyle("-fx-text-fill: #ff8a7a; -fx-font-size: 12.5px;");
+        dialogError.setWrapText(true);
+        dialogError.setVisible(false);
+        dialogError.setManaged(false);
+        java.util.function.Consumer<String> showError = msg -> {
+            dialogError.setText(msg);
+            dialogError.setVisible(true);
+            dialogError.setManaged(true);
+        };
+
         TextField nameField = new TextField(isNew ? "" : editing.name);
         nameField.setPromptText("e.g. Fabulously Optimized, Survival SMP\u2026");
+        nameField.setStyle(fieldStyle);
 
         ComboBox<String> versionBox = new ComboBox<>();
         versionBox.setEditable(true);
@@ -369,22 +394,31 @@ public final class InstancesPage {
         versionBox.setValue(isNew ? appContext.settings.defaultVersionId
                 : (editing.versionId != null ? editing.versionId : ""));
         versionBox.setMaxWidth(Double.MAX_VALUE);
+        versionBox.setStyle(comboStyle);
 
         TextField ramField = new TextField();
         ramField.setPromptText("Blank = use Settings");
+        ramField.setStyle(fieldStyle);
         if (!isNew && editing.ramMbOverride != null) ramField.setText(String.valueOf(editing.ramMbOverride));
 
         TextField jvmField = new TextField();
         jvmField.setPromptText("e.g. -XX:+UseG1GC");
+        jvmField.setStyle(fieldStyle);
         jvmField.setText(isNew ? "" : (editing.jvmArgsExtra == null ? "" : editing.jvmArgsExtra));
 
         TextField widthField = new TextField(isNew ? "1280" : String.valueOf(editing.windowWidth));
         TextField heightField = new TextField(isNew ? "720" : String.valueOf(editing.windowHeight));
+        widthField.setPrefWidth(86);
+        heightField.setPrefWidth(86);
+        widthField.setStyle(fieldStyle);
+        heightField.setStyle(fieldStyle);
         CheckBox fullscreenBox = new CheckBox("Fullscreen");
+        fullscreenBox.setStyle("-fx-text-fill: #cfc6f5; -fx-font-size: 13px;");
         fullscreenBox.setSelected(!isNew && editing.fullscreen);
 
         TextField serverField = new TextField();
         serverField.setPromptText("Blank = don't auto-join a server");
+        serverField.setStyle(fieldStyle);
         serverField.setText(isNew ? "" : (editing.serverAddressAutoJoin == null ? "" : editing.serverAddressAutoJoin));
 
         // Account picker: null-id sentinel first, then every saved account by username.
@@ -395,6 +429,8 @@ public final class InstancesPage {
             accountBox.getItems().add(a.username != null ? a.username : "(unnamed account)");
         }
         accountBox.setValue("Active account (Settings)");
+        accountBox.setStyle(comboStyle);
+        accountBox.setMaxWidth(Double.MAX_VALUE);
         if (!isNew && editing.accountId != null) {
             for (int i = 0; i < accounts.size(); i++) {
                 if (editing.accountId.equals(accounts.get(i).id)) {
@@ -407,45 +443,90 @@ public final class InstancesPage {
         Label hint = new Label(isNew
                 ? "A fresh folder is created under your Minecraft folder's instances/ with mods, saves and config subfolders."
                 : "Changes apply the next time you launch this instance.");
-        hint.getStyleClass().add("play-card-hint");
+        hint.setStyle("-fx-text-fill: #8f84bd; -fx-font-size: 12px;");
         hint.setWrapText(true);
 
         GridPane grid = new GridPane();
         grid.setHgap(12);
-        grid.setVgap(10);
-        grid.add(new Label("Name"), 0, 0); grid.add(nameField, 1, 0);
-        grid.add(new Label("Version"), 0, 1); grid.add(versionBox, 1, 1);
-        grid.add(new Label("RAM (MB)"), 0, 2); grid.add(ramField, 1, 2);
-        grid.add(new Label("Extra JVM args"), 0, 3); grid.add(jvmField, 1, 3);
-        grid.add(new Label("Window"), 0, 4);
-        HBox winRow = new HBox(8, widthField, new Label("\u00d7"), heightField, fullscreenBox, spring());
+        grid.setVgap(11);
+        grid.add(styledLabel("Name", labelStyle), 0, 0); grid.add(nameField, 1, 0);
+        grid.add(styledLabel("Version", labelStyle), 0, 1); grid.add(versionBox, 1, 1);
+        grid.add(styledLabel("RAM (MB)", labelStyle), 0, 2); grid.add(ramField, 1, 2);
+        grid.add(styledLabel("Extra JVM args", labelStyle), 0, 3); grid.add(jvmField, 1, 3);
+        grid.add(styledLabel("Window", labelStyle), 0, 4);
+        Label times = styledLabel("\u00d7", labelStyle);
+        HBox winRow = new HBox(8, widthField, times, heightField, fullscreenBox, spring());
         winRow.setAlignment(Pos.CENTER_LEFT);
         grid.add(winRow, 1, 4);
-        grid.add(new Label("Auto-join server"), 0, 5); grid.add(serverField, 1, 5);
-        grid.add(new Label("Account"), 0, 6); grid.add(accountBox, 1, 6);
+        grid.add(styledLabel("Auto-join server", labelStyle), 0, 5); grid.add(serverField, 1, 5);
+        grid.add(styledLabel("Account", labelStyle), 0, 6); grid.add(accountBox, 1, 6);
 
-        Button cancelBtn = smallButton("Cancel");
+        Label titleLabel = new Label(isNew ? "New instance" : "Edit instance");
+        titleLabel.setStyle("-fx-font-size: 20px; -fx-font-weight: bold; -fx-text-fill: #f4efff;");
+        Label subtitle = new Label(isNew
+                ? "Its own version, mods, saves and settings — nothing shared with your other setups."
+                : "Changes apply the next time you launch this instance.");
+        subtitle.setStyle("-fx-text-fill: #9d92cf; -fx-font-size: 12.5px;");
+        subtitle.setWrapText(true);
+        VBox titleBox = new VBox(3, titleLabel, subtitle);
+        HBox.setHgrow(titleBox, Priority.ALWAYS);
+        titleBox.setMinWidth(1);
+
+        Button closeBtn = new Button("\u2715");
+        closeBtn.setAccessibleText("Close");
+        closeBtn.setStyle("-fx-background-color: transparent; -fx-text-fill: #9d92cf;"
+                + " -fx-font-size: 15px; -fx-padding: 4 9 4 9; -fx-cursor: hand;");
+        HBox headerRow = new HBox(10, titleBox, closeBtn);
+        headerRow.setAlignment(Pos.TOP_LEFT);
+
+        Button cancelBtn = new Button("Cancel");
+        cancelBtn.setStyle("-fx-background-color: #241b4d; -fx-border-color: #3d2f73;"
+                + " -fx-border-radius: 9; -fx-background-radius: 9; -fx-text-fill: #cfc6f5;"
+                + " -fx-font-size: 13px; -fx-padding: 9 18 9 18; -fx-cursor: hand;");
         Button saveBtn = new Button(isNew ? "Create instance" : "Save changes");
-        saveBtn.getStyleClass().add("button");
+        saveBtn.setStyle("-fx-background-color: linear-gradient(to right, #7c5cff, #b44dff);"
+                + " -fx-background-radius: 9; -fx-text-fill: white; -fx-font-weight: bold;"
+                + " -fx-font-size: 13px; -fx-padding: 9 20 9 20; -fx-cursor: hand;");
         HBox footer = new HBox(10, spring(), cancelBtn, saveBtn);
 
-        VBox contentBox = new VBox(14, grid, hint, footer);
-        contentBox.setPadding(new Insets(16));
+        VBox contentBox = new VBox(15, headerRow, grid, hint, dialogError, footer);
+        contentBox.setPadding(new Insets(20, 22, 20, 22));
 
         Dialog<Void> dialog = new Dialog<>();
         dialog.setTitle(isNew ? "New instance" : "Edit instance");
+        if (content.getScene() != null) {
+            dialog.initOwner(content.getScene().getWindow());
+        }
+        dialog.initModality(Modality.APPLICATION_MODAL);
+        dialog.setResizable(false);
         dialog.getDialogPane().setContent(contentBox);
-        dialog.getDialogPane().setMinWidth(520);
+        dialog.getDialogPane().setMinWidth(560);
+        dialog.getDialogPane().setStyle("-fx-background-color: linear-gradient(to bottom right, #181233, #0d0a1f);"
+                + " -fx-background-radius: 16; -fx-border-color: rgba(150,120,255,0.35); -fx-border-radius: 16;");
+        // Close reliably three ways: the \u2715 button, Cancel, Esc — plus the window's own X.
+        closeBtn.setOnAction(e -> dialog.close());
         cancelBtn.setOnAction(e -> dialog.close());
+        dialog.setOnShown(e -> {
+            if (dialog.getDialogPane().getScene() != null) {
+                dialog.getDialogPane().getScene().addEventFilter(KeyEvent.KEY_PRESSED, ev -> {
+                    if (ev.getCode() == KeyCode.ESCAPE) {
+                        dialog.close();
+                        ev.consume();
+                    }
+                });
+            }
+            nameField.requestFocus();
+        });
+
         saveBtn.setOnAction(e -> {
             String name = nameField.getText() == null ? "" : nameField.getText().trim();
             String version = versionBox.getValue() == null ? "" : versionBox.getValue().trim();
             if (name.isEmpty()) {
-                setStatus("Give the instance a name first.");
+                showError.accept("Give the instance a name first.");
                 return;
             }
             if (version.isEmpty()) {
-                setStatus("Pick or type a Minecraft version for this instance.");
+                showError.accept("Pick or type a Minecraft version for this instance.");
                 return;
             }
             Integer ram = null;
@@ -455,7 +536,7 @@ public final class InstancesPage {
                     ram = Integer.parseInt(ramText);
                     if (ram < 128) throw new NumberFormatException();
                 } catch (NumberFormatException ex) {
-                    setStatus("RAM must be a number of MB (128 or more), or blank.");
+                    showError.accept("RAM must be a number of MB (128 or more), or blank to use Settings.");
                     return;
                 }
             }
@@ -467,7 +548,7 @@ public final class InstancesPage {
 
             if (isNew) {
                 if (mcDir() == null) {
-                    setStatus("Set a Minecraft directory in Settings first.");
+                    showError.accept("Set a Minecraft directory in Settings first, then try again.");
                     return;
                 }
                 try {
@@ -478,7 +559,7 @@ public final class InstancesPage {
                     save();
                     setStatus("Created instance \u201c" + created.name + "\u201d.");
                 } catch (IOException ex) {
-                    setStatus("Could not create the instance folder: " + ex.getMessage());
+                    showError.accept("Could not create the instance folder: " + ex.getMessage());
                     AppLogger.get().error(TAG, "Create instance failed", ex);
                     return;
                 }
@@ -493,6 +574,12 @@ public final class InstancesPage {
             render();
         });
         dialog.showAndWait();
+    }
+
+    private static Label styledLabel(String text, String style) {
+        Label l = new Label(text);
+        l.setStyle(style);
+        return l;
     }
 
     private void applyDialogFields(LauncherInstance inst, String name, String version, Integer ram,
