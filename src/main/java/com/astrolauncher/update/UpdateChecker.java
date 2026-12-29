@@ -38,6 +38,18 @@ public class UpdateChecker {
     private static final int MAX_PAGES = 3;
     private static final String RELEASES_URL =
             "https://api.github.com/repos/" + AppVersion.GITHUB_REPO + "/releases?per_page=" + PAGE_SIZE + "&page=";
+    /**
+     * The signed update manifest of the latest published release, fetched straight from the
+     * release-download endpoint. This is the primary check: it needs no GitHub API quota
+     * (unauthenticated REST is limited to ~60 requests/hour per IP, which shared/NAT
+     * connections exhaust easily — a 403 there previously looked exactly like "up to date").
+     * The manifest is only used to learn the newest version + URLs here; nothing is installed
+     * from it until {@code IncrementalUpdater.prepare} re-fetches and signature-verifies it.
+     */
+    private static final String MANIFEST_LATEST_URL =
+            "https://github.com/" + AppVersion.GITHUB_REPO + "/releases/latest/download/update-manifest.json";
+    private static final String MANIFEST_SIG_LATEST_URL =
+            "https://github.com/" + AppVersion.GITHUB_REPO + "/releases/latest/download/update-manifest.json.sig";
 
     private final HttpClient httpClient;
     private final Executor backgroundExecutor;
@@ -61,6 +73,10 @@ public class UpdateChecker {
 
     private Optional<UpdateInfo> checkNow() {
         try {
+            Optional<UpdateInfo> viaManifest = checkViaManifest();
+            if (viaManifest != null) {
+                return viaManifest;
+            }
             JsonObject release = findNewestLauncherRelease();
             if (release == null) {
                 AppLogger.get().info(TAG, "No launcher release >= " + MIN_TAG + " found");
@@ -90,8 +106,59 @@ public class UpdateChecker {
                     findAssetUrl(release, "update-manifest.json"),
                     findAssetUrl(release, "update-manifest.json.sig")));
         } catch (Exception e) {
+            // Total failure: say so (the About/Settings manual check shows "couldn't check")
+            // instead of returning empty, which every caller reads as "you're up to date".
             AppLogger.get().warn(TAG, "Update check failed: " + e.getMessage());
-            return Optional.empty();
+            throw new IllegalStateException(e.getMessage() != null ? e.getMessage() : "update check failed", e);
+        }
+    }
+
+    /**
+     * Primary check via the latest release's signed manifest download. Returns the decision
+     * (update available, or genuinely up to date) when the manifest answers, or {@code null}
+     * to fall through to the releases-API listing when it doesn't.
+     */
+    private Optional<UpdateInfo> checkViaManifest() {
+        try {
+            HttpRequest request = HttpRequest.newBuilder()
+                    .uri(URI.create(MANIFEST_LATEST_URL))
+                    .timeout(Duration.ofSeconds(15))
+                    .header("Accept", "application/json")
+                    .header("User-Agent", "ASTRO/" + AppVersion.CURRENT + " (update-checker)")
+                    .GET()
+                    .build();
+            HttpResponse<String> response = httpClient.send(request, HttpResponse.BodyHandlers.ofString());
+            if (response.statusCode() != 200) {
+                AppLogger.get().warn(TAG, "Manifest check HTTP " + response.statusCode()
+                        + " — falling back to the releases API");
+                return null;
+            }
+            JsonObject manifest = JsonParser.parseString(response.body()).getAsJsonObject();
+            String version = asString(manifest, "version");
+            if (!VersionComparator.isPlainReleaseAtLeast(version, MIN_TAG)) {
+                AppLogger.get().warn(TAG, "Latest manifest has no usable version ("
+                        + version + ") — falling back to the releases API");
+                return null;
+            }
+            if (!VersionComparator.isNewer(AppVersion.CURRENT, version)) {
+                AppLogger.get().info(TAG, "Up to date via manifest (current "
+                        + AppVersion.CURRENT + ", latest " + version + ")");
+                return Optional.empty();
+            }
+            AppLogger.get().info(TAG, "Update available via manifest: " + version
+                    + " (current " + AppVersion.CURRENT + ")");
+            String base = "https://github.com/" + AppVersion.GITHUB_REPO + "/releases/";
+            return Optional.of(new UpdateInfo(
+                    version,
+                    "Astro Launcher " + version,
+                    base + "tag/" + version,
+                    "",
+                    null, null, 0,
+                    MANIFEST_LATEST_URL, MANIFEST_SIG_LATEST_URL));
+        } catch (Exception e) {
+            AppLogger.get().warn(TAG, "Manifest check failed (" + e.getMessage()
+                    + ") — falling back to the releases API");
+            return null;
         }
     }
 
@@ -122,7 +189,10 @@ public class UpdateChecker {
             }
             if (response.statusCode() != 200) {
                 AppLogger.get().warn(TAG, "Update check failed: HTTP " + response.statusCode()
-                        + " - " + truncate(response.body()));
+                        + " (rate-limit remaining="
+                        + response.headers().firstValue("X-RateLimit-Remaining").orElse("?")
+                        + ", reset=" + response.headers().firstValue("X-RateLimit-Reset").orElse("?")
+                        + ") - " + truncate(response.body()));
                 return best;
             }
 
