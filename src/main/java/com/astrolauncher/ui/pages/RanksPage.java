@@ -21,6 +21,7 @@ import javafx.scene.shape.Circle;
 import javafx.scene.shape.Polygon;
 import javafx.scene.shape.SVGPath;
 
+import java.nio.file.Path;
 import java.text.NumberFormat;
 import java.util.List;
 import java.util.Locale;
@@ -109,6 +110,12 @@ public final class RanksPage {
 
         HBox bar = new HBox(16, logoNode(), brand, divider, titles, spring(), summaryCard(s));
         bar.setAlignment(Pos.CENTER_LEFT);
+        if (s.signedIn()) {
+            AvButton share = new AvButton("Share rank card", AvButton.Kind.GHOST);
+            share.setTooltip(new javafx.scene.control.Tooltip("Save a shareable rank card image and copy a caption"));
+            share.setOnAction(e -> shareRankCard(s, share));
+            bar.getChildren().add(share);
+        }
         if (replayRankUp != null) {
             AvButton replay = new AvButton("Replay rank-up", AvButton.Kind.GHOST);
             replay.setTooltip(new javafx.scene.control.Tooltip("Play the rank-up animation again (Ctrl+Shift+R)"));
@@ -116,6 +123,43 @@ public final class RanksPage {
             bar.getChildren().add(replay);
         }
         return bar;
+    }
+
+    /** Renders the PNG rank card off-thread, copies a caption to the clipboard, and opens the image. */
+    private void shareRankCard(RankSnapshot s, AvButton button) {
+        String username = "Astro player";
+        try {
+            var sess = com.astrolauncher.store.AstroId.get().session();
+            if (sess != null && sess.username != null && !sess.username.isBlank()) {
+                username = sess.username;
+            }
+        } catch (Throwable ignored) {
+            // fall through with the default name
+        }
+        final String user = username;
+        final String accent = RankBadge.accent(s.standing().tier());
+        final String next = s.standing().isMax() ? "Highest rank reached"
+                : NUM.format(s.standing().apToNext()) + " AP to " + s.standing().nextLabel();
+        button.setDisable(true);
+        button.setText("Creating card\u2026");
+        new Thread(() -> {
+            try {
+                Path png = ShareCards.writeRankCard(user, s.standing().label(), accent, s.ap(), s.standing().progress(), next);
+                String caption = ShareCards.rankCaption(user, s.standing().label(), s.ap());
+                Platform.runLater(() -> {
+                    button.setDisable(false);
+                    button.setText("Share rank card");
+                    ShareCards.copyText(caption);
+                    ShareCards.openFile(png);
+                });
+            } catch (Exception ex) {
+                com.astrolauncher.logging.AppLogger.get().warn("RanksPage", "Rank card failed: " + ex.getMessage());
+                Platform.runLater(() -> {
+                    button.setDisable(false);
+                    button.setText("Share rank card");
+                });
+            }
+        }, "share-card").start();
     }
 
     private Node summaryCard(RankSnapshot s) {

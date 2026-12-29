@@ -687,6 +687,32 @@ public class StoreApi {
         });
     }
 
+    // ------------------------------------------------------------- referrals
+
+    /**
+     * Referral state for the signed-in player (GET /me/referral): their code and how many players
+     * they have brought in. The server endpoint is not live yet — callers treat a failure here as
+     * "keep showing the locally generated code" rather than an error.
+     */
+    public static class ReferralInfo {
+        public String code;
+        public int invited;
+        public int rewarded;
+    }
+
+    /** The signed-in player's referral code + counts, once the server supports it. */
+    public CompletableFuture<ReferralInfo> referralInfo() {
+        return authedJson("GET", "/me/referral", null)
+                .thenApply(o -> GSON.fromJson(o, ReferralInfo.class));
+    }
+
+    /** Redeem a friend's invite code (POST /me/referral/redeem). Fails until the server supports it. */
+    public CompletableFuture<Void> redeemReferral(String code) {
+        JsonObject body = new JsonObject();
+        body.addProperty("code", code);
+        return authedJson("POST", "/me/referral/redeem", body).thenApply(o -> null);
+    }
+
     // -------------------------------------------------------------------- me
 
     public CompletableFuture<AstroUser> me() {

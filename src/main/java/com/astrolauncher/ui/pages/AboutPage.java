@@ -1,6 +1,7 @@
 package com.astrolauncher.ui.pages;
 
 import com.astrolauncher.download.MirrorRouter;
+import com.astrolauncher.discord.DiscordPresenceConfig;
 import com.astrolauncher.logging.AppLogger;
 import com.astrolauncher.ui.AppContext;
 import com.astrolauncher.update.AppVersion;
@@ -65,6 +66,10 @@ public class AboutPage {
                 buildBuiltWith(),
                 buildLegal()
         );
+        // Community card only once a Discord invite exists (central config, same for everyone).
+        if (!DiscordPresenceConfig.COMMUNITY_DISCORD_URL.isBlank()) {
+            root.getChildren().add(root.getChildren().size() - 1, buildCommunityCard());
+        }
 
         // Refresh memory + uptime every second while this page is on screen; stop as soon as
         // it is removed from the scene so a rebuilt page never leaves a timer running behind it.
@@ -342,6 +347,24 @@ public class AboutPage {
     }
 
     // -------------------------------------------------------- paths card
+
+    private VBox buildCommunityCard() {
+        Label header = new Label("Community");
+        header.getStyleClass().add("section-header");
+
+        Label text = new Label("Questions, sneak peeks, events and meeting other Astro players — "
+                + "join our Discord server.");
+        text.getStyleClass().add("play-card-hint");
+        text.setWrapText(true);
+
+        Button join = new Button("Join our Discord");
+        join.getStyleClass().add("button");
+        join.setOnAction(e -> openInBrowser(DiscordPresenceConfig.COMMUNITY_DISCORD_URL));
+
+        VBox card = new VBox(14, header, text, join);
+        card.getStyleClass().addAll("settings-section", "settings-panel");
+        return card;
+    }
 
     private VBox buildPathsCard() {
         Label header = new Label("Where things live");
