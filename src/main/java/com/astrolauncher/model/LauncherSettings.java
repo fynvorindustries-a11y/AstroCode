@@ -41,6 +41,12 @@ public class LauncherSettings {
     public boolean lowEndMode = false;
     public String logLevel = "INFO";
 
+    // Discord Rich Presence (on by default for everyone; the Discord application id and artwork
+    // are developer config in com.astrolauncher.discord.DiscordPresenceConfig, never per-user)
+    public boolean discordRichPresenceEnabled = true;
+    /** Custom idle status line shown in Discord; empty = the built-in default. */
+    public String discordStatusMessage = "";
+
     // Updates
     /** Whether to silently check GitHub Releases for a newer build shortly after startup. */
     public boolean checkForUpdatesOnStartup = true;

@@ -142,6 +142,7 @@ public class LaunchService {
             return CompletableFuture.failedFuture(new IllegalStateException(NO_ACCOUNT_MESSAGE));
         }
         Path minecraftDir = Path.of(settings.minecraftDirectory);
+        discordGameLaunching(versionEntry != null ? versionEntry.id : null);
 
         CompletableFuture<Account> readyAccount = ensureFreshToken(account, authService, onStatusUpdate)
                 .thenCompose(a -> com.astrolauncher.store.CapeSupport.prepare(settings, null).thenApply(ignored -> a))
@@ -191,7 +192,8 @@ public class LaunchService {
                     } catch (Exception e) {
                         throw new RuntimeException("Launch failed: " + e.getMessage(), e);
                     }
-                }, backgroundExecutor)));
+                }, backgroundExecutor)))
+                .whenComplete((process, err) -> { if (err != null) discordLaunchFailed(); });
     }
 
     /**
@@ -324,6 +326,7 @@ public class LaunchService {
             return CompletableFuture.failedFuture(new IllegalStateException(NO_ACCOUNT_MESSAGE));
         }
         Path minecraftDir = Path.of(settings.minecraftDirectory);
+        discordGameLaunching(versionId);
 
         CompletableFuture<Account> readyAccount = ensureFreshToken(account, authService, onStatusUpdate)
                 .thenCompose(a -> com.astrolauncher.store.CapeSupport.prepare(settings, null).thenApply(ignored -> a))
@@ -376,7 +379,25 @@ public class LaunchService {
                     } catch (Exception e) {
                         throw new RuntimeException("Launch failed: " + e.getMessage(), e);
                     }
-                }, backgroundExecutor)));
+                }, backgroundExecutor)))
+                .whenComplete((process, err) -> { if (err != null) discordLaunchFailed(); });
+    }
+
+    /** Discord presence: launch pipeline started. Observational only — never affects the launch. */
+    private void discordGameLaunching(String versionId) {
+        try {
+            com.astrolauncher.discord.DiscordRichPresenceService.get().gameLaunching(versionId);
+        } catch (Throwable t) {
+            AppLogger.get().warn(TAG, "Discord presence (launching) not updated: " + t);
+        }
+    }
+
+    private void discordLaunchFailed() {
+        try {
+            com.astrolauncher.discord.DiscordRichPresenceService.get().gameLaunchFailed();
+        } catch (Throwable t) {
+            AppLogger.get().warn(TAG, "Discord presence (launch failed) not updated: " + t);
+        }
     }
 
     /**
@@ -388,6 +409,11 @@ public class LaunchService {
             com.astrolauncher.rank.RankService.get().onGameLaunched(process, versionId, ctx != null ? ctx.quickPlayServerAddress : null);
         } catch (Throwable t) {
             AppLogger.get().warn(TAG, "Playtime tracking not started: " + t);
+        }
+        try {
+            com.astrolauncher.discord.DiscordRichPresenceService.get().onGameLaunched(process, versionId);
+        } catch (Throwable t) {
+            AppLogger.get().warn(TAG, "Discord presence (game started) not updated: " + t);
         }
         return process;
     }
