@@ -110,7 +110,7 @@ public final class DiscordRichPresenceService {
             stopped = true;
             if (ready && transport != null) {
                 try {
-                    transport.writeFrame(OP_FRAME, clearActivityJson().getBytes(StandardCharsets.UTF_8));
+                    transport.writeFrame(OP_FRAME, clearActivityJson().toString().getBytes(StandardCharsets.UTF_8));
                 } catch (Throwable ignored) {
                     // Best effort only; closing the pipe clears the presence anyway.
                 }
