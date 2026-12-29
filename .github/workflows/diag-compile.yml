@@ -19,7 +19,7 @@ jobs:
           java-version: '21'
       - name: Compile and surface errors as annotations
         run: |
-          ./gradlew compileJava --no-daemon > build-out.txt 2>&1
+          bash ./gradlew compileJava --no-daemon > build-out.txt 2>&1
           CODE=$?
           grep -E "error:|Could not resolve|BUILD FAILED|What went wrong" -A 4 -B 1 build-out.txt | head -n 160 > errors.txt || true
           while IFS= read -r line; do
