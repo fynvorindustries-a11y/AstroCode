@@ -321,6 +321,7 @@ public class StorePage {
         idSub = new Label();
         idSub.getStyleClass().add("store-side-sub");
         idSub.setWrapText(true);
+        idSub.setPrefWidth(1);   // wrapping label: don't let its unwrapped text width inflate the card
         idButton = new AvButton("Manage in Accounts", AvButton.Kind.GHOST);
         idButton.setMaxWidth(Double.MAX_VALUE);
         idButton.setOnAction(e -> navigate.accept(NavPage.ACCOUNTS));
@@ -372,6 +373,14 @@ public class StorePage {
         HBox.setHgrow(idBox, Priority.ALWAYS);
         HBox.setHgrow(codeBox, Priority.ALWAYS);
         HBox.setHgrow(modBox, Priority.ALWAYS);
+        // The capes card's long wrapping label reports its full unwrapped text width as its
+        // preferred width, so in a shrinking row it hogged almost all the space and crushed
+        // the Astro ID / redeem cards to slivers. Keep those two at their natural width and
+        // let the capes card be the one that wraps and shrinks instead.
+        idBox.setMinWidth(Region.USE_PREF_SIZE);
+        codeBox.setMinWidth(Region.USE_PREF_SIZE);
+        modBox.setMinWidth(1);
+        modBox.setPrefWidth(360);
         return row;
     }
 
