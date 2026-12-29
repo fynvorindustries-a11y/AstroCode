@@ -288,7 +288,9 @@ jobs:
           gh release upload "$VERSION" "${FILES[@]}" --repo "$LAUNCHER_REPO" --clobber
 
   macos:
-    runs-on: macos-latest
+    # Pinned to macos-15 (still arm64): the macos-latest pool repeatedly failed to acquire a
+    # runner in Dec 2026 ("not acquired even after multiple attempts"), starving the release.
+    runs-on: macos-15
     continue-on-error: true
     defaults:
       run:
