@@ -1,0 +1,27 @@
+name: Diag Compile
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  diag:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - name: Compile and surface errors as annotations
+        run: |
+          ./gradlew compileJava --no-daemon > build-out.txt 2>&1
+          CODE=$?
+          grep -E "error:|Could not resolve|BUILD FAILED|What went wrong" -A 4 -B 1 build-out.txt | head -n 160 > errors.txt || true
+          while IFS= read -r line; do
+            clean=$(printf '%s' "$line" | tr '\r\n%' '   ')
+            echo "::error::$clean"
+          done < errors.txt
+          exit $CODE
