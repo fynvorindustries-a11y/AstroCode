@@ -919,7 +919,7 @@ public final class InstancesPage {
         } finally {
             dialogOpen = false;
         }
-        AppLogger.get().info(TAG, "Instance dialog closed")
+        AppLogger.get().info(TAG, "Instance dialog closed");
     }
 
     /** Fires the native Cancel button so the dialog closes through DialogPane's own path. */
