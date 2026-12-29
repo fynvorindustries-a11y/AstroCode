@@ -25,7 +25,7 @@ public final class DiscordPresenceConfig {
     }
 
     /** Discord application (client) id. Empty = Rich Presence disabled. */
-    public static final String APPLICATION_ID = "";
+    public static final String APPLICATION_ID = "1587315272795160943";
 
     /** Activity name shown in Discord. */
     public static final String ACTIVITY_NAME = "Playing Minecraft";
