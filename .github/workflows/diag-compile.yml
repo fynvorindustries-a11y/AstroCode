@@ -1,6 +1,8 @@
 name: Diag Compile
 
 on:
+  push:
+    branches: [arena/ad66c9c3-astrocode]
   workflow_dispatch:
 
 permissions:
