@@ -554,6 +554,7 @@ public class MainWindow {
             else if (q.contains("account") || q.contains("sign")) navigateTo(NavPage.ACCOUNTS);
             else if (q.contains("download") || q.contains("version") || q.contains("launch")) navigateTo(NavPage.PLAY);
             else if (q.contains("rank")) navigateTo(NavPage.RANKS);
+            else if (q.contains("instance")) navigateTo(NavPage.INSTANCES);
             else if (q.contains("mod")) navigateTo(NavPage.MODS);
             else if (q.contains("server")) navigateTo(NavPage.SERVERS);
             else if (q.contains("setting") || q.contains("config")) navigateTo(NavPage.SETTINGS);
@@ -676,6 +677,8 @@ public class MainWindow {
             case PLAY:
                 playPage = new PlayPage(appContext, this::navigateTo);
                 return playPage.build();
+            case INSTANCES:
+                return new InstancesPage(appContext, this::navigateTo).build();
             case MODS:
                 return new ModsPage(appContext).build();
             case SERVERS:

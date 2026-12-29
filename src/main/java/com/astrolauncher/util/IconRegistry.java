@@ -147,6 +147,9 @@ public final class IconRegistry {
                 return "M4 12 L12 5 L20 12 M6.5 10.3 V19 H17.5 V10.3 M10 19 V14 H14 V19";
             case PLAY:
                 return "M8 5 L19 12 L8 19 Z";
+            case INSTANCES:
+                // Stacked layers: separate setups piled up, each its own sheet.
+                return "M12 3 L21 8 L12 13 L3 8 Z M3 12.5 L12 17.5 L21 12.5 M3 16.8 L12 21.8 L21 16.8";
             case MODS:
                 // Four blocks in a 2x2 grid — a nod at Minecraft's own building block,
                 // and visually distinct from the Settings glyph below (previously both
