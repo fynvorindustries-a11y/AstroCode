@@ -1170,22 +1170,25 @@ public final class InstancesPage {
                 String versionId = prep.versionId() != null ? prep.versionId() : info.mcVersion();
                 String dir = prep.gameDir().toAbsolutePath().normalize().toString();
                 String warning = prep.warning();
+                final String packName = name;
+                final String packVersionId = versionId;
+                final String packDir = dir;
                 Platform.runLater(() -> {
                     boolean exists = instances.stream().anyMatch(i -> i.gameDirectory != null
                             && Path.of(i.gameDirectory).toAbsolutePath().normalize().toString()
                                     .equalsIgnoreCase(dir));
                     if (exists) {
-                        setStatus("\u201c" + name + "\u201d is already installed as an instance.");
+                        setStatus("\u201c" + packName + "\u201d is already installed as an instance.");
                         render();
                         return;
                     }
                     LauncherInstance inst = new LauncherInstance(
-                            UUID.randomUUID().toString(), name, versionId, dir);
+                            UUID.randomUUID().toString(), packName, packVersionId, packDir);
                     inst.createdAtMs = System.currentTimeMillis();
                     instances.add(inst);
                     save();
                     sizeRequested.remove(inst.id);
-                    setStatus("Installed modpack \u201c" + name + "\u201d (" + versionId + ")."
+                    setStatus("Installed modpack \u201c" + packName + "\u201d (" + packVersionId + ")."
                             + (warning != null && !warning.isBlank() ? " " + warning : ""));
                     render();
                 });
