@@ -163,6 +163,9 @@ public final class IconRegistry {
             case RANKS:
                 // Hexagonal emblem with a diamond inside: the rank badge silhouette.
                 return "M12 3 L19.5 7.5 V16.5 L12 21 L4.5 16.5 V7.5 Z M12 8 L15.2 12 L12 16 L8.8 12 Z";
+            case STATS:
+                // Bar chart: rising bars over a baseline.
+                return "M3.5 20.5 H20.5 M6.5 20.5 V13 M11 20.5 V6.5 M15.5 20.5 V10 M20 20.5 V4";
             case LABS:
                 // Four-point sparkle for the special-features page.
                 return "M12 3 L14.2 9.8 L21 12 L14.2 14.2 L12 21 L9.8 14.2 L3 12 L9.8 9.8 Z";

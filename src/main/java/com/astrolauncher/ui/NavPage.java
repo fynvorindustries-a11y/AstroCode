@@ -10,6 +10,7 @@ public enum NavPage {
     SERVERS("Servers"),
     STORE("Store"),
     RANKS("Ranks"),
+    STATS("Stats"),
     LABS("Astro Labs"),
     ADMIN("Admin"),
     ACCOUNTS("Accounts"),
@@ -38,7 +39,7 @@ public enum NavPage {
         return List.of(
                 new Group("Launcher", List.of(HOME, PLAY)),
                 new Group("Library", List.of(INSTANCES, MODS, SERVERS, STORE)),
-                new Group("Progress", List.of(RANKS)),
+                new Group("Progress", List.of(RANKS, STATS)),
                 new Group("Discover", List.of(LABS)),
                 new Group("Preferences", List.of(SETTINGS, ABOUT)));
     }

@@ -7,6 +7,9 @@ package com.astrolauncher.model;
  * {@code <minecraft>/instances/<slug>} unless the instance was imported from an existing folder.
  * Plain mutable POJO serialized with Gson, like {@link LaunchProfile}.
  */
+import java.util.ArrayList;
+import java.util.List;
+
 public class LauncherInstance {
 
     public String id;
@@ -32,6 +35,10 @@ public class LauncherInstance {
     public String notes;
     /** Absolute path to the custom icon image copied into the instance folder (null = automatic tile). */
     public String iconPath;
+    /** Player tags for organising/finding instances (null/empty = untagged). */
+    public List<String> tags;
+    /** Pinned instances float to the top of the manager with a star. */
+    public boolean pinned;
 
     public LauncherInstance() {
     }
