@@ -14,22 +14,66 @@ jobs:
   probe:
     runs-on: ubuntu-latest
     steps:
-      - name: Probe login paths (wrong passwords only, no real credentials)
+      - name: Full register-login cycle with a throwaway account (sanitized output)
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           BASE="https://rzgojdzvscarhytixszk.supabase.co/functions/v1/store-api/api/v1"
-          probe() {
-            echo "=== $1 $2  body=$3" >> probe-out.txt
-            curl -sS -m 30 -w "\nHTTP %{http_code}\n" -X "$1" "$BASE$2" -H "Content-Type: application/json" ${3:+-d "$3"} >> probe-out.txt 2>&1
+          cat > sanitize.py <<'PY'
+          import sys, json, re
+          raw = open(sys.argv[1]).read() if len(sys.argv) > 1 else sys.stdin.read()
+          try:
+              o = json.loads(raw)
+              if isinstance(o, dict):
+                  for k in list(o):
+                      if any(t in k.lower() for t in ("token", "password", "secret")):
+                          o[k] = "<redacted>"
+              print(json.dumps(o))
+          except Exception:
+              print(re.sub(r"eyJ[A-Za-z0-9_.\-]+", "<jwt-redacted>", raw))
+          PY
+          R6=$(printf "%s%s" "$RANDOM" "$RANDOM" | head -c 6)
+          USERNAME="probe${R6}"
+          EMAIL="${USERNAME}@example.com"
+          PW=$(openssl rand -base64 18 | tr -dc 'A-Za-z0-9' | head -c 16)
+          req() {
+            # $1 label  $2 path  $3 json-body  $4 auth-token(optional)
+            local code
+            if [ -n "$4" ]; then
+              code=$(curl -sS -m 30 -o resp.json -w '%{http_code}' -X POST "$BASE$2" -H "Content-Type: application/json" -H "Authorization: Bearer $4" -d "$3")
+            else
+              code=$(curl -sS -m 30 -o resp.json -w '%{http_code}' -X POST "$BASE$2" -H "Content-Type: application/json" -d "$3")
+            fi
+            echo "=== $1 -> HTTP $code" >> probe-out.txt
+            python3 sanitize.py resp.json >> probe-out.txt 2>&1
             echo "" >> probe-out.txt
           }
-          probe POST /auth/login '{"username":"ZealousSL","password":"definitely-wrong-1","deviceName":"probe"}'
-          probe POST /auth/login '{"email":"admin15@astro.lk","password":"definitely-wrong-1","deviceName":"probe"}'
-          probe POST /auth/login '{"username":"admin15","password":"definitely-wrong-1","deviceName":"probe"}'
-          probe POST /auth/forgot-password '{"email":"admin15@astro.lk"}'
-          probe POST /auth/forgot-password '{"email":"nobody-probe@example.com"}'
-          probe GET "/leaderboard?limit=3"
+          req "POST /auth/register (fresh account)" /auth/register "{\"username\":\"$USERNAME\",\"email\":\"$EMAIL\",\"password\":\"$PW\",\"deviceName\":\"ci-probe\"}"
+          TOKEN=""
+          if [ -s resp.json ]; then TOKEN=$(python3 -c 'import json,sys
+try:
+    print(json.load(open("resp.json")).get("accessToken") or "")
+except Exception:
+    print("")'); fi
+          req "POST /auth/login EMAIL + correct password" /auth/login "{\"email\":\"$EMAIL\",\"password\":\"$PW\",\"deviceName\":\"ci-probe\"}"
+          if [ -z "$TOKEN" ] && [ -s resp.json ]; then TOKEN=$(python3 -c 'import json
+try:
+    print(json.load(open("resp.json")).get("accessToken") or "")
+except Exception:
+    print("")'); fi
+          req "POST /auth/login USERNAME exact case + correct password" /auth/login "{\"username\":\"$USERNAME\",\"password\":\"$PW\",\"deviceName\":\"ci-probe\"}"
+          LOWER=$(printf '%s' "$USERNAME" | tr 'A-Z' 'a-z')
+          req "POST /auth/login USERNAME lowercase + correct password" /auth/login "{\"username\":\"$LOWER\",\"password\":\"$PW\",\"deviceName\":\"ci-probe\"}"
+          if [ -n "$TOKEN" ]; then
+            code=$(curl -sS -m 30 -o resp.json -w '%{http_code}' "$BASE/me" -H "Authorization: Bearer $TOKEN")
+            echo "=== GET /me with token -> HTTP $code" >> probe-out.txt
+            python3 sanitize.py resp.json >> probe-out.txt 2>&1
+            echo "" >> probe-out.txt
+            req "POST /me/delete (cleanup throwaway account)" /me/delete "{\"password\":\"$PW\"}" "$TOKEN"
+            echo "cleanup done" >> probe-out.txt
+          else
+            echo "=== NO TOKEN OBTAINED - cleanup impossible; throwaway account remains: $USERNAME / $EMAIL" >> probe-out.txt
+          fi
           cat probe-out.txt
           { echo "Temporary probe issue for run ${{ github.run_id }}. Close/delete after reading."
             echo ""
