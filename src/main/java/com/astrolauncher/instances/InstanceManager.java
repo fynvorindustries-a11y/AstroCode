@@ -160,6 +160,38 @@ public final class InstanceManager {
         }
     }
 
+    /** All mod files in the instance's mods folder (enabled and disabled), name-sorted. */
+    public static List<Path> modFiles(LauncherInstance inst) {
+        Path mods = Path.of(inst.gameDirectory).resolve("mods");
+        if (!Files.isDirectory(mods)) return List.of();
+        try (Stream<Path> entries = Files.list(mods)) {
+            return entries.filter(Files::isRegularFile)
+                    .sorted(Comparator.comparing(p -> p.getFileName().toString().toLowerCase(Locale.ROOT)))
+                    .toList();
+        } catch (IOException e) {
+            return List.of();
+        }
+    }
+
+    /** A mod is enabled when its file does not end in .disabled (the standard launcher convention). */
+    public static boolean isModEnabled(Path modFile) {
+        return !modFile.getFileName().toString().toLowerCase(Locale.ROOT).endsWith(".disabled");
+    }
+
+    /** Enables/disables a mod by renaming .jar <-> .jar.disabled. No-op if already in that state. */
+    public static void setModEnabled(Path modFile, boolean enabled) throws IOException {
+        String name = modFile.getFileName().toString();
+        boolean disabled = name.toLowerCase(Locale.ROOT).endsWith(".disabled");
+        if (enabled == !disabled) return;
+        Path target = enabled
+                ? modFile.resolveSibling(name.substring(0, name.length() - ".disabled".length()))
+                : modFile.resolveSibling(name + ".disabled");
+        if (Files.exists(target)) {
+            throw new IOException("A file named " + target.getFileName() + " already exists");
+        }
+        Files.move(modFile, target);
+    }
+
     /** Recursively copies a folder tree. Used by duplicate; sizes are player-sized, run off-thread. */
     public static void copyTree(Path src, Path dst) throws IOException {
         if (!Files.exists(src)) {

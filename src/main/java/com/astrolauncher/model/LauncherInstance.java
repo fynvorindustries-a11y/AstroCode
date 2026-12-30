@@ -28,6 +28,10 @@ public class LauncherInstance {
     public long playtimeSeconds;
     /** True when discovered from an existing modpack folder rather than created fresh. */
     public boolean imported;
+    /** Free-form player notes shown in the details panel (null/blank = none). */
+    public String notes;
+    /** Absolute path to the custom icon image copied into the instance folder (null = automatic tile). */
+    public String iconPath;
 
     public LauncherInstance() {
     }
