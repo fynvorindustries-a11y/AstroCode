@@ -884,7 +884,7 @@ public final class InstancesPage {
             PixelWriter pw = img.getPixelWriter();
             for (int y = 0; y < h; y++) {
                 for (int x = 0; x < w; x++) {
-                    pw.setPixel(x, y, matrix.get(x, y) ? Color.BLACK : Color.WHITE);
+                    pw.setArgb(x, y, matrix.get(x, y) ? 0xFF000000 : 0xFFFFFFFF);
                 }
             }
             ImageView iv = new ImageView(img);
