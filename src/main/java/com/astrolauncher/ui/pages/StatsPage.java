@@ -2,6 +2,7 @@ package com.astrolauncher.ui.pages;
 
 import com.astrolauncher.instances.InstanceManager;
 import com.astrolauncher.model.LauncherInstance;
+import com.astrolauncher.model.LauncherSettings;
 import com.astrolauncher.repository.InstanceRepository;
 import com.astrolauncher.ui.AppContext;
 import javafx.geometry.Insets;
@@ -19,6 +20,7 @@ import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HashMap;
 import java.util.List;
+import java.time.LocalDate;
 import java.util.Locale;
 import java.util.Map;
 
@@ -90,6 +92,41 @@ public class StatsPage {
                 statTile("Mods installed", String.valueOf(totalMods)));
         tiles.setAlignment(Pos.CENTER_LEFT);
         root.getChildren().add(tiles);
+
+        // ---- daily seed challenge ----
+        LauncherSettings settings = appContext.settings;
+        String today = LocalDate.now().toString();
+        boolean todays = today.equals(settings.dailyChallengeDate);
+        LauncherInstance challengeInst = null;
+        if (todays && settings.dailyChallengeInstanceId != null) {
+            for (LauncherInstance inst : instances) {
+                if (settings.dailyChallengeInstanceId.equals(inst.id)) {
+                    challengeInst = inst;
+                    break;
+                }
+            }
+        }
+        String challengeStatus;
+        if (todays && settings.dailyChallengeClaimed) {
+            challengeStatus = "Completed today \u2713";
+        } else if (challengeInst != null) {
+            challengeStatus = "In progress on \u201c" + displayName(challengeInst)
+                    + "\u201d \u2014 claim it from Instances \u2192 Daily Challenge";
+        } else {
+            challengeStatus = "Not started today \u2014 create today's instance from Instances \u2192 Daily Challenge";
+        }
+        Label challengeTitle = new Label("Daily Seed Challenge");
+        challengeTitle.setStyle("-fx-font-size: 15px; -fx-font-weight: bold;");
+        Label seedLine = new Label("Today's seed: " + dailySeed(LocalDate.now()));
+        seedLine.setStyle("-fx-text-fill: #efeaff; -fx-font-size: 13px; -fx-font-weight: bold;");
+        Label statusLine = new Label(challengeStatus);
+        statusLine.getStyleClass().add("play-card-hint");
+        statusLine.setWrapText(true);
+        VBox challengeCard = new VBox(6, challengeTitle, seedLine, statusLine);
+        challengeCard.getStyleClass().addAll("settings-section", "settings-panel");
+        challengeCard.setPadding(new Insets(16, 18, 16, 18));
+        challengeCard.setMinWidth(1);
+        root.getChildren().add(challengeCard);
 
         // ---- bar chart: playtime per instance ----
         Label chartTitle = new Label("Playtime by instance");
@@ -179,6 +216,15 @@ public class StatsPage {
         tile.setMinWidth(1);
         HBox.setHgrow(tile, Priority.ALWAYS);
         return tile;
+    }
+
+    /** Same deterministic daily seed as the Instances page challenge. */
+    private static long dailySeed(LocalDate date) {
+        long x = date.toEpochDay() * 0x9E3779B97F4A7C15L;
+        x ^= x >>> 33;
+        x *= 0xFF51AFD7ED558CCDL;
+        x ^= x >>> 33;
+        return x;
     }
 
     private static String displayName(LauncherInstance inst) {

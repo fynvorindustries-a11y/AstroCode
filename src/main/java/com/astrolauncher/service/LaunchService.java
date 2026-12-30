@@ -4,6 +4,7 @@ import com.astrolauncher.auth.MicrosoftAuthService;
 import com.astrolauncher.download.DownloadManager;
 import com.astrolauncher.javamgmt.JavaDetectionService;
 import com.astrolauncher.logging.AppLogger;
+import com.astrolauncher.instances.InstanceManager;
 import com.astrolauncher.minecraft.*;
 import com.astrolauncher.model.Account;
 import com.astrolauncher.model.DownloadTask;
@@ -14,12 +15,19 @@ import com.astrolauncher.model.manifest.AssetIndex;
 import com.astrolauncher.model.manifest.VersionDetail;
 import com.astrolauncher.model.manifest.VersionManifest;
 
+import java.io.IOException;
+import java.nio.file.Files;
 import java.nio.file.Path;
+import java.time.LocalDateTime;
+import java.time.format.DateTimeFormatter;
+import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.List;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.function.Consumer;
+import java.util.stream.Stream;
 
 /**
  * High-level orchestration: given a version id, ensures it's installed
@@ -188,12 +196,74 @@ public class LaunchService {
 
                     updateStatus(onStatusUpdate, "Starting Minecraft " + detail.id);
                     try {
+                        maybeTimelineSnapshot(profile, detail.id);
                         return trackPlaytime(minecraftLauncher.launch(detail, ctx, onGameOutput), detail.id, ctx);
                     } catch (Exception e) {
                         throw new RuntimeException("Launch failed: " + e.getMessage(), e);
                     }
                 }, backgroundExecutor)))
                 .whenComplete((process, err) -> { if (err != null) discordLaunchFailed(); });
+    }
+
+    /**
+     * Time Machine: before an instance/modpack launch, snapshot the key state folders
+     * (mods, saves, config) into {@code <folder>/.astro/timeline}, keeping the newest 12.
+     * Best-effort and off the launch path — a failed snapshot never blocks a launch, and a
+     * two-minute guard stops rapid relaunch spam from piling up near-identical snapshots.
+     */
+    private void maybeTimelineSnapshot(LaunchProfile profile, String versionId) {
+        try {
+            if (profile == null || profile.gameDirectoryOverride == null
+                    || profile.gameDirectoryOverride.isBlank()) {
+                return;
+            }
+            Path root = Path.of(profile.gameDirectoryOverride);
+            if (!Files.isDirectory(root)) {
+                return;
+            }
+            Path timelineDir = root.resolve(".astro").resolve("timeline");
+            if (Files.isDirectory(timelineDir)) {
+                long newest = 0;
+                try (Stream<Path> entries = Files.list(timelineDir)) {
+                    for (Path p : entries.toList()) {
+                        if (!p.getFileName().toString().endsWith(".zip")) continue;
+                        try {
+                            newest = Math.max(newest, Files.getLastModifiedTime(p).toMillis());
+                        } catch (IOException ignored) { }
+                    }
+                }
+                if (System.currentTimeMillis() - newest < 120_000) {
+                    return;
+                }
+            }
+            backgroundExecutor.execute(() -> {
+                try {
+                    Files.createDirectories(timelineDir);
+                    String stamp = DateTimeFormatter.ofPattern("yyyyMMdd-HHmmss").format(LocalDateTime.now());
+                    String safeVersion = versionId == null ? "" : versionId.replace("\"", "");
+                    String manifest = "{\"app\":\"AstroLauncher\",\"type\":\"timeline\",\"time\":"
+                            + System.currentTimeMillis() + ",\"versionId\":\"" + safeVersion + "\"}";
+                    InstanceManager.zipSubfolders(root,
+                            timelineDir.resolve("timeline-" + stamp + ".zip"), manifest,
+                            "mods", "saves", "config");
+                    List<Path> snaps = new ArrayList<>();
+                    try (Stream<Path> entries = Files.list(timelineDir)) {
+                        entries.filter(p -> p.getFileName().toString().endsWith(".zip")).forEach(snaps::add);
+                    }
+                    snaps.sort(Comparator.comparing(p -> p.getFileName().toString()));
+                    while (snaps.size() > 12) {
+                        try {
+                            Files.deleteIfExists(snaps.remove(0));
+                        } catch (IOException ignored) { }
+                    }
+                    AppLogger.get().info(TAG, "Time Machine snapshot saved for " + root.getFileName());
+                } catch (Exception e) {
+                    AppLogger.get().warn(TAG, "Time Machine snapshot failed: " + e.getMessage());
+                }
+            });
+        } catch (Exception ignored) {
+            // snapshots are best-effort and must never block a launch
+        }
     }
 
     /**
@@ -375,6 +445,7 @@ public class LaunchService {
                     LaunchContext ctx = buildContext(minecraftDir, detail, javaInstall, settings, profile, resolvedAccount);
                     updateStatus(onStatusUpdate, "Starting Minecraft " + detail.id);
                     try {
+                        maybeTimelineSnapshot(profile, detail.id);
                         return trackPlaytime(minecraftLauncher.launch(detail, ctx, onGameOutput), detail.id, ctx);
                     } catch (Exception e) {
                         throw new RuntimeException("Launch failed: " + e.getMessage(), e);
