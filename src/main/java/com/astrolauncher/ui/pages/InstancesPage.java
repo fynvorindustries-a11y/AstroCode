@@ -966,7 +966,7 @@ public final class InstancesPage {
             chooser.getExtensionFilters().addAll(
                     new FileChooser.ExtensionFilter("Images", "*.png", "*.jpg", "*.jpeg", "*.gif", "*.bmp"),
                     new FileChooser.ExtensionFilter("All files", "*.*"));
-            File picked = chooser.showOpenDialog(dialog.getWindow());
+            File picked = chooser.showOpenDialog(content.getScene() == null ? null : content.getScene().getWindow());
             if (picked == null) {
                 return;
             }
