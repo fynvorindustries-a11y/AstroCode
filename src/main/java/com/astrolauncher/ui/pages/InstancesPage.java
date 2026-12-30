@@ -11,6 +11,7 @@ import com.astrolauncher.logging.AppLogger;
 import com.astrolauncher.model.Account;
 import com.astrolauncher.model.LaunchProfile;
 import com.astrolauncher.model.LauncherInstance;
+import com.astrolauncher.model.LauncherSettings;
 import com.astrolauncher.model.manifest.VersionManifest;
 import com.astrolauncher.repository.InstanceRepository;
 import com.astrolauncher.ui.AppContext;
@@ -2278,7 +2279,7 @@ public final class InstancesPage {
             try (Stream<Path> entries = Files.list(dir)) {
                 entries.filter(p -> Files.isRegularFile(p)
                                 && p.getFileName().toString().toLowerCase(Locale.ROOT).endsWith(".zip"))
-                        .sorted(Comparator.comparing(p -> p.getFileName().toString()).reversed())
+                        .sorted(Comparator.comparing((Path p) -> p.getFileName().toString()).reversed())
                         .forEach(out::add);
             }
         } catch (IOException ignored) {
