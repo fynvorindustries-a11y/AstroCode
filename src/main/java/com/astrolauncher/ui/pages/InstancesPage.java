@@ -25,20 +25,26 @@ import javafx.scene.control.CheckBox;
 import javafx.scene.control.ComboBox;
 import javafx.scene.control.Dialog;
 import javafx.scene.control.Label;
+import javafx.scene.control.ScrollPane;
 import javafx.scene.control.TextArea;
 import javafx.scene.control.TextField;
+import javafx.scene.image.Image;
+import javafx.scene.image.ImageView;
 import javafx.scene.layout.GridPane;
 import javafx.scene.layout.HBox;
 import javafx.scene.layout.Priority;
 import javafx.scene.layout.Region;
 import javafx.scene.layout.StackPane;
 import javafx.scene.layout.VBox;
+import javafx.scene.shape.Rectangle;
+import javafx.stage.FileChooser;
 import javafx.stage.Modality;
 
 import java.awt.Desktop;
 import java.io.File;
 import java.io.IOException;
 import java.nio.file.Files;
+import java.nio.file.StandardCopyOption;
 import java.nio.file.Path;
 import java.time.Instant;
 import java.time.ZoneId;
@@ -46,6 +52,7 @@ import java.time.format.DateTimeFormatter;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.Base64;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.Map;
 import java.util.Set;
@@ -241,8 +248,11 @@ public final class InstancesPage {
         playBtn.getStyleClass().add("button");
         playBtn.setOnAction(e -> play(inst, playBtn));
 
-        HBox topRow = new HBox(14, instanceTile(displayName), texts, playBtn);
+        HBox topRow = new HBox(14, instanceTileNode(inst), texts, playBtn);
         topRow.setAlignment(Pos.CENTER_LEFT);
+
+        Button detailsBtn = smallButton("Details");
+        detailsBtn.setOnAction(e -> showDetailsDialog(inst));
 
         Button editBtn = smallButton("Edit");
         editBtn.setOnAction(e -> showInstanceDialog(inst));
@@ -260,7 +270,7 @@ public final class InstancesPage {
         delBtn.setStyle("-fx-padding: 7 12 7 12; -fx-font-size: 12.5px; -fx-text-fill: #e05a50;");
         delBtn.setOnAction(e -> delete(inst));
 
-        HBox actions = new HBox(8, editBtn, dupBtn, shareBtn, folderBtn, modsBtn, savesBtn, delBtn);
+        HBox actions = new HBox(8, detailsBtn, editBtn, dupBtn, shareBtn, folderBtn, modsBtn, savesBtn, delBtn);
         actions.setAlignment(Pos.CENTER_LEFT);
 
         VBox card = new VBox(10, topRow, actions);
@@ -272,7 +282,31 @@ public final class InstancesPage {
     }
 
     /** Coloured initial tile — the instance's "icon", tinted by its name. */
-    private static StackPane instanceTile(String name) {
+    /** The instance's tile: the custom icon image when one is set, otherwise the coloured initial. */
+    private static StackPane instanceTileNode(LauncherInstance inst) {
+        String name = inst == null ? null : inst.name;
+        if (inst != null && inst.iconPath != null && !inst.iconPath.isBlank()) {
+            try {
+                Path icon = Path.of(inst.iconPath);
+                if (Files.isRegularFile(icon)) {
+                    ImageView iv = new ImageView(new Image(icon.toUri().toString(), 92, 92, true, true));
+                    iv.setFitWidth(46);
+                    iv.setFitHeight(46);
+                    iv.setPreserveRatio(true);
+                    Rectangle clip = new Rectangle(46, 46);
+                    clip.setArcWidth(22);
+                    clip.setArcHeight(22);
+                    iv.setClip(clip);
+                    StackPane tile = new StackPane(iv);
+                    tile.setMinSize(46, 46);
+                    tile.setPrefSize(46, 46);
+                    tile.setStyle("-fx-background-color: #241b4d; -fx-background-radius: 11;");
+                    return tile;
+                }
+            } catch (Throwable ignored) {
+                // unreadable icon: fall through to the automatic tile
+            }
+        }
         String[] palette = {"#7c5cff,#b44dff", "#2f9e6e,#57d9a3", "#e0731d,#f5b04c",
                 "#3d7be0,#62c3f7", "#d84f7a,#f78fb0", "#14b8a6,#5eead4"};
         String colors = palette[Math.floorMod(name == null ? 0 : name.hashCode(), palette.length)];
@@ -420,6 +454,9 @@ public final class InstancesPage {
         if (inst.serverAddressAutoJoin != null && !inst.serverAddressAutoJoin.isBlank()) {
             o.addProperty("server", inst.serverAddressAutoJoin);
         }
+        if (inst.notes != null && !inst.notes.isBlank()) {
+            o.addProperty("notes", inst.notes);
+        }
         String code = "ASTROINST1." + Base64.getUrlEncoder().withoutPadding()
                 .encodeToString(o.toString().getBytes(StandardCharsets.UTF_8));
         if (ShareCards.copyText(code)) {
@@ -510,6 +547,7 @@ public final class InstancesPage {
                 if (o.has("height")) created.windowHeight = o.get("height").getAsInt();
                 if (o.has("fullscreen")) created.fullscreen = o.get("fullscreen").getAsBoolean();
                 if (o.has("server") && !o.get("server").isJsonNull()) created.serverAddressAutoJoin = o.get("server").getAsString();
+                if (o.has("notes") && !o.get("notes").isJsonNull()) created.notes = o.get("notes").getAsString();
                 instances.add(created);
                 save();
                 sizeRequested.remove(created.id);
@@ -689,6 +727,370 @@ public final class InstancesPage {
                 AppLogger.get().error(TAG, "Import folders failed", e);
             }
         });
+    }
+
+    // ------------------------------------------------------------------ details panel
+
+    /** Full details for one instance: stats, mods with enable/disable toggles, worlds with
+     *  sizes, the latest screenshot, a custom icon, and player notes. Native DialogPane
+     *  Close button (the reliable close path), like the other instance dialogs. */
+    private void showDetailsDialog(LauncherInstance inst) {
+        if (dialogOpen) {
+            return;
+        }
+        final String sectionStyle = "-fx-text-fill: #efe6ff; -fx-font-size: 14px; -fx-font-weight: bold;";
+        final String hintStyle = "-fx-text-fill: #8f84bd; -fx-font-size: 12px;";
+        final String ghostStyle = "-fx-background-color: #241b4d; -fx-border-color: #3d2f73;"
+                + " -fx-border-radius: 8; -fx-background-radius: 8; -fx-text-fill: #cfc6f5;"
+                + " -fx-font-size: 12px; -fx-padding: 6 12 6 12; -fx-cursor: hand;";
+        final String modStyleOn = "-fx-text-fill: #efeaff; -fx-font-size: 12.5px;";
+        final String modStyleOff = "-fx-text-fill: #776da3; -fx-font-size: 12.5px; -fx-strikethrough: true;";
+        final String fieldStyle = "-fx-background-color: #1d1740; -fx-control-inner-background: #1d1740;"
+                + " -fx-border-color: #372b66; -fx-border-radius: 8; -fx-background-radius: 8;"
+                + " -fx-text-fill: #efeaff; -fx-prompt-text-fill: #776da3; -fx-font-size: 13px;";
+
+        String displayName = inst.name == null || inst.name.isBlank() ? "(unnamed instance)" : inst.name;
+        Label nameLabel = new Label(displayName);
+        nameLabel.setStyle("-fx-font-size: 19px; -fx-font-weight: bold; -fx-text-fill: #f4efff;");
+        Long size = sizeCache.get(inst.id);
+        StringBuilder metaSb = new StringBuilder();
+        metaSb.append(inst.versionId == null || inst.versionId.isBlank() ? "no version set" : inst.versionId);
+        metaSb.append("  \u2022  ").append(size == null ? "measuring size\u2026" : formatSize(size));
+        if (inst.playtimeSeconds > 0) metaSb.append("  \u2022  ").append(formatPlaytime(inst.playtimeSeconds));
+        metaSb.append("  \u2022  ").append(inst.lastPlayedAtMs > 0
+                ? "last played " + DAY_FMT.format(Instant.ofEpochMilli(inst.lastPlayedAtMs)) : "never played");
+        Label metaLabel = new Label(metaSb.toString());
+        metaLabel.getStyleClass().add("play-card-hint");
+        VBox nameBox = new VBox(3, nameLabel, metaLabel);
+        HBox.setHgrow(nameBox, Priority.ALWAYS);
+        nameBox.setMinWidth(1);
+        StackPane tileHolder = new StackPane(instanceTileNode(inst));
+        HBox header = new HBox(14, tileHolder, nameBox);
+        header.setAlignment(Pos.CENTER_LEFT);
+
+        StringBuilder facts = new StringBuilder();
+        facts.append("RAM: ").append(inst.ramMbOverride != null ? formatRam(inst.ramMbOverride) : "Settings");
+        facts.append("    Window: ").append(inst.windowWidth).append("\u00d7").append(inst.windowHeight);
+        if (inst.fullscreen) facts.append(" fullscreen");
+        String acct = accountDisplay(inst);
+        if (acct != null) facts.append("    Account: ").append(acct);
+        if (inst.serverAddressAutoJoin != null && !inst.serverAddressAutoJoin.isBlank()) {
+            facts.append("    Auto-join: ").append(inst.serverAddressAutoJoin);
+        }
+        if (inst.createdAtMs > 0) {
+            facts.append("    Created: ").append(DAY_FMT.format(Instant.ofEpochMilli(inst.createdAtMs)));
+        }
+        Label factsLabel = new Label(facts.toString());
+        factsLabel.setStyle(hintStyle);
+        factsLabel.setWrapText(true);
+        Label pathLabel = new Label(inst.gameDirectory == null ? "" : inst.gameDirectory);
+        pathLabel.setStyle("-fx-text-fill: #6f6699; -fx-font-size: 11px;");
+        pathLabel.setWrapText(true);
+
+        // ---- mods with enable/disable toggles (.jar <-> .jar.disabled) ----
+        List<Path> mods = InstanceManager.modFiles(inst);
+        Label modsTitle = new Label("Mods");
+        modsTitle.setStyle(sectionStyle);
+        Label modsCount = new Label(mods.isEmpty() ? "none yet" : "(" + mods.size() + ")");
+        modsCount.setStyle(hintStyle);
+        HBox modsHeader = new HBox(6, modsTitle, modsCount);
+        modsHeader.setAlignment(Pos.CENTER_LEFT);
+        VBox modsBox = new VBox(6);
+        modsBox.setPadding(new Insets(4));
+        if (mods.isEmpty()) {
+            Label none = new Label("No mods yet \u2014 drop .jar files into the instance's mods folder.");
+            none.setStyle(hintStyle);
+            modsBox.getChildren().add(none);
+        } else {
+            for (Path mod : mods) {
+                boolean enabled = InstanceManager.isModEnabled(mod);
+                CheckBox toggle = new CheckBox();
+                toggle.setSelected(enabled);
+                Label modName = new Label(mod.getFileName().toString());
+                modName.setStyle(enabled ? modStyleOn : modStyleOff);
+                HBox.setHgrow(modName, Priority.ALWAYS);
+                modName.setMinWidth(1);
+                Label modSize = new Label(formatSize(safeFileSize(mod)));
+                modSize.setStyle(hintStyle);
+                HBox row = new HBox(8, toggle, modName, modSize);
+                row.setAlignment(Pos.CENTER_LEFT);
+                final Path[] current = {mod};
+                toggle.setOnAction(e -> {
+                    boolean enable = toggle.isSelected();
+                    try {
+                        InstanceManager.setModEnabled(current[0], enable);
+                        String fn = current[0].getFileName().toString();
+                        String lower = fn.toLowerCase(Locale.ROOT);
+                        String newName = enable
+                                ? (lower.endsWith(".disabled")
+                                        ? fn.substring(0, fn.length() - ".disabled".length()) : fn)
+                                : fn + ".disabled";
+                        current[0] = current[0].resolveSibling(newName);
+                        modName.setStyle(enable ? modStyleOn : modStyleOff);
+                        setStatus((enable ? "Enabled " : "Disabled ") + newName + ".");
+                    } catch (IOException ex) {
+                        toggle.setSelected(!enable);
+                        setStatus("Could not toggle " + current[0].getFileName() + ": " + ex.getMessage());
+                    }
+                });
+                modsBox.getChildren().add(row);
+            }
+        }
+        ScrollPane modsScroll = new ScrollPane(modsBox);
+        modsScroll.setFitToWidth(true);
+        modsScroll.setMaxHeight(176);
+        modsScroll.setStyle("-fx-background-color: transparent; -fx-background: transparent;");
+
+        // ---- worlds with sizes (measured in the background once shown) ----
+        List<Path> worlds = new ArrayList<>();
+        try {
+            Path saves = Path.of(inst.gameDirectory).resolve("saves");
+            if (Files.isDirectory(saves)) {
+                try (Stream<Path> entries = Files.list(saves)) {
+                    entries.filter(Files::isDirectory)
+                            .sorted(Comparator.comparing(w -> w.getFileName().toString().toLowerCase(Locale.ROOT)))
+                            .forEach(worlds::add);
+                }
+            }
+        } catch (IOException ignored) {
+            // cosmetic listing only
+        }
+        Label worldsTitle = new Label("Worlds");
+        worldsTitle.setStyle(sectionStyle);
+        Label worldsCount = new Label(worlds.isEmpty() ? "none yet" : "(" + worlds.size() + ")");
+        worldsCount.setStyle(hintStyle);
+        HBox worldsHeader = new HBox(6, worldsTitle, worldsCount);
+        worldsHeader.setAlignment(Pos.CENTER_LEFT);
+        VBox worldsBox = new VBox(6);
+        worldsBox.setPadding(new Insets(4));
+        Map<Path, Label> worldSizeLabels = new HashMap<>();
+        if (worlds.isEmpty()) {
+            Label none = new Label("No worlds yet \u2014 play once and your saves will appear here.");
+            none.setStyle(hintStyle);
+            worldsBox.getChildren().add(none);
+        } else {
+            for (Path world : worlds) {
+                Label worldName = new Label(world.getFileName().toString());
+                worldName.setStyle(modStyleOn);
+                HBox.setHgrow(worldName, Priority.ALWAYS);
+                worldName.setMinWidth(1);
+                Label worldSize = new Label("measuring\u2026");
+                worldSize.setStyle(hintStyle);
+                worldSizeLabels.put(world, worldSize);
+                HBox row = new HBox(8, worldName, worldSize);
+                row.setAlignment(Pos.CENTER_LEFT);
+                worldsBox.getChildren().add(row);
+            }
+        }
+        ScrollPane worldsScroll = new ScrollPane(worldsBox);
+        worldsScroll.setFitToWidth(true);
+        worldsScroll.setMaxHeight(150);
+        worldsScroll.setStyle("-fx-background-color: transparent; -fx-background: transparent;");
+
+        // ---- latest screenshot ----
+        Label shotTitle = new Label("Latest screenshot");
+        shotTitle.setStyle(sectionStyle);
+        Button shotsBtn = smallButton("Open screenshots folder");
+        shotsBtn.setStyle(ghostStyle);
+        shotsBtn.setOnAction(e -> openSubfolder(inst, "screenshots"));
+        HBox shotHeader = new HBox(10, shotTitle, spring(), shotsBtn);
+        shotHeader.setAlignment(Pos.CENTER_LEFT);
+        Path shot = latestScreenshot(inst);
+        Node shotNode;
+        if (shot == null) {
+            Label none = new Label("No screenshots yet \u2014 press F2 in game and it will show up here.");
+            none.setStyle(hintStyle);
+            shotNode = none;
+        } else {
+            ImageView iv = new ImageView(new Image(shot.toUri().toString(), 640, 360, true, true));
+            iv.setFitWidth(360);
+            iv.setFitHeight(203);
+            iv.setPreserveRatio(true);
+            Rectangle clip = new Rectangle(360, 203);
+            clip.setArcWidth(20);
+            clip.setArcHeight(20);
+            iv.setClip(clip);
+            shotNode = iv;
+        }
+
+        // ---- custom icon ----
+        Label iconTitle = new Label("Instance icon");
+        iconTitle.setStyle(sectionStyle);
+        Button chooseIconBtn = smallButton("Choose image\u2026");
+        chooseIconBtn.setStyle(ghostStyle);
+        Button removeIconBtn = smallButton("Remove");
+        removeIconBtn.setStyle(ghostStyle);
+        boolean hasIcon = inst.iconPath != null && !inst.iconPath.isBlank();
+        removeIconBtn.setVisible(hasIcon);
+        removeIconBtn.setManaged(hasIcon);
+        HBox iconHeader = new HBox(10, iconTitle, spring(), chooseIconBtn, removeIconBtn);
+        iconHeader.setAlignment(Pos.CENTER_LEFT);
+
+        // ---- notes ----
+        Label notesTitle = new Label("Notes");
+        notesTitle.setStyle(sectionStyle);
+        Button saveNotesBtn = smallButton("Save notes");
+        saveNotesBtn.setStyle(ghostStyle);
+        HBox notesHeader = new HBox(10, notesTitle, spring(), saveNotesBtn);
+        notesHeader.setAlignment(Pos.CENTER_LEFT);
+        TextArea notesArea = new TextArea(inst.notes == null ? "" : inst.notes);
+        notesArea.setPromptText("Your own notes for this instance (kept in the launcher)\u2026");
+        notesArea.setPrefRowCount(3);
+        notesArea.setStyle(fieldStyle);
+
+        VBox body = new VBox(14, header, factsLabel, pathLabel, modsHeader, modsScroll,
+                worldsHeader, worldsScroll, shotHeader, shotNode, iconHeader, notesHeader, notesArea);
+        body.setPadding(new Insets(18));
+        ScrollPane scroll = new ScrollPane(body);
+        scroll.setFitToWidth(true);
+        scroll.setPrefHeight(560);
+        scroll.setStyle("-fx-background-color: transparent; -fx-background: transparent;");
+
+        Dialog<ButtonType> dialog = new Dialog<>();
+        dialog.setTitle("Instance details");
+        if (content.getScene() != null) {
+            dialog.initOwner(content.getScene().getWindow());
+        }
+        dialog.initModality(Modality.APPLICATION_MODAL);
+        dialog.setResizable(false);
+        dialog.getDialogPane().setContent(scroll);
+        dialog.getDialogPane().setMinWidth(640);
+        dialog.getDialogPane().setStyle("-fx-background-color: linear-gradient(to bottom right, #181233, #0d0a1f);"
+                + " -fx-background-radius: 16; -fx-border-color: rgba(150,120,255,0.35); -fx-border-radius: 16;");
+        dialog.getDialogPane().getButtonTypes().add(ButtonType.CLOSE);
+        DialogStyler.style(dialog);
+
+        chooseIconBtn.setOnAction(e -> {
+            FileChooser chooser = new FileChooser();
+            chooser.setTitle("Choose an icon image");
+            chooser.getExtensionFilters().addAll(
+                    new FileChooser.ExtensionFilter("Images", "*.png", "*.jpg", "*.jpeg", "*.gif", "*.bmp"),
+                    new FileChooser.ExtensionFilter("All files", "*.*"));
+            File picked = chooser.showOpenDialog(dialog.getWindow());
+            if (picked == null) {
+                return;
+            }
+            try {
+                Path dir = Path.of(inst.gameDirectory).resolve(".astro");
+                Files.createDirectories(dir);
+                String pickedName = picked.getName().toLowerCase(Locale.ROOT);
+                String ext = pickedName.contains(".") ? pickedName.substring(pickedName.lastIndexOf('.')) : ".png";
+                Path dest = dir.resolve("icon" + ext);
+                Files.copy(picked.toPath(), dest, StandardCopyOption.REPLACE_EXISTING);
+                inst.iconPath = dest.toAbsolutePath().toString();
+                save();
+                tileHolder.getChildren().setAll(instanceTileNode(inst));
+                removeIconBtn.setVisible(true);
+                removeIconBtn.setManaged(true);
+                render();
+                setStatus("Icon updated for \u201c" + inst.name + "\u201d.");
+            } catch (IOException ex) {
+                setStatus("Could not use that icon: " + ex.getMessage());
+            }
+        });
+        removeIconBtn.setOnAction(e -> {
+            if (inst.iconPath == null || inst.iconPath.isBlank()) {
+                return;
+            }
+            try {
+                Files.deleteIfExists(Path.of(inst.iconPath));
+            } catch (IOException ignored) {
+                // best effort; the reference is cleared either way
+            }
+            inst.iconPath = null;
+            save();
+            tileHolder.getChildren().setAll(instanceTileNode(inst));
+            removeIconBtn.setVisible(false);
+            removeIconBtn.setManaged(false);
+            render();
+            setStatus("Icon removed.");
+        });
+        saveNotesBtn.setOnAction(e -> {
+            String v = notesArea.getText() == null ? "" : notesArea.getText().trim();
+            inst.notes = v.isEmpty() ? null : v;
+            save();
+            setStatus("Notes saved for \u201c" + inst.name + "\u201d.");
+        });
+
+        dialog.setOnShown(e -> {
+            Node closeNode = dialog.getDialogPane().lookupButton(ButtonType.CLOSE);
+            if (closeNode != null) closeNode.setStyle(NATIVE_OK_STYLE);
+            computeWorldSizesAsync(worlds, worldSizeLabels);
+        });
+
+        AppLogger.get().info(TAG, "Opening instance details dialog");
+        dialogOpen = true;
+        try {
+            dialog.showAndWait();
+        } finally {
+            dialogOpen = false;
+        }
+    }
+
+    /** Measures each world folder in the background, then fills in size + last-touched labels. */
+    private void computeWorldSizesAsync(List<Path> worlds, Map<Path, Label> labels) {
+        if (worlds.isEmpty()) return;
+        appContext.launchService.getBackgroundExecutor().execute(() -> {
+            Map<Path, String> results = new HashMap<>();
+            for (Path world : worlds) {
+                long bytes = 0;
+                long modified = 0;
+                try {
+                    modified = Files.getLastModifiedTime(world).toMillis();
+                    if (Files.isDirectory(world)) {
+                        try (Stream<Path> walk = Files.walk(world)) {
+                            bytes = walk.filter(Files::isRegularFile).mapToLong(InstancesPage::safeFileSize).sum();
+                        }
+                    }
+                } catch (IOException ignored) {
+                    // cosmetic measurement only
+                }
+                String text = formatSize(bytes);
+                if (modified > 0) {
+                    text += "  \u2022  touched " + DAY_FMT.format(Instant.ofEpochMilli(modified));
+                }
+                results.put(world, text);
+            }
+            Platform.runLater(() -> results.forEach((world, text) -> {
+                Label label = labels.get(world);
+                if (label != null) label.setText(text);
+            }));
+        });
+    }
+
+    /** Most recently modified screenshot image in the instance's screenshots folder, or null. */
+    private static Path latestScreenshot(LauncherInstance inst) {
+        try {
+            Path dir = Path.of(inst.gameDirectory).resolve("screenshots");
+            if (!Files.isDirectory(dir)) return null;
+            Path best = null;
+            long bestMs = -1;
+            try (Stream<Path> entries = Files.list(dir)) {
+                for (Path f : entries.filter(Files::isRegularFile).toList()) {
+                    String n = f.getFileName().toString().toLowerCase(Locale.ROOT);
+                    if (!(n.endsWith(".png") || n.endsWith(".jpg") || n.endsWith(".jpeg")
+                            || n.endsWith(".gif") || n.endsWith(".bmp"))) {
+                        continue;
+                    }
+                    long ms = Files.getLastModifiedTime(f).toMillis();
+                    if (ms > bestMs) {
+                        bestMs = ms;
+                        best = f;
+                    }
+                }
+            }
+            return best;
+        } catch (IOException e) {
+            return null;
+        }
+    }
+
+    private static long safeFileSize(Path path) {
+        try {
+            return Files.size(path);
+        } catch (IOException e) {
+            return 0L;
+        }
     }
 
     // ------------------------------------------------------------------ create / edit dialog
