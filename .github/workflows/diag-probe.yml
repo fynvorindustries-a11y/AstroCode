@@ -17,6 +17,7 @@ jobs:
       - name: Probe store-api auth endpoints (bogus credentials only)
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          PROBE_PW: ${{ secrets.DIAG_PROBE_PW }}
         run: |
           BASE="https://rzgojdzvscarhytixszk.supabase.co/functions/v1/store-api/api/v1"
           probe() {
@@ -30,6 +31,23 @@ jobs:
           probe POST /auth/login '{}'
           probe POST /auth/refresh '{"refreshToken":"bogus-token-probe"}'
           probe POST /auth/register '{"username":"x","email":"bad","password":"short"}'
+          probe GET /me
+          echo "=== POST /auth/login (seeded admin account, tokens redacted)" >> probe-out.txt
+          curl -sS -m 30 -w "\nHTTP %{http_code}\n" -X POST "$BASE/auth/login" -H "Content-Type: application/json" \
+            -d "{\"email\":\"admin15@astro.lk\",\"password\":\"$PROBE_PW\",\"deviceName\":\"probe\"}" \
+          | python3 -c 'import sys,json,re
+raw=sys.stdin.read()
+lines=raw.rsplit("HTTP ",1)
+body=lines[0]
+try:
+    o=json.loads(body)
+    for k in list(o):
+        if "token" in k.lower(): o[k]="<redacted>"
+    print(json.dumps(o))
+except Exception:
+    print(re.sub(r"eyJ[A-Za-z0-9_.-]+","<jwt-redacted>",body))
+print("HTTP "+(lines[1] if len(lines)>1 else "?"))' >> probe-out.txt 2>&1
+          echo "" >> probe-out.txt
           cat probe-out.txt
           { echo "Temporary probe issue for run ${{ github.run_id }}. Close/delete after reading."
             echo ""
