@@ -1,6 +1,9 @@
 package com.astrolauncher.ui.pages;
 
 import com.astrolauncher.instances.InstanceManager;
+import com.astrolauncher.diagnostics.CrashAnalyzer;
+import com.astrolauncher.diagnostics.CrashReportLocator;
+import com.astrolauncher.diagnostics.DiagnosticsSupport;
 import com.astrolauncher.loaders.LoaderService;
 import com.astrolauncher.modpack.ModpackSupport;
 import com.astrolauncher.util.PathResolver;
@@ -64,6 +67,8 @@ import java.net.http.HttpResponse;
 import java.nio.file.StandardCopyOption;
 import java.nio.file.Path;
 import java.time.Duration;
+import java.time.LocalDate;
+import java.time.LocalDateTime;
 import java.time.Instant;
 import java.time.ZoneId;
 import java.time.format.DateTimeFormatter;
@@ -151,7 +156,11 @@ public final class InstancesPage {
         packBtn.getStyleClass().add("secondary-button");
         packBtn.setOnAction(e -> showInstallModpackDialog());
 
-        HBox header = new HBox(12, titles, spring(), importBtn, packBtn, newBtn);
+        Button fuseBtn = new Button("Fuse instances");
+        fuseBtn.getStyleClass().add("secondary-button");
+        fuseBtn.setOnAction(e -> showFusionDialog());
+
+        HBox header = new HBox(12, titles, spring(), importBtn, packBtn, fuseBtn, newBtn);
         header.setAlignment(Pos.CENTER_LEFT);
 
         searchField = new TextField();
@@ -170,7 +179,10 @@ public final class InstancesPage {
         Button importZipBtn = smallButton("Import .zip");
         importZipBtn.setOnAction(e -> importInstanceZip());
 
-        HBox controls = new HBox(10, searchField, sortBox, importCodeBtn, importZipBtn, spring());
+        Button dailyBtn = smallButton("Daily Challenge");
+        dailyBtn.setOnAction(e -> showDailyChallengeDialog());
+
+        HBox controls = new HBox(10, searchField, sortBox, importCodeBtn, importZipBtn, dailyBtn, spring());
         controls.setAlignment(Pos.CENTER_LEFT);
 
         statusLabel.getStyleClass().add("play-card-hint");
@@ -515,6 +527,10 @@ public final class InstancesPage {
         if (inst.tags != null && !inst.tags.isEmpty()) {
             o.addProperty("tags", String.join(",", inst.tags));
         }
+        if (inst.partyId != null && !inst.partyId.isBlank()) {
+            o.addProperty("partyId", inst.partyId);
+            o.addProperty("partyVersion", inst.partyVersion);
+        }
         String code = "ASTROINST1." + Base64.getUrlEncoder().withoutPadding()
                 .encodeToString(o.toString().getBytes(StandardCharsets.UTF_8));
         showShareCodeDialog(inst, code);
@@ -594,6 +610,42 @@ public final class InstancesPage {
                     e.consume();
                     return;
                 }
+                // Party Sync: a newer code for a party we already have updates that instance instead of duplicating it.
+                String partyId = o.has("partyId") && !o.get("partyId").isJsonNull()
+                        ? o.get("partyId").getAsString().trim() : "";
+                int partyVersion = o.has("partyVersion") && !o.get("partyVersion").isJsonNull()
+                        ? o.get("partyVersion").getAsInt() : 0;
+                if (!partyId.isBlank()) {
+                    for (LauncherInstance existing : instances) {
+                        if (partyId.equals(existing.partyId)) {
+                            if (partyVersion > existing.partyVersion) {
+                                existing.versionId = version;
+                                if (o.has("ramMb") && !o.get("ramMb").isJsonNull()) existing.ramMbOverride = o.get("ramMb").getAsInt();
+                                if (o.has("jvmArgs")) existing.jvmArgsExtra = o.get("jvmArgs").getAsString();
+                                if (o.has("width")) existing.windowWidth = o.get("width").getAsInt();
+                                if (o.has("height")) existing.windowHeight = o.get("height").getAsInt();
+                                if (o.has("fullscreen")) existing.fullscreen = o.get("fullscreen").getAsBoolean();
+                                if (o.has("server") && !o.get("server").isJsonNull()) existing.serverAddressAutoJoin = o.get("server").getAsString();
+                                if (o.has("notes") && !o.get("notes").isJsonNull()) existing.notes = o.get("notes").getAsString();
+                                if (o.has("tags") && !o.get("tags").isJsonNull()) {
+                                    java.util.List<String> parsedTags = new ArrayList<>();
+                                    for (String t : o.get("tags").getAsString().split(",")) {
+                                        String trimmed = t.trim();
+                                        if (!trimmed.isEmpty() && !parsedTags.contains(trimmed)) parsedTags.add(trimmed);
+                                    }
+                                    existing.tags = parsedTags.isEmpty() ? null : parsedTags;
+                                }
+                                existing.partyVersion = partyVersion;
+                                save();
+                                setStatus("Party updated to v" + partyVersion + " \u2014 \u201c" + existing.name + "\u201d refreshed with the host's latest settings.");
+                                render();
+                            } else {
+                                setStatus("You are already on party v" + existing.partyVersion + " \u2014 this code is v" + partyVersion + ", nothing to update.");
+                            }
+                            return; // allow the dialog to close
+                        }
+                    }
+                }
                 LauncherInstance created = InstanceManager.create(appContext.settings, name, version, instances);
                 if (o.has("ramMb") && !o.get("ramMb").isJsonNull()) created.ramMbOverride = o.get("ramMb").getAsInt();
                 if (o.has("jvmArgs")) created.jvmArgsExtra = o.get("jvmArgs").getAsString();
@@ -609,6 +661,10 @@ public final class InstancesPage {
                         if (!trimmed.isEmpty() && !parsedTags.contains(trimmed)) parsedTags.add(trimmed);
                     }
                     created.tags = parsedTags.isEmpty() ? null : parsedTags;
+                }
+                if (!partyId.isBlank()) {
+                    created.partyId = partyId;
+                    created.partyVersion = partyVersion;
                 }
                 instances.add(created);
                 save();
@@ -930,6 +986,10 @@ public final class InstancesPage {
                 }
                 if (inst.notes != null && !inst.notes.isBlank()) o.addProperty("notes", inst.notes);
                 if (inst.tags != null && !inst.tags.isEmpty()) o.addProperty("tags", String.join(",", inst.tags));
+                if (inst.partyId != null && !inst.partyId.isBlank()) {
+                    o.addProperty("partyId", inst.partyId);
+                    o.addProperty("partyVersion", inst.partyVersion);
+                }
                 Path astroDir = Path.of(inst.gameDirectory).resolve(".astro");
                 Files.createDirectories(astroDir);
                 manifest = astroDir.resolve("export-manifest.json");
@@ -998,6 +1058,8 @@ public final class InstancesPage {
                         }
                         created.tags = parsedTags.isEmpty() ? null : parsedTags;
                     }
+                    if (manifest.has("partyId") && !manifest.get("partyId").isJsonNull()) created.partyId = manifest.get("partyId").getAsString();
+                    if (manifest.has("partyVersion") && !manifest.get("partyVersion").isJsonNull()) created.partyVersion = manifest.get("partyVersion").getAsInt();
                 }
                 InstanceManager.ensureFolder(created);
                 final LauncherInstance toAdd = created;
@@ -1435,6 +1497,826 @@ public final class InstancesPage {
         }
     }
 
+    // ------------------------------------------------------------------ instance fusion
+
+    /** Merge two instances into a new remix: base copy + selected donor folders, with a conflict count. */
+    private void showFusionDialog() {
+        if (dialogOpen) {
+            return;
+        }
+        if (mcDir() == null) {
+            setStatus("Set a Minecraft directory in Settings first.");
+            return;
+        }
+        if (instances.size() < 2) {
+            setStatus("You need at least two instances to fuse.");
+            return;
+        }
+        final String fieldStyle = "-fx-background-color: #1d1740; -fx-border-color: #372b66;"
+                + " -fx-border-radius: 8; -fx-background-radius: 8; -fx-text-fill: #efeaff;"
+                + " -fx-prompt-text-fill: #776da3; -fx-padding: 8 11 8 11; -fx-font-size: 13px;";
+        final String comboStyle = "-fx-background-color: #1d1740; -fx-border-color: #372b66;"
+                + " -fx-border-radius: 8; -fx-background-radius: 8; -fx-text-fill: #efeaff;"
+                + " -fx-prompt-text-fill: #776da3; -fx-font-size: 13px;";
+        final String ghostStyle = "-fx-background-color: #241b4d; -fx-border-color: #3d2f73;"
+                + " -fx-border-radius: 8; -fx-background-radius: 8; -fx-text-fill: #cfc6f5;"
+                + " -fx-font-size: 12px; -fx-padding: 6 12 6 12; -fx-cursor: hand;";
+
+        List<LauncherInstance> pool = new ArrayList<>(instances);
+        ComboBox<String> baseBox = new ComboBox<>();
+        ComboBox<String> donorBox = new ComboBox<>();
+        for (LauncherInstance inst : pool) {
+            baseBox.getItems().add(instanceChoiceLabel(inst));
+            donorBox.getItems().add(instanceChoiceLabel(inst));
+        }
+        baseBox.setValue(baseBox.getItems().get(0));
+        donorBox.setValue(baseBox.getItems().size() > 1 ? donorBox.getItems().get(1) : donorBox.getItems().get(0));
+        baseBox.setMaxWidth(Double.MAX_VALUE);
+        donorBox.setMaxWidth(Double.MAX_VALUE);
+        baseBox.setStyle(comboStyle);
+        donorBox.setStyle(comboStyle);
+
+        TextField nameField = new TextField();
+        nameField.setStyle(fieldStyle);
+        nameField.setMaxWidth(Double.MAX_VALUE);
+        final String[] autoName = {""};
+        Runnable refreshName = () -> {
+            int b = baseBox.getSelectionModel().getSelectedIndex();
+            int d = donorBox.getSelectionModel().getSelectedIndex();
+            if (b < 0 || d < 0) return;
+            String suggested = displayNameOf(pool.get(b)) + " + " + displayNameOf(pool.get(d)) + " Remix";
+            String current = nameField.getText() == null ? "" : nameField.getText();
+            if (current.isBlank() || current.equals(autoName[0])) {
+                nameField.setText(suggested);
+            }
+            autoName[0] = suggested;
+        };
+        baseBox.valueProperty().addListener((o, a, b) -> refreshName.run());
+        donorBox.valueProperty().addListener((o, a, b) -> refreshName.run());
+        refreshName.run();
+
+        CheckBox modsOpt = new CheckBox("Mods only in the donor");
+        CheckBox configOpt = new CheckBox("Configs");
+        CheckBox packsOpt = new CheckBox("Resource packs & shader packs");
+        CheckBox savesOpt = new CheckBox("Worlds (saves)");
+        CheckBox settingsOpt = new CheckBox("Use donor version + settings");
+        CheckBox donorWinsOpt = new CheckBox("Donor wins file conflicts (otherwise base files are kept)");
+        modsOpt.setSelected(true);
+        configOpt.setSelected(true);
+        packsOpt.setSelected(true);
+        for (CheckBox c : new CheckBox[]{modsOpt, configOpt, packsOpt, savesOpt, settingsOpt, donorWinsOpt}) {
+            c.setStyle("-fx-text-fill: #cfc6f5; -fx-font-size: 13px;");
+        }
+
+        Label conflictLabel = new Label("Press Analyze to count files that exist in both instances with different contents.");
+        conflictLabel.setStyle("-fx-text-fill: #9d92cf; -fx-font-size: 12.5px;");
+        conflictLabel.setWrapText(true);
+        Button analyzeBtn = new Button("Analyze conflicts");
+        analyzeBtn.setStyle(ghostStyle);
+        analyzeBtn.setOnAction(e -> {
+            int b = baseBox.getSelectionModel().getSelectedIndex();
+            int d = donorBox.getSelectionModel().getSelectedIndex();
+            if (b < 0 || d < 0 || b == d) {
+                conflictLabel.setText("Pick two different instances first.");
+                return;
+            }
+            List<String> subs = fusionSubfolders(modsOpt.isSelected(), configOpt.isSelected(),
+                    packsOpt.isSelected(), savesOpt.isSelected());
+            LauncherInstance baseInst = pool.get(b);
+            LauncherInstance donorInst = pool.get(d);
+            conflictLabel.setText("Analyzing\u2026");
+            appContext.launchService.getBackgroundExecutor().execute(() -> {
+                int conflicts = countConflictsAll(Path.of(baseInst.gameDirectory),
+                        Path.of(donorInst.gameDirectory), subs);
+                Platform.runLater(() -> conflictLabel.setText(
+                        "Conflicts: " + conflicts + " file(s) exist in both with different contents. "
+                                + (donorWinsOpt.isSelected()
+                                        ? "Donor versions will win."
+                                        : "Base versions will be kept; donor-only files are still copied.")));
+            });
+        });
+
+        Label error = new Label();
+        error.setStyle("-fx-text-fill: #ff8a7a; -fx-font-size: 12.5px;");
+        error.setWrapText(true);
+        error.setVisible(false);
+        error.setManaged(false);
+
+        Label titleLabel = new Label("Fuse instances");
+        titleLabel.setStyle("-fx-font-size: 19px; -fx-font-weight: bold; -fx-text-fill: #f4efff;");
+        Label subtitle = new Label("Start from the Base instance, then overlay selected folders from the Donor. "
+                + "Both originals stay untouched; the result is a new instance you can edit or delete freely.");
+        subtitle.setStyle("-fx-text-fill: #9d92cf; -fx-font-size: 12.5px;");
+        subtitle.setWrapText(true);
+
+        GridPane grid = new GridPane();
+        grid.setHgap(12);
+        grid.setVgap(11);
+        grid.add(styledLabel("Base", "-fx-text-fill: #b3a6e0; -fx-font-size: 12px; -fx-font-weight: bold;"), 0, 0);
+        grid.add(baseBox, 1, 0);
+        grid.add(styledLabel("Donor", "-fx-text-fill: #b3a6e0; -fx-font-size: 12px; -fx-font-weight: bold;"), 0, 1);
+        grid.add(donorBox, 1, 1);
+        grid.add(styledLabel("New name", "-fx-text-fill: #b3a6e0; -fx-font-size: 12px; -fx-font-weight: bold;"), 0, 2);
+        grid.add(nameField, 1, 2);
+
+        VBox options = new VBox(7, modsOpt, configOpt, packsOpt, savesOpt, settingsOpt, donorWinsOpt);
+        HBox conflictRow = new HBox(10, analyzeBtn, conflictLabel);
+        conflictRow.setAlignment(Pos.CENTER_LEFT);
+        HBox.setHgrow(conflictLabel, Priority.ALWAYS);
+        conflictLabel.setMinWidth(1);
+
+        VBox box = new VBox(13, titleLabel, subtitle, grid, options, conflictRow, error);
+        box.setPadding(new Insets(20, 22, 20, 22));
+
+        ButtonType okType = new ButtonType("Fuse instances", ButtonBar.ButtonData.OK_DONE);
+        Dialog<ButtonType> dialog = new Dialog<>();
+        dialog.setTitle("Fuse instances");
+        if (content.getScene() != null) {
+            dialog.initOwner(content.getScene().getWindow());
+        }
+        dialog.initModality(Modality.APPLICATION_MODAL);
+        dialog.setResizable(false);
+        dialog.getDialogPane().setContent(box);
+        dialog.getDialogPane().setMinWidth(600);
+        dialog.getDialogPane().setStyle("-fx-background-color: linear-gradient(to bottom right, #181233, #0d0a1f);"
+                + " -fx-background-radius: 16; -fx-border-color: rgba(150,120,255,0.35); -fx-border-radius: 16;");
+        dialog.setResultConverter(bt -> bt);
+        dialog.getDialogPane().getButtonTypes().addAll(okType, ButtonType.CANCEL);
+        DialogStyler.style(dialog);
+        dialog.setOnShown(e -> styleNativeButtons(dialog, okType));
+        dialog.setOnCloseRequest(e -> {
+            if (dialog.getResult() != okType) {
+                return;
+            }
+            int b = baseBox.getSelectionModel().getSelectedIndex();
+            int d = donorBox.getSelectionModel().getSelectedIndex();
+            String fusedName = nameField.getText() == null ? "" : nameField.getText().trim();
+            if (b < 0 || d < 0 || b == d) {
+                error.setText("Pick two different instances: one Base and one Donor.");
+                error.setVisible(true);
+                error.setManaged(true);
+                dialog.setResult(null);
+                e.consume();
+                return;
+            }
+            if (fusedName.isEmpty()) {
+                error.setText("Give the fused instance a name.");
+                error.setVisible(true);
+                error.setManaged(true);
+                dialog.setResult(null);
+                e.consume();
+                return;
+            }
+            List<String> subs = fusionSubfolders(modsOpt.isSelected(), configOpt.isSelected(),
+                    packsOpt.isSelected(), savesOpt.isSelected());
+            fuseInstancesAsync(pool.get(b), pool.get(d), fusedName, subs,
+                    settingsOpt.isSelected(), donorWinsOpt.isSelected());
+        });
+
+        dialogOpen = true;
+        try {
+            dialog.showAndWait();
+        } finally {
+            dialogOpen = false;
+        }
+    }
+
+    private static List<String> fusionSubfolders(boolean mods, boolean config, boolean packs, boolean saves) {
+        List<String> subs = new ArrayList<>();
+        if (mods) subs.add("mods");
+        if (config) subs.add("config");
+        if (packs) {
+            subs.add("resourcepacks");
+            subs.add("shaderpacks");
+        }
+        if (saves) subs.add("saves");
+        return subs;
+    }
+
+    private void fuseInstancesAsync(LauncherInstance base, LauncherInstance donor, String fusedName,
+                                    List<String> subs, boolean donorSettings, boolean donorWins) {
+        setStatus("Fusing \u201c" + displayNameOf(base) + "\u201d + \u201c" + displayNameOf(donor) + "\u201d\u2026");
+        appContext.launchService.getBackgroundExecutor().execute(() -> {
+            LauncherInstance created = null;
+            try {
+                String versionId = donorSettings && donor.versionId != null && !donor.versionId.isBlank()
+                        ? donor.versionId
+                        : (base.versionId != null && !base.versionId.isBlank()
+                                ? base.versionId : appContext.settings.defaultVersionId);
+                int conflicts = countConflictsAll(Path.of(base.gameDirectory), Path.of(donor.gameDirectory), subs);
+                created = InstanceManager.create(appContext.settings, fusedName, versionId, instances);
+                Path target = Path.of(created.gameDirectory);
+                InstanceManager.copyTree(Path.of(base.gameDirectory), target);
+                int copied = 0;
+                for (String sub : subs) {
+                    copied += overlayFolder(Path.of(donor.gameDirectory).resolve(sub), target.resolve(sub), donorWins);
+                }
+                if (donorSettings) {
+                    created.ramMbOverride = donor.ramMbOverride;
+                    created.jvmArgsExtra = donor.jvmArgsExtra;
+                    created.windowWidth = donor.windowWidth;
+                    created.windowHeight = donor.windowHeight;
+                    created.fullscreen = donor.fullscreen;
+                    created.serverAddressAutoJoin = donor.serverAddressAutoJoin;
+                    created.accountId = donor.accountId;
+                } else {
+                    created.ramMbOverride = base.ramMbOverride;
+                    created.jvmArgsExtra = base.jvmArgsExtra;
+                    created.windowWidth = base.windowWidth;
+                    created.windowHeight = base.windowHeight;
+                    created.fullscreen = base.fullscreen;
+                    created.serverAddressAutoJoin = base.serverAddressAutoJoin;
+                    created.accountId = base.accountId;
+                }
+                created.tags = base.tags == null ? null : new ArrayList<>(base.tags);
+                created.notes = "Fused from \u201c" + displayNameOf(base) + "\u201d (base) + \u201c"
+                        + displayNameOf(donor) + "\u201d (donor) on " + LocalDate.now()
+                        + ". Conflicts: " + conflicts + " file(s) in both ("
+                        + (donorWins ? "donor" : "base") + " won); " + copied + " donor file(s) copied.";
+                InstanceManager.ensureFolder(created);
+                final LauncherInstance toAdd = created;
+                final int copiedFinal = copied;
+                Platform.runLater(() -> {
+                    instances.add(toAdd);
+                    save();
+                    sizeRequested.remove(toAdd.id);
+                    setStatus("Fused instance \u201c" + toAdd.name + "\u201d created (" + copiedFinal + " donor files copied).");
+                    render();
+                });
+            } catch (Exception e) {
+                AppLogger.get().error(TAG, "Fuse instances failed", e);
+                if (created != null) {
+                    try {
+                        InstanceManager.deleteTree(Path.of(created.gameDirectory));
+                    } catch (Exception ignored) {
+                        // best-effort cleanup
+                    }
+                }
+                setStatus("Fusion failed: " + e.getMessage());
+            }
+        });
+    }
+
+    /** Copies one donor subfolder over the target; existing files are kept unless donorWins. */
+    private static int overlayFolder(Path srcDir, Path dstDir, boolean donorWins) throws IOException {
+        if (!Files.isDirectory(srcDir)) return 0;
+        int copied = 0;
+        try (Stream<Path> walk = Files.walk(srcDir)) {
+            for (Path p : walk.toList()) {
+                if (Files.isDirectory(p)) continue;
+                Path dst = dstDir.resolve(srcDir.relativize(p));
+                if (Files.exists(dst) && !donorWins) continue;
+                if (dst.getParent() != null) Files.createDirectories(dst.getParent());
+                Files.copy(p, dst, StandardCopyOption.REPLACE_EXISTING);
+                copied++;
+            }
+        }
+        return copied;
+    }
+
+    /** Files present under the same relative path in both roots (across subs) with different sizes. */
+    private static int countConflictsAll(Path baseDir, Path donorDir, List<String> subs) {
+        int conflicts = 0;
+        for (String sub : subs) {
+            Map<String, Long> baseFiles = relativeSizes(baseDir.resolve(sub));
+            Map<String, Long> donorFiles = relativeSizes(donorDir.resolve(sub));
+            for (Map.Entry<String, Long> e : donorFiles.entrySet()) {
+                Long baseSize = baseFiles.get(e.getKey());
+                if (baseSize != null && baseSize.longValue() != e.getValue().longValue()) conflicts++;
+            }
+        }
+        return conflicts;
+    }
+
+    private static Map<String, Long> relativeSizes(Path dir) {
+        Map<String, Long> out = new HashMap<>();
+        if (!Files.isDirectory(dir)) return out;
+        try (Stream<Path> walk = Files.walk(dir)) {
+            for (Path p : walk.toList()) {
+                if (Files.isRegularFile(p)) {
+                    out.put(dir.relativize(p).toString().replace('\\', '/'), safeFileSize(p));
+                }
+            }
+        } catch (IOException ignored) {
+            // cosmetic count only
+        }
+        return out;
+    }
+
+    private static String instanceChoiceLabel(LauncherInstance inst) {
+        String version = inst.versionId == null || inst.versionId.isBlank() ? "no version" : inst.versionId;
+        return displayNameOf(inst) + "  (" + version + ")";
+    }
+
+    private static String displayNameOf(LauncherInstance inst) {
+        return inst == null || inst.name == null || inst.name.isBlank() ? "(unnamed instance)" : inst.name;
+    }
+
+    // ------------------------------------------------------------------ daily seed challenge
+
+    /** Today's deterministic seed: same for everyone, changes at midnight local time. */
+    private static long dailySeed(LocalDate date) {
+        long x = date.toEpochDay() * 0x9E3779B97F4A7C15L;
+        x ^= x >>> 33;
+        x *= 0xFF51AFD7ED558CCDL;
+        x ^= x >>> 33;
+        return x;
+    }
+
+    private LauncherInstance findInstanceById(String id) {
+        if (id == null) return null;
+        for (LauncherInstance inst : instances) {
+            if (id.equals(inst.id)) return inst;
+        }
+        return null;
+    }
+
+    private LauncherInstance createDailyChallengeInstance() throws IOException {
+        LauncherSettings settings = appContext.settings;
+        String todayStr = LocalDate.now().toString();
+        long seed = dailySeed(LocalDate.now());
+        LauncherInstance created = InstanceManager.create(settings, "Daily Challenge",
+                settings.defaultVersionId, instances);
+        created.tags = new ArrayList<>(List.of("Daily Challenge"));
+        created.notes = "Daily Seed Challenge " + todayStr + "\nSeed: " + seed
+                + "\nCreate a new world with this seed, play at least 10 minutes and take a "
+                + "screenshot (F2), then claim it from Instances \u2192 Daily Challenge.";
+        instances.add(created);
+        save();
+        settings.dailyChallengeDate = todayStr;
+        settings.dailyChallengeInstanceId = created.id;
+        settings.dailyChallengeBaselineSeconds = created.playtimeSeconds;
+        settings.dailyChallengeBaselineShots = 0;
+        settings.dailyChallengeClaimed = false;
+        appContext.settingsRepository.save(settings);
+        sizeRequested.remove(created.id);
+        return created;
+    }
+
+    private void showDailyChallengeDialog() {
+        if (dialogOpen) {
+            return;
+        }
+        if (mcDir() == null) {
+            setStatus("Set a Minecraft directory in Settings first.");
+            return;
+        }
+        LauncherSettings settings = appContext.settings;
+        LocalDate today = LocalDate.now();
+        String todayStr = today.toString();
+        boolean isTodays = todayStr.equals(settings.dailyChallengeDate);
+        LauncherInstance challengeInst = isTodays ? findInstanceById(settings.dailyChallengeInstanceId) : null;
+        boolean claimed = isTodays && settings.dailyChallengeClaimed;
+        long seed = dailySeed(today);
+
+        final String ghostStyle = "-fx-background-color: #241b4d; -fx-border-color: #3d2f73;"
+                + " -fx-border-radius: 8; -fx-background-radius: 8; -fx-text-fill: #cfc6f5;"
+                + " -fx-font-size: 12.5px; -fx-padding: 8 14 8 14; -fx-cursor: hand;";
+
+        Label titleLabel = new Label("Daily Seed Challenge");
+        titleLabel.setStyle("-fx-font-size: 19px; -fx-font-weight: bold; -fx-text-fill: #f4efff;");
+        Label dateLabel = new Label(todayStr + "  \u00b7  today's seed (same for everyone today):");
+        dateLabel.setStyle("-fx-text-fill: #9d92cf; -fx-font-size: 12.5px;");
+        TextField seedField = new TextField(String.valueOf(seed));
+        seedField.setEditable(false);
+        seedField.setStyle("-fx-background-color: #1d1740; -fx-control-inner-background: #1d1740;"
+                + " -fx-border-color: #372b66; -fx-border-radius: 8; -fx-background-radius: 8;"
+                + " -fx-text-fill: #efeaff; -fx-font-size: 15px; -fx-font-weight: bold; -fx-padding: 9 12 9 12;");
+        Label howto = new Label("Create today's instance, press Play, start a new world with the seed "
+                + "above, play at least 10 minutes and take a screenshot (F2). Come back here and claim it.");
+        howto.setStyle("-fx-text-fill: #9d92cf; -fx-font-size: 12.5px;");
+        howto.setWrapText(true);
+
+        boolean created = challengeInst != null;
+        boolean played = created
+                && (challengeInst.playtimeSeconds - settings.dailyChallengeBaselineSeconds) >= 600;
+        boolean shot = false;
+        if (created) {
+            try {
+                shot = countFiles(Path.of(challengeInst.gameDirectory).resolve("screenshots"))
+                        > settings.dailyChallengeBaselineShots;
+            } catch (Exception ignored) {
+                shot = false;
+            }
+        }
+        Label checklist = new Label(
+                (created ? "\u2713" : "\u2610") + " Challenge instance created"
+                + "\n" + (played ? "\u2713" : "\u2610") + " Played at least 10 minutes"
+                + "\n" + (shot ? "\u2713" : "\u2610") + " Screenshot taken (F2)"
+                + "\n" + (claimed ? "\u2713" : "\u2610") + " Claimed");
+        checklist.setStyle("-fx-text-fill: #cfc6f5; -fx-font-size: 13px;");
+
+        Button createBtn = new Button("Create today's instance");
+        createBtn.setStyle("-fx-background-color: linear-gradient(to right, #7c5cff, #b44dff);"
+                + " -fx-background-radius: 9; -fx-text-fill: white; -fx-font-weight: bold;"
+                + " -fx-font-size: 13px; -fx-padding: 9 18 9 18; -fx-cursor: hand;");
+        Button claimBtn = new Button(claimed ? "Completed!" : "Claim complete");
+        claimBtn.setStyle(ghostStyle);
+        claimBtn.setDisable(claimed || !(created && played && shot));
+        HBox buttonsRow = new HBox(10, createBtn, claimBtn);
+        if (created) {
+            createBtn.setVisible(false);
+            createBtn.setManaged(false);
+        }
+
+        VBox box = new VBox(13, titleLabel, dateLabel, seedField, howto, checklist, buttonsRow);
+        box.setPadding(new Insets(20, 22, 20, 22));
+
+        Dialog<ButtonType> dialog = new Dialog<>();
+        dialog.setTitle("Daily Challenge");
+        if (content.getScene() != null) {
+            dialog.initOwner(content.getScene().getWindow());
+        }
+        dialog.initModality(Modality.APPLICATION_MODAL);
+        dialog.setResizable(false);
+        dialog.getDialogPane().setContent(box);
+        dialog.getDialogPane().setMinWidth(520);
+        dialog.getDialogPane().setStyle("-fx-background-color: linear-gradient(to bottom right, #181233, #0d0a1f);"
+                + " -fx-background-radius: 16; -fx-border-color: rgba(150,120,255,0.35); -fx-border-radius: 16;");
+        dialog.getDialogPane().getButtonTypes().add(ButtonType.CLOSE);
+        DialogStyler.style(dialog);
+        dialog.setOnShown(e -> {
+            Node closeNode = dialog.getDialogPane().lookupButton(ButtonType.CLOSE);
+            if (closeNode != null) closeNode.setStyle(NATIVE_OK_STYLE);
+        });
+
+        createBtn.setOnAction(e -> {
+            try {
+                createDailyChallengeInstance();
+                setStatus("Daily Challenge instance created with today's seed in its notes. Press Play on it!");
+                render();
+                dialog.setResult(null);
+                dialog.close();
+                Platform.runLater(this::showDailyChallengeDialog);
+            } catch (IOException ex) {
+                setStatus("Could not create the challenge instance: " + ex.getMessage());
+            }
+        });
+        claimBtn.setOnAction(e -> {
+            settings.dailyChallengeClaimed = true;
+            appContext.settingsRepository.save(settings);
+            claimBtn.setText("Completed!");
+            claimBtn.setDisable(true);
+            setStatus("Daily Challenge complete \u2014 nice run! A new seed lands tomorrow.");
+        });
+
+        dialogOpen = true;
+        try {
+            dialog.showAndWait();
+        } finally {
+            dialogOpen = false;
+        }
+    }
+
+    // ------------------------------------------------------------------ crash doctor
+
+    private void analyzeCrash(LauncherInstance inst) {
+        setStatus("Crash Doctor is reading the logs\u2026");
+        appContext.launchService.getBackgroundExecutor().execute(() -> {
+            try {
+                Path gameDir = Path.of(inst.gameDirectory);
+                var found = CrashReportLocator.find(gameDir, 0L);
+                LauncherSettings settings = appContext.settings;
+                Path mcRoot = settings.minecraftDirectory == null || settings.minecraftDirectory.isBlank()
+                        ? gameDir : Path.of(settings.minecraftDirectory);
+                Integer required = null;
+                String loader = null;
+                try {
+                    required = DiagnosticsSupport.requiredJava(mcRoot, inst.versionId);
+                } catch (Exception ignored) { }
+                try {
+                    loader = DiagnosticsSupport.loaderOf(inst.versionId);
+                } catch (Exception ignored) { }
+                int ramMb = inst.ramMbOverride != null ? inst.ramMbOverride : settings.maxRamMb;
+                List<String> modNames = new ArrayList<>();
+                for (Path p : InstanceManager.modFiles(inst)) {
+                    modNames.add(p.getFileName().toString());
+                }
+                var input = new CrashAnalyzer.Input(-1, inst.versionId, loader, null, required, ramMb,
+                        com.astrolauncher.util.MemoryAdvisor.totalSystemMb(), List.of(),
+                        found.crashReport(), found.latestLog(), modNames);
+                CrashAnalyzer.Report report = CrashAnalyzer.analyze(input);
+                String combined = (found.crashReport() == null ? "" : found.crashReport())
+                        + "\n" + (found.latestLog() == null ? "" : found.latestLog());
+                List<JarSuspect> jarSuspects = jarScanSuspects(inst, combined);
+                Path crashFile = found.crashReportFile();
+                Platform.runLater(() -> showDoctorDialog(inst, report, jarSuspects, crashFile));
+            } catch (Exception e) {
+                AppLogger.get().error(TAG, "Crash Doctor analysis failed", e);
+                setStatus("Crash Doctor failed: " + e.getMessage());
+            }
+        });
+    }
+
+    private record JarSuspect(String fileName, String reason) { }
+
+    /** If the log names a missing class, find which enabled mod jar actually provides it. */
+    private static List<JarSuspect> jarScanSuspects(LauncherInstance inst, String combinedText) {
+        List<JarSuspect> out = new ArrayList<>();
+        if (combinedText == null || combinedText.isBlank()) return out;
+        Set<String> classes = new LinkedHashSet<>();
+        Matcher m = Pattern.compile("(?:NoClassDefFoundError|ClassNotFoundException)[:\\s]+([\\w.$]+)")
+                .matcher(combinedText);
+        while (m.find()) {
+            classes.add(m.group(1));
+        }
+        if (classes.isEmpty()) return out;
+        for (Path mod : InstanceManager.modFiles(inst)) {
+            String fileName = mod.getFileName().toString();
+            if (!fileName.toLowerCase(Locale.ROOT).endsWith(".jar")) continue;
+            try (ZipFile zf = new ZipFile(mod.toFile())) {
+                for (String cls : classes) {
+                    String entry = cls.replace('.', '/') + ".class";
+                    if (zf.getEntry(entry) != null) {
+                        out.add(new JarSuspect(fileName, "provides the missing class " + cls));
+                    }
+                }
+            } catch (Exception ignored) {
+                // unreadable jar: skip it
+            }
+        }
+        return out;
+    }
+
+    private static Path findModFile(LauncherInstance inst, String suspect) {
+        if (suspect == null || suspect.isBlank()) return null;
+        String needle = suspect.trim().toLowerCase(Locale.ROOT);
+        for (Path mod : InstanceManager.modFiles(inst)) {
+            String fileName = mod.getFileName().toString();
+            String lower = fileName.toLowerCase(Locale.ROOT);
+            String base = lower.endsWith(".disabled")
+                    ? lower.substring(0, lower.length() - ".disabled".length()) : lower;
+            if (lower.equals(needle) || base.equals(needle) || base.contains(needle) || needle.contains(base)) {
+                return mod;
+            }
+        }
+        return null;
+    }
+
+    /**
+     * Doctor results over the Details dialog (stacked modal; deliberately does not touch
+     * dialogOpen, which the Details dialog owns). Suspects get one-click disable buttons.
+     */
+    private void showDoctorDialog(LauncherInstance inst, CrashAnalyzer.Report report,
+                                  List<JarSuspect> jarSuspects, Path crashFile) {
+        final String ghostStyle = "-fx-background-color: #241b4d; -fx-border-color: #3d2f73;"
+                + " -fx-border-radius: 8; -fx-background-radius: 8; -fx-text-fill: #cfc6f5;"
+                + " -fx-font-size: 12px; -fx-padding: 7 13 7 13; -fx-cursor: hand;";
+        final String hintStyle = "-fx-text-fill: #8f84bd; -fx-font-size: 12px;";
+
+        Label titleLabel = new Label("Crash Doctor \u2014 " + displayNameOf(inst));
+        titleLabel.setStyle("-fx-font-size: 18px; -fx-font-weight: bold; -fx-text-fill: #f4efff;");
+        Button copyBtn = new Button("Copy full report");
+        copyBtn.setStyle(ghostStyle);
+        copyBtn.setOnAction(e -> {
+            StringBuilder sb = new StringBuilder(report.toText());
+            if (!jarSuspects.isEmpty()) {
+                sb.append("\nMissing-class jar scan\n");
+                for (JarSuspect js : jarSuspects) {
+                    sb.append("- ").append(js.fileName()).append(": ").append(js.reason()).append('\n');
+                }
+            }
+            setStatus(ShareCards.copyText(sb.toString())
+                    ? "Crash report copied \u2014 paste it to Discord support or a friend."
+                    : "Clipboard unavailable here.");
+        });
+        HBox headerRow = new HBox(10, titleLabel, spring(), copyBtn);
+        headerRow.setAlignment(Pos.CENTER_LEFT);
+        HBox.setHgrow(titleLabel, Priority.ALWAYS);
+        titleLabel.setMinWidth(1);
+
+        VBox findingsBox = new VBox(10);
+        if (report.findings().isEmpty()) {
+            Label none = new Label("No known cause was recognised in the latest log/crash report. "
+                    + "The suspected mods below (if any) are still worth checking, and the full "
+                    + "report can be copied for support.");
+            none.setStyle(hintStyle);
+            none.setWrapText(true);
+            findingsBox.getChildren().add(none);
+        }
+        for (CrashAnalyzer.Finding f : report.findings()) {
+            Label heading = new Label(f.title()
+                    + (f.confidence() == CrashAnalyzer.Confidence.LIKELY ? "  [likely]" : "  [possible]"));
+            heading.setStyle("-fx-font-size: 14px; -fx-font-weight: bold; -fx-text-fill: #f4efff;");
+            Label explanation = new Label(f.explanation());
+            explanation.setStyle("-fx-text-fill: #cfc6f5; -fx-font-size: 12.5px;");
+            explanation.setWrapText(true);
+            VBox findingBox = new VBox(4, heading, explanation);
+            for (String action : f.actions()) {
+                Label a = new Label("\u2022  " + action);
+                a.setStyle(hintStyle);
+                a.setWrapText(true);
+                findingBox.getChildren().add(a);
+            }
+            findingsBox.getChildren().add(findingBox);
+        }
+
+        // Suspect mods: from the analyzer findings + the missing-class jar scan.
+        LinkedHashSet<String> suspectNames = new LinkedHashSet<>();
+        for (CrashAnalyzer.Finding f : report.findings()) {
+            suspectNames.addAll(f.suspectedMods());
+        }
+        Label suspectsTitle = new Label("Suspected mods");
+        suspectsTitle.setStyle("-fx-font-size: 14px; -fx-font-weight: bold; -fx-text-fill: #efe6ff;");
+        VBox suspectsBox = new VBox(7);
+        if (suspectNames.isEmpty() && jarSuspects.isEmpty()) {
+            Label none = new Label("Nothing specific was blamed. Try updating your mods, or disable "
+                    + "half of them and re-launch (binary search) to isolate the culprit.");
+            none.setStyle(hintStyle);
+            none.setWrapText(true);
+            suspectsBox.getChildren().add(none);
+        }
+        for (String suspect : suspectNames) {
+            suspectsBox.getChildren().add(doctorSuspectRow(inst, suspect, null, ghostStyle, hintStyle));
+        }
+        for (JarSuspect js : jarSuspects) {
+            suspectsBox.getChildren().add(doctorSuspectRow(inst, js.fileName(), js.reason(), ghostStyle, hintStyle));
+        }
+
+        VBox inner = new VBox(13, headerRow, findingsBox, suspectsTitle, suspectsBox);
+        if (crashFile != null) {
+            Label crashLabel = new Label("Crash report: " + crashFile.getFileName());
+            crashLabel.setStyle("-fx-text-fill: #6f6699; -fx-font-size: 11px;");
+            inner.getChildren().add(crashLabel);
+        }
+        inner.setPadding(new Insets(18));
+        ScrollPane scroll = new ScrollPane(inner);
+        scroll.setFitToWidth(true);
+        scroll.setPrefHeight(520);
+        scroll.setStyle("-fx-background-color: transparent; -fx-background: transparent;");
+
+        Dialog<ButtonType> dialog = new Dialog<>();
+        dialog.setTitle("Crash Doctor");
+        if (content.getScene() != null) {
+            dialog.initOwner(content.getScene().getWindow());
+        }
+        dialog.initModality(Modality.APPLICATION_MODAL);
+        dialog.setResizable(false);
+        dialog.getDialogPane().setContent(scroll);
+        dialog.getDialogPane().setMinWidth(620);
+        dialog.getDialogPane().setStyle("-fx-background-color: linear-gradient(to bottom right, #181233, #0d0a1f);"
+                + " -fx-background-radius: 16; -fx-border-color: rgba(150,120,255,0.35); -fx-border-radius: 16;");
+        dialog.getDialogPane().getButtonTypes().add(ButtonType.CLOSE);
+        DialogStyler.style(dialog);
+        dialog.setOnShown(e -> {
+            Node closeNode = dialog.getDialogPane().lookupButton(ButtonType.CLOSE);
+            if (closeNode != null) closeNode.setStyle(NATIVE_OK_STYLE);
+        });
+        dialog.showAndWait();
+    }
+
+    private HBox doctorSuspectRow(LauncherInstance inst, String suspect, String reason,
+                                  String ghostStyle, String hintStyle) {
+        Path modFile = findModFile(inst, suspect);
+        String labelText = modFile != null ? modFile.getFileName().toString() : suspect;
+        if (reason != null && !reason.isBlank()) {
+            labelText += "  \u2014  " + reason;
+        }
+        Label name = new Label(labelText);
+        name.setStyle("-fx-text-fill: #efeaff; -fx-font-size: 12.5px;");
+        HBox.setHgrow(name, Priority.ALWAYS);
+        name.setMinWidth(1);
+        name.setWrapText(true);
+
+        Button disableBtn = new Button("Disable");
+        disableBtn.setStyle(ghostStyle);
+        boolean enabled = modFile != null && InstanceManager.isModEnabled(modFile);
+        if (modFile == null) {
+            disableBtn.setText("Not a file");
+            disableBtn.setDisable(true);
+        } else if (!enabled) {
+            disableBtn.setText("Disabled");
+            disableBtn.setDisable(true);
+        }
+        final Path target = modFile;
+        disableBtn.setOnAction(e -> {
+            if (target == null) return;
+            try {
+                InstanceManager.setModEnabled(target, false);
+                disableBtn.setText("Disabled");
+                disableBtn.setDisable(true);
+                setStatus("Disabled " + target.getFileName() + ". Re-launch the instance to test.");
+            } catch (IOException ex) {
+                setStatus("Could not disable " + target.getFileName() + ": " + ex.getMessage());
+            }
+        });
+        HBox row = new HBox(8, name, disableBtn);
+        row.setAlignment(Pos.CENTER_LEFT);
+        return row;
+    }
+
+    // ------------------------------------------------------------------ party sync + time machine helpers
+
+    private static String partyStatusText(LauncherInstance inst) {
+        if (inst.partyId == null || inst.partyId.isBlank()) {
+            return "Not in a party. Start one, then Share code sends friends this exact setup \u2014 "
+                    + "a newer code from you updates their copy in place.";
+        }
+        String shortId = inst.partyId.length() > 8 ? inst.partyId.substring(0, 8) : inst.partyId;
+        return "Party " + shortId + " \u00b7 v" + inst.partyVersion
+                + " \u2014 friends importing your code join this setup and get future updates in place.";
+    }
+
+    /** Manual Time Machine snapshot (mods/saves/config only) into .astro/timeline. */
+    private void snapshotInstanceNow(LauncherInstance inst, Runnable whenDone) {
+        setStatus("Taking a Time Machine snapshot of \u201c" + inst.name + "\u201d\u2026");
+        appContext.launchService.getBackgroundExecutor().execute(() -> {
+            try {
+                Path root = Path.of(inst.gameDirectory);
+                Path timelineDir = root.resolve(".astro").resolve("timeline");
+                Files.createDirectories(timelineDir);
+                String stamp = DateTimeFormatter.ofPattern("yyyyMMdd-HHmmss").format(LocalDateTime.now());
+                String manifestJson = "{\"app\":\"AstroLauncher\",\"type\":\"timeline\",\"time\":"
+                        + System.currentTimeMillis() + ",\"versionId\":\""
+                        + (inst.versionId == null ? "" : inst.versionId.replace("\"", "")) + "\"}";
+                InstanceManager.zipSubfolders(root, timelineDir.resolve("timeline-" + stamp + ".zip"),
+                        manifestJson, "mods", "saves", "config");
+                setStatus("Snapshot saved to the Time Machine.");
+            } catch (Exception e) {
+                AppLogger.get().error(TAG, "Time Machine snapshot failed", e);
+                setStatus("Snapshot failed: " + e.getMessage());
+            }
+            if (whenDone != null) Platform.runLater(whenDone);
+        });
+    }
+
+    /** Restores a timeline snapshot over the current folders, keeping a full safety backup first. */
+    private void restoreTimeline(LauncherInstance inst, Path zip, Runnable whenDone) {
+        setStatus("Restoring Time Machine snapshot " + zip.getFileName() + "\u2026");
+        appContext.launchService.getBackgroundExecutor().execute(() -> {
+            try {
+                Path root = Path.of(inst.gameDirectory);
+                Path backupsDir = root.resolve(".astro").resolve("backups");
+                Files.createDirectories(backupsDir);
+                String stamp = DateTimeFormatter.ofPattern("yyyyMMdd-HHmmss").format(LocalDateTime.now());
+                InstanceManager.zipFolder(root, backupsDir.resolve("pre-restore-" + stamp + ".zip"));
+                InstanceManager.unzipFolder(zip, root);
+                try {
+                    Files.deleteIfExists(root.resolve("astro-timeline.json"));
+                } catch (IOException ignored) {
+                    // cosmetic manifest file
+                }
+                sizeRequested.remove(inst.id);
+                sizeCache.remove(inst.id);
+                Platform.runLater(() -> {
+                    setStatus("Time Machine snapshot restored. A full safety backup was kept in Instance backups.");
+                    render();
+                    if (whenDone != null) whenDone.run();
+                });
+            } catch (Exception e) {
+                AppLogger.get().error(TAG, "Time Machine restore failed", e);
+                setStatus("Snapshot restore failed: " + e.getMessage());
+            }
+        });
+    }
+
+    private static List<Path> listTimeline(LauncherInstance inst) {
+        List<Path> out = new ArrayList<>();
+        try {
+            Path dir = Path.of(inst.gameDirectory).resolve(".astro").resolve("timeline");
+            if (!Files.isDirectory(dir)) return out;
+            try (Stream<Path> entries = Files.list(dir)) {
+                entries.filter(p -> Files.isRegularFile(p)
+                                && p.getFileName().toString().toLowerCase(Locale.ROOT).endsWith(".zip"))
+                        .sorted(Comparator.comparing(p -> p.getFileName().toString()).reversed())
+                        .forEach(out::add);
+            }
+        } catch (IOException ignored) {
+            // cosmetic listing only
+        }
+        return out;
+    }
+
+    /** (Re)builds the Time Machine rows inside the details dialog. */
+    private void refreshTimelineRows(LauncherInstance inst, VBox box, String ghostStyle) {
+        box.getChildren().clear();
+        final String hintStyle = "-fx-text-fill: #8f84bd; -fx-font-size: 12px;";
+        List<Path> snaps = listTimeline(inst);
+        if (snaps.isEmpty()) {
+            Label none = new Label("No snapshots yet \u2014 one is taken automatically before every launch "
+                    + "from this manager, or take one now.");
+            none.setStyle(hintStyle);
+            none.setWrapText(true);
+            box.getChildren().add(none);
+            return;
+        }
+        for (Path snap : snaps) {
+            Label name = new Label(snap.getFileName().toString());
+            name.setStyle("-fx-text-fill: #efeaff; -fx-font-size: 12.5px;");
+            HBox.setHgrow(name, Priority.ALWAYS);
+            name.setMinWidth(1);
+            Label size = new Label(formatSize(safeFileSize(snap)));
+            size.setStyle(hintStyle);
+            Button restoreBtn = smallButton("Restore");
+            restoreBtn.setStyle(ghostStyle);
+            restoreBtn.setOnAction(e -> restoreTimeline(inst, snap,
+                    () -> refreshTimelineRows(inst, box, ghostStyle)));
+            HBox row = new HBox(8, name, size, restoreBtn);
+            row.setAlignment(Pos.CENTER_LEFT);
+            box.getChildren().add(row);
+        }
+    }
+
     // ------------------------------------------------------------------ details panel
 
     /** Full details for one instance: stats, mods with enable/disable toggles, worlds with
@@ -1668,9 +2550,48 @@ public final class InstancesPage {
         backupsBox.setPadding(new Insets(4));
         refreshBackupRows(inst, backupsBox, ghostStyle);
 
+        // ---- party sync ----
+        Label partyTitle = new Label("Party Sync");
+        partyTitle.setStyle(sectionStyle);
+        Button startPartyBtn = smallButton("Start party");
+        startPartyBtn.setStyle(ghostStyle);
+        Button bumpPartyBtn = smallButton("Publish update (v+1)");
+        bumpPartyBtn.setStyle(ghostStyle);
+        boolean inParty = inst.partyId != null && !inst.partyId.isBlank();
+        startPartyBtn.setVisible(!inParty);
+        startPartyBtn.setManaged(!inParty);
+        bumpPartyBtn.setVisible(inParty);
+        bumpPartyBtn.setManaged(inParty);
+        HBox partyHeader = new HBox(10, partyTitle, spring(), startPartyBtn, bumpPartyBtn);
+        partyHeader.setAlignment(Pos.CENTER_LEFT);
+        Label partyLabel = new Label(partyStatusText(inst));
+        partyLabel.setStyle(hintStyle);
+        partyLabel.setWrapText(true);
+
+        // ---- crash doctor ----
+        Label doctorTitle = new Label("Crash Doctor");
+        doctorTitle.setStyle(sectionStyle);
+        Button doctorBtn = smallButton("Analyze latest crash");
+        doctorBtn.setStyle(ghostStyle);
+        doctorBtn.setOnAction(e -> analyzeCrash(inst));
+        HBox doctorHeader = new HBox(10, doctorTitle, spring(), doctorBtn);
+        doctorHeader.setAlignment(Pos.CENTER_LEFT);
+
+        // ---- time machine ----
+        Label timelineTitle = new Label("Time Machine");
+        timelineTitle.setStyle(sectionStyle);
+        Button snapshotNowBtn = smallButton("Snapshot now");
+        snapshotNowBtn.setStyle(ghostStyle);
+        HBox timelineHeader = new HBox(10, timelineTitle, spring(), snapshotNowBtn);
+        timelineHeader.setAlignment(Pos.CENTER_LEFT);
+        VBox timelineBox = new VBox(6);
+        timelineBox.setPadding(new Insets(4));
+        refreshTimelineRows(inst, timelineBox, ghostStyle);
+
         VBox body = new VBox(14, header, factsLabel, pathLabel, modsHeader, modsScroll,
                 worldsHeader, worldsScroll, shotHeader, shotNode, iconHeader, notesHeader, notesArea,
-                tagsHeader, tagsField, backupsHeader, backupsBox);
+                tagsHeader, tagsField, backupsHeader, backupsBox,
+                partyHeader, partyLabel, doctorHeader, timelineHeader, timelineBox);
         body.setPadding(new Insets(18));
         ScrollPane scroll = new ScrollPane(body);
         scroll.setFitToWidth(true);
@@ -1706,6 +2627,27 @@ public final class InstancesPage {
         });
         backupNowBtn.setOnAction(e -> backupInstanceNow(inst,
                 () -> refreshBackupRows(inst, backupsBox, ghostStyle)));
+
+        startPartyBtn.setOnAction(e -> {
+            inst.partyId = UUID.randomUUID().toString();
+            inst.partyVersion = 1;
+            save();
+            partyLabel.setText(partyStatusText(inst));
+            startPartyBtn.setVisible(false);
+            startPartyBtn.setManaged(false);
+            bumpPartyBtn.setVisible(true);
+            bumpPartyBtn.setManaged(true);
+            setStatus("Party started (v1). Use Share code to send it to your friends.");
+        });
+        bumpPartyBtn.setOnAction(e -> {
+            inst.partyVersion++;
+            save();
+            partyLabel.setText(partyStatusText(inst));
+            setStatus("Party updated to v" + inst.partyVersion
+                    + ". Send the new share code so friends update in place.");
+        });
+        snapshotNowBtn.setOnAction(e -> snapshotInstanceNow(inst,
+                () -> refreshTimelineRows(inst, timelineBox, ghostStyle)));
 
         chooseIconBtn.setOnAction(e -> {
             FileChooser chooser = new FileChooser();

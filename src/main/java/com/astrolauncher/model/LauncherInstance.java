@@ -39,6 +39,11 @@ public class LauncherInstance {
     public List<String> tags;
     /** Pinned instances float to the top of the manager with a star. */
     public boolean pinned;
+    /** Party Sync: shared party id (null = not in a party). Friends importing a newer
+     *  party code update this instance's settings in place instead of duplicating it. */
+    public String partyId;
+    /** Party Sync: version of the party setup this instance is on. */
+    public int partyVersion;
 
     public LauncherInstance() {
     }

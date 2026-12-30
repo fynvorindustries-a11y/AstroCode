@@ -90,6 +90,11 @@ public class LauncherSettings {
     public String rankCelebratedKey;
     public String lastPlayedVersionId; // version last actually launched (Home "Continue Playing"), null = never
     public long lastPlayedAt;          // epoch ms of that launch, 0 = never
+    public String dailyChallengeDate;       // yyyy-MM-dd the active Daily Seed Challenge belongs to
+    public String dailyChallengeInstanceId; // instance created for it
+    public long dailyChallengeBaselineSeconds; // its playtime when created (usually 0)
+    public int dailyChallengeBaselineShots;    // screenshots in it when created
+    public boolean dailyChallengeClaimed;
     public java.util.List<String> recentActivity = new java.util.ArrayList<>(); // "epoch|kind|title|sub", newest first
     public java.util.List<com.astrolauncher.model.ServerEntry> savedServers = new java.util.ArrayList<>();
     /** Server addresses (host:port, lowercase) starred on the Servers page. Shown first, in the Favorites tab. */

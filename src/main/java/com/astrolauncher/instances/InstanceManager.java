@@ -10,6 +10,7 @@ import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
 import java.util.Comparator;
 import java.io.BufferedInputStream;
+import java.nio.charset.StandardCharsets;
 import java.io.BufferedOutputStream;
 import java.io.OutputStream;
 import java.util.ArrayList;
@@ -262,6 +263,44 @@ public final class InstanceManager {
                     if (target.getParent() != null) Files.createDirectories(target.getParent());
                     try (BufferedInputStream in = new BufferedInputStream(zf.getInputStream(entry))) {
                         Files.copy(in, target, StandardCopyOption.REPLACE_EXISTING);
+                    }
+                }
+            }
+        }
+    }
+
+    /**
+     * Zips only the named subfolders of a tree (entry names keep their relative paths),
+     * plus one text entry at the root when {@code manifestJson} is given. Used for Time
+     * Machine snapshots (mods/saves/config) so pre-launch snapshots stay small. Blocking.
+     */
+    public static void zipSubfolders(Path sourceDir, Path zipFile, String manifestJson, String... subfolders)
+            throws IOException {
+        if (zipFile.getParent() != null) Files.createDirectories(zipFile.getParent());
+        try (OutputStream fos = Files.newOutputStream(zipFile);
+             BufferedOutputStream bos = new BufferedOutputStream(fos);
+             ZipOutputStream zos = new ZipOutputStream(bos)) {
+            if (manifestJson != null) {
+                zos.putNextEntry(new ZipEntry("astro-timeline.json"));
+                zos.write(manifestJson.getBytes(StandardCharsets.UTF_8));
+                zos.closeEntry();
+            }
+            for (String sub : subfolders) {
+                Path base = sourceDir.resolve(sub);
+                if (!Files.isDirectory(base)) continue;
+                try (Stream<Path> walk = Files.walk(base)) {
+                    for (Path entry : walk.toList()) {
+                        String name = sourceDir.relativize(entry).toString().replace('\\', '/');
+                        if (name.isEmpty()) continue;
+                        if (Files.isDirectory(entry)) {
+                            zos.putNextEntry(new ZipEntry(name + "/"));
+                        } else {
+                            zos.putNextEntry(new ZipEntry(name));
+                            try (BufferedInputStream in = new BufferedInputStream(Files.newInputStream(entry))) {
+                                in.transferTo(zos);
+                            }
+                        }
+                        zos.closeEntry();
                     }
                 }
             }
