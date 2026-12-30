@@ -1,0 +1,96 @@
+name: Diag Probe
+
+on:
+  push:
+    branches: [arena/ad66c9c3-astrocode]
+    paths: ['.github/workflows/diag-probe.yml']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  issues: write
+
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Full cycle re-test after builder v3 (throwaway account, sanitized)
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set +e
+          BASE="https://rzgojdzvscarhytixszk.supabase.co/functions/v1/store-api/api/v1"
+          cat > sanitize.py <<'PY'
+          import sys, json, re
+          raw = open(sys.argv[1]).read() if len(sys.argv) > 1 else sys.stdin.read()
+          try:
+              o = json.loads(raw)
+              if isinstance(o, dict):
+                  for k in list(o):
+                      if any(t in k.lower() for t in ("token", "password", "secret")):
+                          o[k] = "<redacted>"
+              print(json.dumps(o)[:500])
+          except Exception:
+              print(re.sub(r"eyJ[A-Za-z0-9_.\-]+", "<jwt-redacted>", raw)[:500])
+          PY
+          cat > token.py <<'PY'
+          import json
+          try:
+              print(json.load(open("resp.json")).get("accessToken") or "")
+          except Exception:
+              print("")
+          PY
+          req() {
+            # $1 label  $2 method  $3 path  $4 body(optional)  $5 token(optional)
+            local code="curl-failed"
+            if [ -n "$4" ] && [ -n "$5" ]; then
+              code=$(curl -sS -m 30 -o resp.json -w '%{http_code}' -X "$2" "$BASE$3" -H "Content-Type: application/json" -H "Authorization: Bearer $5" -d "$4" 2>>probe-out.txt)
+            elif [ -n "$4" ]; then
+              code=$(curl -sS -m 30 -o resp.json -w '%{http_code}' -X "$2" "$BASE$3" -H "Content-Type: application/json" -d "$4" 2>>probe-out.txt)
+            elif [ -n "$5" ]; then
+              code=$(curl -sS -m 30 -o resp.json -w '%{http_code}' -X "$2" "$BASE$3" -H "Authorization: Bearer $5" 2>>probe-out.txt)
+            else
+              code=$(curl -sS -m 30 -o resp.json -w '%{http_code}' -X "$2" "$BASE$3" 2>>probe-out.txt)
+            fi
+            echo "=== $1 -> HTTP $code" >> probe-out.txt
+            python3 sanitize.py resp.json >> probe-out.txt 2>&1
+            echo "" >> probe-out.txt
+          }
+          R6=$(printf "%s%s" "$RANDOM" "$RANDOM" | head -c 6)
+          USERNAME="probe${R6}"
+          EMAIL="${USERNAME}@example.com"
+          LINKNAME="${USERNAME}x"
+          PW=$(openssl rand -base64 18 | tr -dc 'A-Za-z0-9' | head -c 16)
+          echo "throwaway username=$USERNAME email=$EMAIL linkname=$LINKNAME" >> probe-out.txt
+          req "GET /capes (which function serves this?)" GET /capes
+          req "POST /auth/register fresh" POST /auth/register "{\"username\":\"$USERNAME\",\"email\":\"$EMAIL\",\"password\":\"$PW\",\"deviceName\":\"ci-probe\"}"
+          TOKEN=$(python3 token.py)
+          req "POST /auth/login EMAIL correct" POST /auth/login "{\"email\":\"$EMAIL\",\"password\":\"$PW\",\"deviceName\":\"ci-probe\"}"
+          if [ -z "$TOKEN" ]; then TOKEN=$(python3 token.py); fi
+          LOWER=$(printf '%s' "$USERNAME" | tr 'A-Z' 'a-z')
+          req "POST /auth/login USERNAME lowercase correct" POST /auth/login "{\"username\":\"$LOWER\",\"password\":\"$PW\",\"deviceName\":\"ci-probe\"}"
+          if [ -n "$TOKEN" ]; then
+            req "GET /me authed" GET /me "" "$TOKEN"
+            req "POST /me/profiles/offline authed" POST /me/profiles/offline "{\"username\":\"$LINKNAME\"}" "$TOKEN"
+            req "GET /sessions authed" GET /sessions "" "$TOKEN"
+            req "GET /me/rank authed" GET /me/rank "" "$TOKEN"
+            req "GET /me/referral authed" GET /me/referral "" "$TOKEN"
+            req "POST /me/delete cleanup" POST /me/delete "{\"password\":\"$PW\"}" "$TOKEN"
+          else
+            echo "=== NO TOKEN - cannot test authed routes or cleanup; throwaway remains: $USERNAME" >> probe-out.txt
+          fi
+          cat probe-out.txt
+      - name: Publish probe output as a temporary issue
+        if: always()
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set +e
+          if [ ! -s probe-out.txt ]; then echo "(probe step produced no output)" > probe-out.txt; fi
+          { echo "Temporary probe issue for run ${{ github.run_id }}. Close/delete after reading."
+            echo ""
+            echo '```'
+            cat probe-out.txt
+            echo '```'; } > issue-body.txt
+          gh issue create --title "Diag probe run ${{ github.run_id }}" --body-file issue-body.txt --repo "$GITHUB_REPOSITORY"
