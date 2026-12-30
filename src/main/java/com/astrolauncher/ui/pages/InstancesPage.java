@@ -50,7 +50,7 @@ import javafx.stage.Modality;
 
 import com.google.zxing.BarcodeFormat;
 import com.google.zxing.EncodeHintType;
-import com.google.zxing.qr.QRCodeWriter;
+import com.google.zxing.qrcode.QRCodeWriter;
 
 import java.awt.Desktop;
 import java.io.File;
