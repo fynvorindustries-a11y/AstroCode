@@ -690,6 +690,8 @@ public class MainWindow {
                 return new com.astrolauncher.ui.pages.AdminPage(appContext).build();
             case RANKS:
                 return new RanksPage(this::navigateTo, this::replayRankUp).build();
+            case STATS:
+                return new com.astrolauncher.ui.pages.StatsPage(appContext).build();
             case LABS:
                 return new LabsPage(appContext, this::navigateTo).build();
             case ACCOUNTS:

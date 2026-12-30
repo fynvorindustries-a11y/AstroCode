@@ -9,6 +9,10 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
 import java.util.Comparator;
+import java.io.BufferedInputStream;
+import java.io.BufferedOutputStream;
+import java.io.OutputStream;
+import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
@@ -16,6 +20,9 @@ import java.util.Set;
 import java.util.UUID;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
+import java.util.zip.ZipEntry;
+import java.util.zip.ZipFile;
+import java.util.zip.ZipOutputStream;
 
 /**
  * Folder-level operations for launcher instances: isolated game folders under
@@ -110,6 +117,18 @@ public final class InstanceManager {
         copy.fullscreen = src.fullscreen;
         copy.serverAddressAutoJoin = src.serverAddressAutoJoin;
         copy.accountId = src.accountId;
+        copy.notes = src.notes;
+        copy.tags = src.tags == null ? null : new ArrayList<>(src.tags);
+        copy.pinned = false; // a copy starts unpinned so the original keeps its top spot
+        if (src.iconPath != null && !src.iconPath.isBlank()) {
+            try {
+                Path rel = Path.of(src.gameDirectory).relativize(Path.of(src.iconPath));
+                Path copiedIcon = dir.resolve(rel);
+                if (Files.isRegularFile(copiedIcon)) copy.iconPath = copiedIcon.toString();
+            } catch (Exception ignored) {
+                // icon path outside the folder: the copy just uses the automatic tile
+            }
+        }
         copy.createdAtMs = System.currentTimeMillis();
         copy.imported = src.imported;
         ensureFolder(copy);
@@ -190,6 +209,63 @@ public final class InstanceManager {
             throw new IOException("A file named " + target.getFileName() + " already exists");
         }
         Files.move(modFile, target);
+    }
+
+    /**
+     * Zips a folder tree (entry names use '/'). The instance's own {@code .astro/backups}
+     * folder is skipped so backups never contain snapshots of themselves. Blocking — run
+     * off the FX thread.
+     */
+    public static void zipFolder(Path sourceDir, Path zipFile) throws IOException {
+        Path backupsDir = sourceDir.resolve(".astro").resolve("backups");
+        if (zipFile.getParent() != null) Files.createDirectories(zipFile.getParent());
+        try (OutputStream fos = Files.newOutputStream(zipFile);
+             BufferedOutputStream bos = new BufferedOutputStream(fos);
+             ZipOutputStream zos = new ZipOutputStream(bos);
+             Stream<Path> walk = Files.walk(sourceDir)) {
+            for (Path entry : walk.toList()) {
+                if (entry.startsWith(backupsDir)) continue;
+                if (entry.equals(zipFile)) continue;
+                String name = sourceDir.relativize(entry).toString().replace('\\', '/');
+                if (name.isEmpty()) continue;
+                if (Files.isDirectory(entry)) {
+                    zos.putNextEntry(new ZipEntry(name + "/"));
+                } else {
+                    zos.putNextEntry(new ZipEntry(name));
+                    try (BufferedInputStream in = new BufferedInputStream(Files.newInputStream(entry))) {
+                        in.transferTo(zos);
+                    }
+                }
+                zos.closeEntry();
+            }
+        }
+    }
+
+    /**
+     * Unzips into {@code destDir} (created if needed), refusing any entry that would escape
+     * the destination (zip-slip). Blocking — run off the FX thread.
+     */
+    public static void unzipFolder(Path zipFile, Path destDir) throws IOException {
+        Files.createDirectories(destDir);
+        Path root = destDir.toAbsolutePath().normalize();
+        try (ZipFile zf = new ZipFile(zipFile.toFile())) {
+            var entries = zf.entries();
+            while (entries.hasMoreElements()) {
+                ZipEntry entry = entries.nextElement();
+                Path target = root.resolve(entry.getName()).normalize();
+                if (!target.startsWith(root)) {
+                    throw new IOException("Blocked unsafe zip entry: " + entry.getName());
+                }
+                if (entry.isDirectory()) {
+                    Files.createDirectories(target);
+                } else {
+                    if (target.getParent() != null) Files.createDirectories(target.getParent());
+                    try (BufferedInputStream in = new BufferedInputStream(zf.getInputStream(entry))) {
+                        Files.copy(in, target, StandardCopyOption.REPLACE_EXISTING);
+                    }
+                }
+            }
+        }
     }
 
     /** Recursively copies a folder tree. Used by duplicate; sizes are player-sized, run off-thread. */

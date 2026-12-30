@@ -1,6 +1,9 @@
 package com.astrolauncher.ui.pages;
 
 import com.astrolauncher.instances.InstanceManager;
+import com.astrolauncher.loaders.LoaderService;
+import com.astrolauncher.modpack.ModpackSupport;
+import com.astrolauncher.util.PathResolver;
 import com.astrolauncher.logging.AppLogger;
 import com.astrolauncher.model.Account;
 import com.astrolauncher.model.LaunchProfile;
@@ -11,6 +14,8 @@ import com.astrolauncher.ui.AppContext;
 import com.astrolauncher.ui.DialogStyler;
 import com.astrolauncher.ui.NavPage;
 import com.astrolauncher.ui.kit.ShareCards;
+import com.google.gson.JsonArray;
+import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 import javafx.application.Platform;
@@ -30,6 +35,9 @@ import javafx.scene.control.TextArea;
 import javafx.scene.control.TextField;
 import javafx.scene.image.Image;
 import javafx.scene.image.ImageView;
+import javafx.scene.image.PixelWriter;
+import javafx.scene.image.WritableImage;
+import javafx.scene.paint.Color;
 import javafx.scene.layout.GridPane;
 import javafx.scene.layout.HBox;
 import javafx.scene.layout.Priority;
@@ -40,12 +48,22 @@ import javafx.scene.shape.Rectangle;
 import javafx.stage.FileChooser;
 import javafx.stage.Modality;
 
+import com.google.zxing.BarcodeFormat;
+import com.google.zxing.EncodeHintType;
+import com.google.zxing.qrcode.QRCodeWriter;
+
 import java.awt.Desktop;
 import java.io.File;
 import java.io.IOException;
 import java.nio.file.Files;
+import java.net.URI;
+import java.net.URLEncoder;
+import java.net.http.HttpClient;
+import java.net.http.HttpRequest;
+import java.net.http.HttpResponse;
 import java.nio.file.StandardCopyOption;
 import java.nio.file.Path;
+import java.time.Duration;
 import java.time.Instant;
 import java.time.ZoneId;
 import java.time.format.DateTimeFormatter;
@@ -59,8 +77,14 @@ import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.Comparator;
 import java.util.List;
+import java.util.LinkedHashSet;
 import java.util.Locale;
+import java.util.UUID;
 import java.util.function.Consumer;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
+import java.util.zip.ZipEntry;
+import java.util.zip.ZipFile;
 import java.util.stream.Stream;
 
 /**
@@ -123,7 +147,11 @@ public final class InstancesPage {
         importBtn.getStyleClass().add("secondary-button");
         importBtn.setOnAction(e -> importFolders());
 
-        HBox header = new HBox(12, titles, spring(), importBtn, newBtn);
+        Button packBtn = new Button("Install modpack");
+        packBtn.getStyleClass().add("secondary-button");
+        packBtn.setOnAction(e -> showInstallModpackDialog());
+
+        HBox header = new HBox(12, titles, spring(), importBtn, packBtn, newBtn);
         header.setAlignment(Pos.CENTER_LEFT);
 
         searchField = new TextField();
@@ -139,7 +167,10 @@ public final class InstancesPage {
         Button importCodeBtn = smallButton("Import code");
         importCodeBtn.setOnAction(e -> showImportCodeDialog());
 
-        HBox controls = new HBox(10, searchField, sortBox, importCodeBtn, spring());
+        Button importZipBtn = smallButton("Import .zip");
+        importZipBtn.setOnAction(e -> importInstanceZip());
+
+        HBox controls = new HBox(10, searchField, sortBox, importCodeBtn, importZipBtn, spring());
         controls.setAlignment(Pos.CENTER_LEFT);
 
         statusLabel.getStyleClass().add("play-card-hint");
@@ -169,7 +200,8 @@ public final class InstancesPage {
         }
         if (instances.isEmpty()) {
             Label empty = new Label("No instances yet. Create one, press \u201cImport folders\u201d "
-                    + "to adopt modpack folders already on disk, or \u201cImport code\u201d to use a friend's share code.");
+                    + "to adopt modpack folders already on disk, \u201cImport code\u201d or \u201cImport .zip\u201d "
+                    + "to use a friend's setup, or \u201cInstall modpack\u201d to build one from a link.");
             empty.getStyleClass().add("play-card-hint");
             empty.setWrapText(true);
             content.getChildren().add(empty);
@@ -190,7 +222,7 @@ public final class InstancesPage {
 
     private VBox instanceCard(LauncherInstance inst) {
         String displayName = inst.name == null || inst.name.isBlank() ? "(unnamed instance)" : inst.name;
-        Label name = new Label(displayName);
+        Label name = new Label((inst.pinned ? "\u2605 " : "") + displayName);
         name.setStyle("-fx-font-size: 15px; -fx-font-weight: bold;");
 
         int mods = 0;
@@ -212,6 +244,9 @@ public final class InstancesPage {
         if (shots > 0) meta.append("  \u2022  ").append(shots).append(shots == 1 ? " screenshot" : " screenshots");
         meta.append("  \u2022  ").append(size == null ? "measuring size\u2026" : formatSize(size));
         if (inst.imported) meta.append("  \u2022  imported folder");
+        if (inst.tags != null && !inst.tags.isEmpty()) {
+            meta.append("  \u2022  ").append(String.join(", ", inst.tags));
+        }
         Label metaLabel = new Label(meta.toString());
         metaLabel.getStyleClass().add("play-card-hint");
 
@@ -254,6 +289,23 @@ public final class InstancesPage {
         Button detailsBtn = smallButton("Details");
         detailsBtn.setOnAction(e -> showDetailsDialog(inst));
 
+        Button pinBtn = smallButton(inst.pinned ? "Pinned" : "Pin");
+        if (inst.pinned) {
+            pinBtn.setStyle("-fx-background-color: linear-gradient(to right, #7c5cff, #b44dff);"
+                    + " -fx-text-fill: white; -fx-font-weight: bold; -fx-background-radius: 8;"
+                    + " -fx-border-radius: 8; -fx-padding: 7 12 7 12; -fx-font-size: 12.5px; -fx-cursor: hand;");
+        }
+        pinBtn.setOnAction(e -> {
+            inst.pinned = !inst.pinned;
+            save();
+            render();
+            setStatus(inst.pinned ? "\u201c" + inst.name + "\u201d pinned to the top."
+                    : "Unpinned \u201c" + inst.name + "\u201d.");
+        });
+
+        Button exportBtn = smallButton("Export");
+        exportBtn.setOnAction(e -> exportInstanceZip(inst));
+
         Button editBtn = smallButton("Edit");
         editBtn.setOnAction(e -> showInstanceDialog(inst));
         Button dupBtn = smallButton("Duplicate");
@@ -270,7 +322,7 @@ public final class InstancesPage {
         delBtn.setStyle("-fx-padding: 7 12 7 12; -fx-font-size: 12.5px; -fx-text-fill: #e05a50;");
         delBtn.setOnAction(e -> delete(inst));
 
-        HBox actions = new HBox(8, detailsBtn, editBtn, dupBtn, shareBtn, folderBtn, modsBtn, savesBtn, delBtn);
+        HBox actions = new HBox(8, detailsBtn, pinBtn, editBtn, dupBtn, shareBtn, exportBtn, folderBtn, modsBtn, savesBtn, delBtn);
         actions.setAlignment(Pos.CENTER_LEFT);
 
         VBox card = new VBox(10, topRow, actions);
@@ -330,7 +382,8 @@ public final class InstancesPage {
         for (LauncherInstance inst : instances) {
             if (q.isEmpty()
                     || (inst.name != null && inst.name.toLowerCase(Locale.ROOT).contains(q))
-                    || (inst.versionId != null && inst.versionId.toLowerCase(Locale.ROOT).contains(q))) {
+                    || (inst.versionId != null && inst.versionId.toLowerCase(Locale.ROOT).contains(q))
+                    || hasTag(inst, q)) {
                 out.add(inst);
             }
         }
@@ -346,6 +399,8 @@ public final class InstancesPage {
         } else {
             out.sort(Comparator.comparingLong((LauncherInstance i) -> i.lastPlayedAtMs).reversed().thenComparing(byName));
         }
+        // Pinned instances always float to the top (stable sort keeps the chosen order within each group).
+        out.sort(Comparator.comparing((LauncherInstance i) -> !i.pinned));
         return out;
     }
 
@@ -457,13 +512,12 @@ public final class InstancesPage {
         if (inst.notes != null && !inst.notes.isBlank()) {
             o.addProperty("notes", inst.notes);
         }
+        if (inst.tags != null && !inst.tags.isEmpty()) {
+            o.addProperty("tags", String.join(",", inst.tags));
+        }
         String code = "ASTROINST1." + Base64.getUrlEncoder().withoutPadding()
                 .encodeToString(o.toString().getBytes(StandardCharsets.UTF_8));
-        if (ShareCards.copyText(code)) {
-            setStatus("Share code for \u201c" + inst.name + "\u201d copied — anyone can import it with Instances \u2192 Import code.");
-        } else {
-            setStatus("Clipboard unavailable here — code: " + code);
-        }
+        showShareCodeDialog(inst, code);
     }
 
     /** Paste-a-friend's-code dialog: creates a fresh instance folder with the shared settings. */
@@ -548,6 +602,14 @@ public final class InstancesPage {
                 if (o.has("fullscreen")) created.fullscreen = o.get("fullscreen").getAsBoolean();
                 if (o.has("server") && !o.get("server").isJsonNull()) created.serverAddressAutoJoin = o.get("server").getAsString();
                 if (o.has("notes") && !o.get("notes").isJsonNull()) created.notes = o.get("notes").getAsString();
+                if (o.has("tags") && !o.get("tags").isJsonNull()) {
+                    java.util.List<String> parsedTags = new ArrayList<>();
+                    for (String t : o.get("tags").getAsString().split(",")) {
+                        String trimmed = t.trim();
+                        if (!trimmed.isEmpty() && !parsedTags.contains(trimmed)) parsedTags.add(trimmed);
+                    }
+                    created.tags = parsedTags.isEmpty() ? null : parsedTags;
+                }
                 instances.add(created);
                 save();
                 sizeRequested.remove(created.id);
@@ -727,6 +789,650 @@ public final class InstancesPage {
                 AppLogger.get().error(TAG, "Import folders failed", e);
             }
         });
+    }
+
+    // ------------------------------------------------------------------ share QR + zip export/import
+
+    /** Share dialog: scannable QR code plus the copyable text code. */
+    private void showShareCodeDialog(LauncherInstance inst, String code) {
+        if (dialogOpen) {
+            return;
+        }
+        String displayName = inst.name == null || inst.name.isBlank() ? "instance" : inst.name;
+        Label titleLabel = new Label("Share \u201c" + displayName + "\u201d");
+        titleLabel.setStyle("-fx-font-size: 19px; -fx-font-weight: bold; -fx-text-fill: #f4efff;");
+        Label subtitle = new Label("A friend scans this QR code, or pastes the code into "
+                + "Instances \u2192 Import code. Version and settings travel with it; mods for modded "
+                + "versions still need installing.");
+        subtitle.setStyle("-fx-text-fill: #9d92cf; -fx-font-size: 12.5px;");
+        subtitle.setWrapText(true);
+
+        ImageView qr = qrImageView(code);
+        HBox qrRow = new HBox();
+        qrRow.setAlignment(Pos.CENTER);
+        if (qr != null) {
+            Rectangle clip = new Rectangle(264, 264);
+            clip.setArcWidth(18);
+            clip.setArcHeight(18);
+            qr.setClip(clip);
+            qrRow.getChildren().add(qr);
+        } else {
+            Label noQr = new Label("QR unavailable here \u2014 use the code below.");
+            noQr.setStyle("-fx-text-fill: #9d92cf; -fx-font-size: 12.5px;");
+            qrRow.getChildren().add(noQr);
+        }
+
+        TextArea codeArea = new TextArea(code);
+        codeArea.setEditable(false);
+        codeArea.setPrefRowCount(3);
+        codeArea.setWrapText(true);
+        codeArea.setStyle("-fx-background-color: #1d1740; -fx-control-inner-background: #1d1740;"
+                + " -fx-border-color: #372b66; -fx-border-radius: 8; -fx-background-radius: 8;"
+                + " -fx-text-fill: #efeaff; -fx-font-size: 11px;");
+
+        VBox box = new VBox(14, titleLabel, subtitle, qrRow, codeArea);
+        box.setPadding(new Insets(20, 22, 20, 22));
+
+        ButtonType copyType = new ButtonType("Copy code", ButtonBar.ButtonData.OK_DONE);
+        Dialog<ButtonType> dialog = new Dialog<>();
+        dialog.setTitle("Share instance");
+        if (content.getScene() != null) {
+            dialog.initOwner(content.getScene().getWindow());
+        }
+        dialog.initModality(Modality.APPLICATION_MODAL);
+        dialog.setResizable(false);
+        dialog.getDialogPane().setContent(box);
+        dialog.getDialogPane().setMinWidth(460);
+        dialog.getDialogPane().setStyle("-fx-background-color: linear-gradient(to bottom right, #181233, #0d0a1f);"
+                + " -fx-background-radius: 16; -fx-border-color: rgba(150,120,255,0.35); -fx-border-radius: 16;");
+        dialog.setResultConverter(bt -> bt);
+        dialog.getDialogPane().getButtonTypes().addAll(copyType, ButtonType.CLOSE);
+        DialogStyler.style(dialog);
+        dialog.setOnShown(e -> {
+            Node ok = dialog.getDialogPane().lookupButton(copyType);
+            if (ok != null) ok.setStyle(NATIVE_OK_STYLE);
+            Node close = dialog.getDialogPane().lookupButton(ButtonType.CLOSE);
+            if (close != null) close.setStyle(NATIVE_CANCEL_STYLE);
+        });
+        dialog.setOnCloseRequest(e -> {
+            if (dialog.getResult() == copyType) {
+                if (ShareCards.copyText(code)) {
+                    setStatus("Share code for \u201c" + displayName + "\u201d copied to the clipboard.");
+                } else {
+                    setStatus("Clipboard unavailable here \u2014 select the code text and copy it manually.");
+                }
+            }
+        });
+
+        dialogOpen = true;
+        try {
+            dialog.showAndWait();
+        } finally {
+            dialogOpen = false;
+        }
+    }
+
+    /** Renders a share code as a QR image (ZXing matrix -> JavaFX pixels). Null if encoding fails. */
+    private static ImageView qrImageView(String text) {
+        try {
+            Map<EncodeHintType, Object> hints = new HashMap<>();
+            hints.put(EncodeHintType.MARGIN, 1);
+            var matrix = new QRCodeWriter().encode(text, BarcodeFormat.QR_CODE, 264, 264, hints);
+            int w = matrix.getWidth();
+            int h = matrix.getHeight();
+            WritableImage img = new WritableImage(w, h);
+            PixelWriter pw = img.getPixelWriter();
+            for (int y = 0; y < h; y++) {
+                for (int x = 0; x < w; x++) {
+                    pw.setArgb(x, y, matrix.get(x, y) ? 0xFF000000 : 0xFFFFFFFF);
+                }
+            }
+            ImageView iv = new ImageView(img);
+            iv.setFitWidth(264);
+            iv.setFitHeight(264);
+            return iv;
+        } catch (Exception e) {
+            return null;
+        }
+    }
+
+    /** Exports the whole instance folder (mods, saves, settings) as one .zip with a settings manifest. */
+    private void exportInstanceZip(LauncherInstance inst) {
+        if (mcDir() == null) {
+            setStatus("Set a Minecraft directory in Settings first.");
+            return;
+        }
+        FileChooser chooser = new FileChooser();
+        chooser.setTitle("Export instance as .zip");
+        chooser.setInitialFileName(InstanceManager.slugify(inst.name == null ? "instance" : inst.name) + ".zip");
+        chooser.getExtensionFilters().add(new FileChooser.ExtensionFilter("ZIP archive", "*.zip"));
+        File dest = chooser.showSaveDialog(content.getScene() == null ? null : content.getScene().getWindow());
+        if (dest == null) {
+            return;
+        }
+        Path zipPath = dest.toPath();
+        setStatus("Exporting \u201c" + inst.name + "\u201d\u2026");
+        appContext.launchService.getBackgroundExecutor().execute(() -> {
+            Path manifest = null;
+            try {
+                JsonObject o = new JsonObject();
+                o.addProperty("app", "AstroLauncher");
+                o.addProperty("format", 1);
+                o.addProperty("name", inst.name == null ? "Instance" : inst.name);
+                o.addProperty("versionId", inst.versionId == null ? "" : inst.versionId);
+                if (inst.ramMbOverride != null) o.addProperty("ramMb", inst.ramMbOverride);
+                o.addProperty("jvmArgs", inst.jvmArgsExtra == null ? "" : inst.jvmArgsExtra);
+                o.addProperty("width", inst.windowWidth);
+                o.addProperty("height", inst.windowHeight);
+                o.addProperty("fullscreen", inst.fullscreen);
+                if (inst.serverAddressAutoJoin != null && !inst.serverAddressAutoJoin.isBlank()) {
+                    o.addProperty("server", inst.serverAddressAutoJoin);
+                }
+                if (inst.notes != null && !inst.notes.isBlank()) o.addProperty("notes", inst.notes);
+                if (inst.tags != null && !inst.tags.isEmpty()) o.addProperty("tags", String.join(",", inst.tags));
+                Path astroDir = Path.of(inst.gameDirectory).resolve(".astro");
+                Files.createDirectories(astroDir);
+                manifest = astroDir.resolve("export-manifest.json");
+                Files.writeString(manifest, o.toString());
+                InstanceManager.zipFolder(Path.of(inst.gameDirectory), zipPath);
+                setStatus("Exported \u201c" + inst.name + "\u201d to " + zipPath.getFileName() + ".");
+            } catch (Exception e) {
+                AppLogger.get().error(TAG, "Export instance failed", e);
+                setStatus("Export failed: " + e.getMessage());
+            } finally {
+                if (manifest != null) {
+                    try {
+                        Files.deleteIfExists(manifest);
+                    } catch (IOException ignored) {
+                        // cosmetic temp file
+                    }
+                }
+            }
+        });
+    }
+
+    /** Imports a whole-instance .zip exported from another Astro Launcher. */
+    private void importInstanceZip() {
+        if (mcDir() == null) {
+            setStatus("Set a Minecraft directory in Settings first.");
+            return;
+        }
+        FileChooser chooser = new FileChooser();
+        chooser.setTitle("Import instance .zip");
+        chooser.getExtensionFilters().add(new FileChooser.ExtensionFilter("ZIP archive", "*.zip"));
+        File picked = chooser.showOpenDialog(content.getScene() == null ? null : content.getScene().getWindow());
+        if (picked == null) {
+            return;
+        }
+        Path zipPath = picked.toPath();
+        setStatus("Importing instance from " + picked.getName() + "\u2026");
+        appContext.launchService.getBackgroundExecutor().execute(() -> {
+            LauncherInstance created = null;
+            try {
+                JsonObject manifest = readZipEntryJson(zipPath, ".astro/export-manifest.json");
+                String name = manifest != null && manifest.has("name") && !manifest.get("name").isJsonNull()
+                        ? manifest.get("name").getAsString().trim() : "";
+                if (name.isBlank()) {
+                    String fn = picked.getName();
+                    name = fn.toLowerCase(Locale.ROOT).endsWith(".zip") ? fn.substring(0, fn.length() - 4) : fn;
+                }
+                String version = manifest != null && manifest.has("versionId") && !manifest.get("versionId").isJsonNull()
+                        ? manifest.get("versionId").getAsString().trim() : "";
+                if (version.isBlank()) version = appContext.settings.defaultVersionId;
+
+                created = InstanceManager.create(appContext.settings, name, version, instances);
+                InstanceManager.unzipFolder(zipPath, Path.of(created.gameDirectory));
+                if (manifest != null) {
+                    if (manifest.has("ramMb") && !manifest.get("ramMb").isJsonNull()) created.ramMbOverride = manifest.get("ramMb").getAsInt();
+                    if (manifest.has("jvmArgs")) created.jvmArgsExtra = manifest.get("jvmArgs").getAsString();
+                    if (manifest.has("width")) created.windowWidth = manifest.get("width").getAsInt();
+                    if (manifest.has("height")) created.windowHeight = manifest.get("height").getAsInt();
+                    if (manifest.has("fullscreen")) created.fullscreen = manifest.get("fullscreen").getAsBoolean();
+                    if (manifest.has("server") && !manifest.get("server").isJsonNull()) created.serverAddressAutoJoin = manifest.get("server").getAsString();
+                    if (manifest.has("notes") && !manifest.get("notes").isJsonNull()) created.notes = manifest.get("notes").getAsString();
+                    if (manifest.has("tags") && !manifest.get("tags").isJsonNull()) {
+                        List<String> parsedTags = new ArrayList<>();
+                        for (String t : manifest.get("tags").getAsString().split(",")) {
+                            String trimmed = t.trim();
+                            if (!trimmed.isEmpty() && !parsedTags.contains(trimmed)) parsedTags.add(trimmed);
+                        }
+                        created.tags = parsedTags.isEmpty() ? null : parsedTags;
+                    }
+                }
+                InstanceManager.ensureFolder(created);
+                final LauncherInstance toAdd = created;
+                Platform.runLater(() -> {
+                    instances.add(toAdd);
+                    save();
+                    sizeRequested.remove(toAdd.id);
+                    setStatus("Imported instance \u201c" + toAdd.name + "\u201d.");
+                    render();
+                });
+            } catch (Exception e) {
+                AppLogger.get().error(TAG, "Import instance zip failed", e);
+                if (created != null) {
+                    try {
+                        InstanceManager.deleteTree(Path.of(created.gameDirectory));
+                    } catch (Exception ignored) {
+                        // best-effort cleanup of the half-imported folder
+                    }
+                }
+                setStatus("Import failed: " + e.getMessage());
+            }
+        });
+    }
+
+    /** Reads one JSON entry from a zip, or null when absent/unreadable. */
+    private static JsonObject readZipEntryJson(Path zip, String entryName) {
+        try (ZipFile zf = new ZipFile(zip.toFile())) {
+            ZipEntry entry = zf.getEntry(entryName);
+            if (entry == null) return null;
+            try (java.io.InputStream in = zf.getInputStream(entry)) {
+                return JsonParser.parseString(new String(in.readAllBytes(), StandardCharsets.UTF_8)).getAsJsonObject();
+            }
+        } catch (Exception e) {
+            return null;
+        }
+    }
+
+    private static boolean hasTag(LauncherInstance inst, String queryLower) {
+        if (inst.tags == null) return false;
+        for (String tag : inst.tags) {
+            if (tag != null && tag.toLowerCase(Locale.ROOT).contains(queryLower)) return true;
+        }
+        return false;
+    }
+
+    // ------------------------------------------------------------------ install modpack (link or file)
+
+    /** Dialog: paste a Modrinth modpack link (or direct .mrpack URL), or pick a .mrpack/.zip file. */
+    private void showInstallModpackDialog() {
+        if (dialogOpen) {
+            return;
+        }
+        if (mcDir() == null) {
+            setStatus("Set a Minecraft directory in Settings first.");
+            return;
+        }
+        Label titleLabel = new Label("Install a modpack");
+        titleLabel.setStyle("-fx-font-size: 19px; -fx-font-weight: bold; -fx-text-fill: #f4efff;");
+        Label subtitle = new Label("Paste a Modrinth modpack link \u2014 or choose a .mrpack / .zip file "
+                + "instead. The right Minecraft version, loader and mods are set up automatically "
+                + "and it lands here as a ready-to-play instance.");
+        subtitle.setStyle("-fx-text-fill: #9d92cf; -fx-font-size: 12.5px;");
+        subtitle.setWrapText(true);
+
+        TextField linkField = new TextField();
+        linkField.setPromptText("https://modrinth.com/modpack/<name>");
+        linkField.setStyle("-fx-background-color: #1d1740; -fx-border-color: #372b66;"
+                + " -fx-border-radius: 8; -fx-background-radius: 8; -fx-text-fill: #efeaff;"
+                + " -fx-prompt-text-fill: #776da3; -fx-padding: 8 11 8 11; -fx-font-size: 13px;");
+
+        final File[] chosenFile = {null};
+        Label fileLabel = new Label("No file chosen");
+        fileLabel.setStyle("-fx-text-fill: #8f84bd; -fx-font-size: 12px;");
+        Button chooseBtn = new Button("Choose .mrpack / .zip file\u2026");
+        chooseBtn.setStyle("-fx-background-color: #241b4d; -fx-border-color: #3d2f73;"
+                + " -fx-border-radius: 8; -fx-background-radius: 8; -fx-text-fill: #cfc6f5;"
+                + " -fx-font-size: 12.5px; -fx-padding: 8 14 8 14; -fx-cursor: hand;");
+        HBox fileRow = new HBox(10, chooseBtn, fileLabel);
+        fileRow.setAlignment(Pos.CENTER_LEFT);
+
+        Label error = new Label();
+        error.setStyle("-fx-text-fill: #ff8a7a; -fx-font-size: 12.5px;");
+        error.setWrapText(true);
+        error.setVisible(false);
+        error.setManaged(false);
+
+        VBox box = new VBox(12, titleLabel, subtitle, linkField, fileRow, error);
+        box.setPadding(new Insets(20, 22, 20, 22));
+
+        ButtonType okType = new ButtonType("Install modpack", ButtonBar.ButtonData.OK_DONE);
+        Dialog<ButtonType> dialog = new Dialog<>();
+        dialog.setTitle("Install modpack");
+        if (content.getScene() != null) {
+            dialog.initOwner(content.getScene().getWindow());
+        }
+        dialog.initModality(Modality.APPLICATION_MODAL);
+        dialog.setResizable(false);
+        dialog.getDialogPane().setContent(box);
+        dialog.getDialogPane().setMinWidth(560);
+        dialog.getDialogPane().setStyle("-fx-background-color: linear-gradient(to bottom right, #181233, #0d0a1f);"
+                + " -fx-background-radius: 16; -fx-border-color: rgba(150,120,255,0.35); -fx-border-radius: 16;");
+        dialog.setResultConverter(bt -> bt);
+        dialog.getDialogPane().getButtonTypes().addAll(okType, ButtonType.CANCEL);
+        DialogStyler.style(dialog);
+
+        chooseBtn.setOnAction(e -> {
+            FileChooser chooser = new FileChooser();
+            chooser.setTitle("Choose a modpack file");
+            chooser.getExtensionFilters().addAll(
+                    new FileChooser.ExtensionFilter("Modpack files", "*.mrpack", "*.zip"),
+                    new FileChooser.ExtensionFilter("All files", "*.*"));
+            File picked = chooser.showOpenDialog(dialog.getDialogPane().getScene() == null
+                    ? null : dialog.getDialogPane().getScene().getWindow());
+            if (picked != null) {
+                chosenFile[0] = picked;
+                fileLabel.setText(picked.getName());
+            }
+        });
+
+        dialog.setOnShown(e -> styleNativeButtons(dialog, okType));
+        dialog.setOnCloseRequest(e -> {
+            if (dialog.getResult() != okType) {
+                return; // Cancel / Esc / window X
+            }
+            if (chosenFile[0] != null) {
+                installModpackAsync(chosenFile[0].toPath(), null);
+                return;
+            }
+            String link = linkField.getText() == null ? "" : linkField.getText().trim();
+            if (link.isEmpty()) {
+                error.setText("Paste a Modrinth link, or choose a .mrpack / .zip file first.");
+                error.setVisible(true);
+                error.setManaged(true);
+                dialog.setResult(null);
+                e.consume();
+                return;
+            }
+            installModpackFromLink(link);
+        });
+
+        dialogOpen = true;
+        try {
+            dialog.showAndWait();
+        } finally {
+            dialogOpen = false;
+        }
+    }
+
+    /** Builds the pack (overrides + mod downloads + loader install) then registers it as an instance. */
+    private void installModpackAsync(Path packFile, String displayName) {
+        setStatus("Installing modpack from " + packFile.getFileName() + "\u2026");
+        appContext.launchService.getBackgroundExecutor().execute(() -> {
+            try {
+                ModpackSupport.PackInfo info = ModpackSupport.read(packFile, "file");
+                if (info == null) {
+                    setStatus("That file doesn't look like a modpack (no modrinth.index.json or manifest.json inside).");
+                    return;
+                }
+                String name = displayName != null && !displayName.isBlank()
+                        ? displayName.trim() : packDisplayName(packFile);
+                if (name.isBlank()) name = "Modpack";
+
+                LoaderService loaders = new LoaderService(appContext.launchService);
+                ModpackSupport.Prepared prep = ModpackSupport.prepare(packFile, "file", name, info,
+                        appContext.settings, loaders, appContext.launchService,
+                        msg -> setStatus(msg),
+                        msg -> AppLogger.get().info(TAG, msg),
+                        task -> { });
+
+                String versionId = prep.versionId() != null ? prep.versionId() : info.mcVersion();
+                String dir = prep.gameDir().toAbsolutePath().normalize().toString();
+                String warning = prep.warning();
+                final String packName = name;
+                final String packVersionId = versionId;
+                final String packDir = dir;
+                Platform.runLater(() -> {
+                    boolean exists = instances.stream().anyMatch(i -> i.gameDirectory != null
+                            && Path.of(i.gameDirectory).toAbsolutePath().normalize().toString()
+                                    .equalsIgnoreCase(dir));
+                    if (exists) {
+                        setStatus("\u201c" + packName + "\u201d is already installed as an instance.");
+                        render();
+                        return;
+                    }
+                    LauncherInstance inst = new LauncherInstance(
+                            UUID.randomUUID().toString(), packName, packVersionId, packDir);
+                    inst.createdAtMs = System.currentTimeMillis();
+                    instances.add(inst);
+                    save();
+                    sizeRequested.remove(inst.id);
+                    setStatus("Installed modpack \u201c" + packName + "\u201d (" + packVersionId + ")."
+                            + (warning != null && !warning.isBlank() ? " " + warning : ""));
+                    render();
+                });
+            } catch (Exception e) {
+                AppLogger.get().error(TAG, "Install modpack failed", e);
+                setStatus("Modpack install failed: " + e.getMessage());
+            }
+        });
+    }
+
+    /** Resolves a Modrinth/direct link, downloads the .mrpack, then installs it. Background thread. */
+    private void installModpackFromLink(String link) {
+        setStatus("Looking up that modpack\u2026");
+        appContext.launchService.getBackgroundExecutor().execute(() -> {
+            try {
+                ModrinthPack found = resolveModrinth(link);
+                Path destDir = PathResolver.launcherDataDir().resolve("modpack-downloads");
+                Files.createDirectories(destDir);
+                Path packFile = destDir.resolve(found.fileName());
+                setStatus("Downloading " + found.title() + "\u2026");
+                downloadTo(found.url(), packFile);
+                installModpackAsync(packFile, found.title());
+            } catch (Exception e) {
+                AppLogger.get().error(TAG, "Modpack link install failed", e);
+                setStatus("Couldn't install from that link: " + e.getMessage());
+            }
+        });
+    }
+
+    private record ModrinthPack(String title, String url, String fileName) { }
+
+    /** Turns a Modrinth project link or a direct .mrpack URL into a download. */
+    private ModrinthPack resolveModrinth(String link) throws IOException, InterruptedException {
+        String s = link == null ? "" : link.trim();
+        HttpClient client = HttpClient.newBuilder()
+                .followRedirects(HttpClient.Redirect.NORMAL)
+                .connectTimeout(Duration.ofSeconds(20))
+                .build();
+        String slug = null;
+        Matcher m = Pattern.compile("modrinth\\.com/(?:modpack|mod|plugin|datapack|resourcepack|shader|project)/([^/?#\\s]+)").matcher(s);
+        if (m.find()) {
+            slug = m.group(1);
+        }
+        if (slug != null) {
+            String projectBody = httpGet(client,
+                    "https://api.modrinth.com/v2/project/" + URLEncoder.encode(slug, StandardCharsets.UTF_8));
+            JsonObject project = JsonParser.parseString(projectBody).getAsJsonObject();
+            String id = project.has("id") && !project.get("id").isJsonNull()
+                    ? project.get("id").getAsString() : slug;
+            String title = project.has("title") && !project.get("title").isJsonNull()
+                    ? project.get("title").getAsString().trim() : slug;
+            if (title.isBlank()) title = slug;
+            String versionsBody = httpGet(client,
+                    "https://api.modrinth.com/v2/project/" + URLEncoder.encode(id, StandardCharsets.UTF_8)
+                            + "/version?version_type=release");
+            JsonArray versions = JsonParser.parseString(versionsBody).getAsJsonArray();
+            for (JsonElement vEl : versions) {
+                JsonObject v = vEl.getAsJsonObject();
+                if (!v.has("files") || !v.get("files").isJsonArray()) continue;
+                JsonObject chosen = null;
+                for (JsonElement fEl : v.getAsJsonArray("files")) {
+                    JsonObject f = fEl.getAsJsonObject();
+                    String fn = f.has("filename") && !f.get("filename").isJsonNull()
+                            ? f.get("filename").getAsString() : "";
+                    boolean primary = f.has("primary") && f.get("primary").getAsBoolean();
+                    if (primary || fn.toLowerCase(Locale.ROOT).endsWith(".mrpack")) {
+                        chosen = f;
+                        if (primary) break;
+                    }
+                }
+                if (chosen != null && chosen.has("url") && !chosen.get("url").isJsonNull()) {
+                    String fn = chosen.has("filename") && !chosen.get("filename").isJsonNull()
+                            ? chosen.get("filename").getAsString() : "pack.mrpack";
+                    return new ModrinthPack(title, chosen.get("url").getAsString(), fn);
+                }
+            }
+            throw new IOException("No downloadable modpack file found for that project.");
+        }
+        if (s.startsWith("http://") || s.startsWith("https://")) {
+            String pathPart = s.split("[?#]")[0];
+            String fn = pathPart.substring(pathPart.lastIndexOf('/') + 1);
+            if (fn.isBlank()) fn = "pack.mrpack";
+            String title = fn.toLowerCase(Locale.ROOT).endsWith(".mrpack")
+                    ? fn.substring(0, fn.length() - ".mrpack".length()) : fn;
+            return new ModrinthPack(title, s, fn);
+        }
+        throw new IOException("Paste a Modrinth modpack link or a direct .mrpack URL.");
+    }
+
+    private String httpGet(HttpClient client, String url) throws IOException, InterruptedException {
+        HttpRequest req = HttpRequest.newBuilder(URI.create(url))
+                .header("User-Agent", "AstroLauncher (modpack installer)")
+                .timeout(Duration.ofSeconds(30))
+                .GET().build();
+        HttpResponse<String> resp = client.send(req, HttpResponse.BodyHandlers.ofString());
+        if (resp.statusCode() != 200) {
+            throw new IOException("Modrinth returned HTTP " + resp.statusCode() + ".");
+        }
+        return resp.body();
+    }
+
+    private void downloadTo(String url, Path dest) throws IOException, InterruptedException {
+        HttpClient client = HttpClient.newBuilder()
+                .followRedirects(HttpClient.Redirect.NORMAL)
+                .connectTimeout(Duration.ofSeconds(20))
+                .build();
+        HttpRequest req = HttpRequest.newBuilder(URI.create(url))
+                .header("User-Agent", "AstroLauncher (modpack installer)")
+                .timeout(Duration.ofMinutes(15))
+                .GET().build();
+        HttpResponse<Path> resp = client.send(req, HttpResponse.BodyHandlers.ofFile(dest));
+        if (resp.statusCode() != 200) {
+            throw new IOException("Download failed (HTTP " + resp.statusCode() + ").");
+        }
+    }
+
+    /** Pack display name from its index/manifest "name", else the file name without extension. */
+    private static String packDisplayName(Path packFile) {
+        JsonObject mr = readZipEntryJson(packFile, "modrinth.index.json");
+        if (mr != null && mr.has("name") && !mr.get("name").isJsonNull()) {
+            String n = mr.get("name").getAsString().trim();
+            if (!n.isBlank()) return n;
+        }
+        JsonObject cf = readZipEntryJson(packFile, "manifest.json");
+        if (cf != null && cf.has("name") && !cf.get("name").isJsonNull()) {
+            String n = cf.get("name").getAsString().trim();
+            if (!n.isBlank()) return n;
+        }
+        String fn = packFile.getFileName().toString();
+        int dot = fn.lastIndexOf('.');
+        return dot > 0 ? fn.substring(0, dot) : fn;
+    }
+
+    // ------------------------------------------------------------------ per-instance backups
+
+    private void backupInstanceNow(LauncherInstance inst, Runnable whenDone) {
+        setStatus("Backing up \u201c" + inst.name + "\u201d\u2026");
+        appContext.launchService.getBackgroundExecutor().execute(() -> {
+            try {
+                Path dir = Path.of(inst.gameDirectory).resolve(".astro").resolve("backups");
+                Files.createDirectories(dir);
+                String stamp = DateTimeFormatter.ofPattern("yyyyMMdd-HHmmss").format(java.time.LocalDateTime.now());
+                Path dest = dir.resolve("instance-" + stamp + ".zip");
+                InstanceManager.zipFolder(Path.of(inst.gameDirectory), dest);
+                setStatus("Backup saved: " + dest.getFileName() + ".");
+            } catch (Exception e) {
+                AppLogger.get().error(TAG, "Instance backup failed", e);
+                setStatus("Backup failed: " + e.getMessage());
+            }
+            if (whenDone != null) Platform.runLater(whenDone);
+        });
+    }
+
+    private void restoreBackup(LauncherInstance inst, Path backup) {
+        setStatus("Restoring \u201c" + inst.name + "\u201d from " + backup.getFileName() + "\u2026");
+        appContext.launchService.getBackgroundExecutor().execute(() -> {
+            try {
+                Path root = Path.of(inst.gameDirectory);
+                Path backupsDir = root.resolve(".astro").resolve("backups");
+                // Safety snapshot of the current state before anything is replaced.
+                Files.createDirectories(backupsDir);
+                String stamp = DateTimeFormatter.ofPattern("yyyyMMdd-HHmmss").format(java.time.LocalDateTime.now());
+                InstanceManager.zipFolder(root, backupsDir.resolve("pre-restore-" + stamp + ".zip"));
+                // Clear the instance folder, keeping only the backups folder itself.
+                try (Stream<Path> entries = Files.list(root)) {
+                    for (Path child : entries.toList()) {
+                        if (child.equals(root.resolve(".astro"))) {
+                            try (Stream<Path> inner = Files.list(child)) {
+                                for (Path inChild : inner.toList()) {
+                                    if (!inChild.equals(backupsDir)) InstanceManager.deleteTree(inChild);
+                                }
+                            }
+                        } else {
+                            InstanceManager.deleteTree(child);
+                        }
+                    }
+                }
+                InstanceManager.unzipFolder(backup, root);
+                sizeRequested.remove(inst.id);
+                sizeCache.remove(inst.id);
+                Platform.runLater(() -> {
+                    setStatus("Restored \u201c" + inst.name + "\u201d. A pre-restore backup was kept just in case.");
+                    render();
+                });
+            } catch (Exception e) {
+                AppLogger.get().error(TAG, "Restore instance backup failed", e);
+                setStatus("Restore failed: " + e.getMessage());
+            }
+        });
+    }
+
+    private static List<Path> listBackups(LauncherInstance inst) {
+        List<Path> out = new ArrayList<>();
+        try {
+            Path dir = Path.of(inst.gameDirectory).resolve(".astro").resolve("backups");
+            if (!Files.isDirectory(dir)) return out;
+            try (Stream<Path> entries = Files.list(dir)) {
+                entries.filter(p -> Files.isRegularFile(p)
+                                && p.getFileName().toString().toLowerCase(Locale.ROOT).endsWith(".zip"))
+                        .sorted(Comparator.comparing(p -> p.getFileName().toString()))
+                        .forEach(out::add);
+            }
+        } catch (IOException ignored) {
+            // cosmetic listing only
+        }
+        return out;
+    }
+
+    /** (Re)builds the backup rows inside the details dialog. */
+    private void refreshBackupRows(LauncherInstance inst, VBox box, String ghostStyle) {
+        box.getChildren().clear();
+        final String hintStyle = "-fx-text-fill: #8f84bd; -fx-font-size: 12px;";
+        List<Path> backups = listBackups(inst);
+        if (backups.isEmpty()) {
+            Label none = new Label("No backups yet \u2014 \u201cBack up now\u201d snapshots the whole instance folder.");
+            none.setStyle(hintStyle);
+            box.getChildren().add(none);
+            return;
+        }
+        for (Path backup : backups) {
+            Label name = new Label(backup.getFileName().toString());
+            name.setStyle("-fx-text-fill: #efeaff; -fx-font-size: 12.5px;");
+            HBox.setHgrow(name, Priority.ALWAYS);
+            name.setMinWidth(1);
+            Label size = new Label(formatSize(safeFileSize(backup)));
+            size.setStyle(hintStyle);
+            Button restoreBtn = smallButton("Restore");
+            restoreBtn.setStyle(ghostStyle);
+            restoreBtn.setOnAction(e -> restoreBackup(inst, backup));
+            Button deleteBtn = smallButton("Delete");
+            deleteBtn.setStyle(ghostStyle);
+            deleteBtn.setOnAction(e -> {
+                try {
+                    Files.deleteIfExists(backup);
+                    setStatus("Backup deleted.");
+                } catch (IOException ex) {
+                    setStatus("Could not delete that backup: " + ex.getMessage());
+                }
+                refreshBackupRows(inst, box, ghostStyle);
+            });
+            HBox row = new HBox(8, name, size, restoreBtn, deleteBtn);
+            row.setAlignment(Pos.CENTER_LEFT);
+            box.getChildren().add(row);
+        }
     }
 
     // ------------------------------------------------------------------ details panel
@@ -938,8 +1644,33 @@ public final class InstancesPage {
         notesArea.setPrefRowCount(3);
         notesArea.setStyle(fieldStyle);
 
+        // ---- tags ----
+        Label tagsTitle = new Label("Tags");
+        tagsTitle.setStyle(sectionStyle);
+        Button saveTagsBtn = smallButton("Save tags");
+        saveTagsBtn.setStyle(ghostStyle);
+        HBox tagsHeader = new HBox(10, tagsTitle, spring(), saveTagsBtn);
+        tagsHeader.setAlignment(Pos.CENTER_LEFT);
+        TextField tagsField = new TextField(inst.tags == null ? "" : String.join(", ", inst.tags));
+        tagsField.setPromptText("e.g. SMP, Modded, Hardcore (comma separated)");
+        tagsField.setStyle("-fx-background-color: #1d1740; -fx-border-color: #372b66;"
+                + " -fx-border-radius: 8; -fx-background-radius: 8; -fx-text-fill: #efeaff;"
+                + " -fx-prompt-text-fill: #776da3; -fx-padding: 8 11 8 11; -fx-font-size: 13px;");
+
+        // ---- per-instance backups ----
+        Label backupsTitle = new Label("Instance backups");
+        backupsTitle.setStyle(sectionStyle);
+        Button backupNowBtn = smallButton("Back up now");
+        backupNowBtn.setStyle(ghostStyle);
+        HBox backupsHeader = new HBox(10, backupsTitle, spring(), backupNowBtn);
+        backupsHeader.setAlignment(Pos.CENTER_LEFT);
+        VBox backupsBox = new VBox(6);
+        backupsBox.setPadding(new Insets(4));
+        refreshBackupRows(inst, backupsBox, ghostStyle);
+
         VBox body = new VBox(14, header, factsLabel, pathLabel, modsHeader, modsScroll,
-                worldsHeader, worldsScroll, shotHeader, shotNode, iconHeader, notesHeader, notesArea);
+                worldsHeader, worldsScroll, shotHeader, shotNode, iconHeader, notesHeader, notesArea,
+                tagsHeader, tagsField, backupsHeader, backupsBox);
         body.setPadding(new Insets(18));
         ScrollPane scroll = new ScrollPane(body);
         scroll.setFitToWidth(true);
@@ -959,6 +1690,22 @@ public final class InstancesPage {
                 + " -fx-background-radius: 16; -fx-border-color: rgba(150,120,255,0.35); -fx-border-radius: 16;");
         dialog.getDialogPane().getButtonTypes().add(ButtonType.CLOSE);
         DialogStyler.style(dialog);
+
+        saveTagsBtn.setOnAction(e -> {
+            String raw = tagsField.getText() == null ? "" : tagsField.getText();
+            LinkedHashSet<String> unique = new LinkedHashSet<>();
+            for (String part : raw.split(",")) {
+                String t = part.trim();
+                if (!t.isEmpty()) unique.add(t);
+            }
+            inst.tags = unique.isEmpty() ? null : new ArrayList<>(unique);
+            save();
+            render();
+            setStatus(unique.isEmpty() ? "Tags cleared."
+                    : "Tags saved: " + String.join(", ", unique) + ".");
+        });
+        backupNowBtn.setOnAction(e -> backupInstanceNow(inst,
+                () -> refreshBackupRows(inst, backupsBox, ghostStyle)));
 
         chooseIconBtn.setOnAction(e -> {
             FileChooser chooser = new FileChooser();
