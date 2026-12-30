@@ -59,20 +59,43 @@ public final class HelperLauncher {
         cmd.add("-PlanFile");
         cmd.add(planFile.toString());
 
-        AppLogger.get().info(TAG, "Starting update helper");
-        Process p = new ProcessBuilder(cmd)
+        // Capture everything the helper prints (previously discarded: a helper that died
+        // early left no trace anywhere, and the player just saw the old version come back).
+        Path consoleLog = dataDir.resolve("updater").resolve("logs").resolve("helper-console.log");
+        Files.createDirectories(consoleLog.getParent());
+        AppLogger.get().info(TAG, "Starting update helper (plan: " + planFile + ")");
+        Process proc = new ProcessBuilder(cmd)
                 .redirectErrorStream(true)
-                .redirectOutput(ProcessBuilder.Redirect.DISCARD)
+                .redirectOutput(ProcessBuilder.Redirect.appendTo(consoleLog.toFile()))
                 .start();
+        AppLogger.get().info(TAG, "Update helper started (pid " + proc.pid() + "), console log: " + consoleLog);
+        // Give PowerShell a moment to actually get going; an instant non-zero exit means the
+        // script never really ran (parse error, policy, antivirus kill...) — say so, with proof.
+        long deadline = System.currentTimeMillis() + 1500;
+        while (System.currentTimeMillis() < deadline && proc.isAlive()) {
+            try {
+                Thread.sleep(150);
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+                break;
+            }
+        }
+        if (!proc.isAlive() && proc.exitValue() != 0) {
+            throw new IOException("The update helper stopped immediately (exit " + proc.exitValue()
+                    + "): " + tailOf(consoleLog));
+        }
+        return proc;
+    }
+
+    /** Last chunk of a text file, flattened to one line for error messages. */
+    private static String tailOf(Path file) {
         try {
-            Thread.sleep(400);
-        } catch (InterruptedException e) {
-            Thread.currentThread().interrupt();
+            String text = Files.readString(file);
+            String flat = text.replaceAll("\\s+", " ").trim();
+            return flat.length() > 600 ? "\u2026" + flat.substring(flat.length() - 600) : flat;
+        } catch (Exception e) {
+            return "(no helper output captured)";
         }
-        if (!p.isAlive() && p.exitValue() != 0) {
-            throw new IOException("The update helper stopped immediately (exit " + p.exitValue() + ")");
-        }
-        return p;
     }
 
     private static void pruneOldScripts(Path dir) {

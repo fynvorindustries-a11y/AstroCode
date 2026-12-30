@@ -356,6 +356,12 @@ public final class UpdateBar extends HBox {
     private void applyStaged() {
         final java.nio.file.Path plan = stagedPlan;
         if (plan == null) return;
+        AppLogger.get().info(TAG, "Restart now clicked for the staged update (plan: " + plan + ")");
+        if (!Files.isRegularFile(plan)) {
+            say("The staged update is missing \u2014 please run the update again.");
+            action.setDisable(false);
+            return;
+        }
         action.setDisable(true);
         progress.setStep("Restarting\u2026").setIndeterminate(true);
         progress.setVisible(true);
