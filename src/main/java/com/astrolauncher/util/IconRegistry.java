@@ -150,6 +150,9 @@ public final class IconRegistry {
             case INSTANCES:
                 // Stacked layers: separate setups piled up, each its own sheet.
                 return "M12 3 L21 8 L12 13 L3 8 Z M3 12.5 L12 17.5 L21 12.5 M3 16.8 L12 21.8 L21 16.8";
+            case ATLAS:
+                // Folded map: three panels with a centre crease line either side.
+                return "M9 4 L3 6 V20 L9 18 L15 20 L21 18 V4 L15 6 Z M9 4 V18 M15 6 V20";
             case MODS:
                 // Four blocks in a 2x2 grid — a nod at Minecraft's own building block,
                 // and visually distinct from the Settings glyph below (previously both
