@@ -679,6 +679,8 @@ public class MainWindow {
                 return playPage.build();
             case INSTANCES:
                 return new InstancesPage(appContext, this::navigateTo).build();
+            case ATLAS:
+                return new com.astrolauncher.ui.pages.AtlasPage(appContext).build();
             case MODS:
                 return new ModsPage(appContext).build();
             case SERVERS:
