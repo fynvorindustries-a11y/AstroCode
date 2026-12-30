@@ -1,0 +1,39 @@
+name: Diag Probe
+
+on:
+  push:
+    branches: [arena/ad66c9c3-astrocode]
+    paths: ['.github/workflows/diag-probe.yml']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  issues: write
+
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Probe login paths (wrong passwords only, no real credentials)
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          BASE="https://rzgojdzvscarhytixszk.supabase.co/functions/v1/store-api/api/v1"
+          probe() {
+            echo "=== $1 $2  body=$3" >> probe-out.txt
+            curl -sS -m 30 -w "\nHTTP %{http_code}\n" -X "$1" "$BASE$2" -H "Content-Type: application/json" ${3:+-d "$3"} >> probe-out.txt 2>&1
+            echo "" >> probe-out.txt
+          }
+          probe POST /auth/login '{"username":"ZealousSL","password":"definitely-wrong-1","deviceName":"probe"}'
+          probe POST /auth/login '{"email":"admin15@astro.lk","password":"definitely-wrong-1","deviceName":"probe"}'
+          probe POST /auth/login '{"username":"admin15","password":"definitely-wrong-1","deviceName":"probe"}'
+          probe POST /auth/forgot-password '{"email":"admin15@astro.lk"}'
+          probe POST /auth/forgot-password '{"email":"nobody-probe@example.com"}'
+          probe GET "/leaderboard?limit=3"
+          cat probe-out.txt
+          { echo "Temporary probe issue for run ${{ github.run_id }}. Close/delete after reading."
+            echo ""
+            echo '```'
+            cat probe-out.txt
+            echo '```'; } > issue-body.txt
+          gh issue create --title "Diag probe run ${{ github.run_id }}" --body-file issue-body.txt --repo "$GITHUB_REPOSITORY"
