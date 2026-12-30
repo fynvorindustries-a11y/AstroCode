@@ -478,6 +478,8 @@ public final class IncrementalUpdater {
                 staging.resolve("installed-manifest.json.sig").toString()));
         plan.put("healthFile", healthFile(dataDir).toString());
         plan.put("logFile", updaterDir().resolve("logs").resolve("update-" + m.version + ".log").toString());
+        plan.put("healthTimeoutSec", 120);
+        plan.put("exitGraceSec", 60);
         List<Map<String, Object>> files = new ArrayList<>();
         for (UpdateManifest.FileEntry f : p.needed) {
             Map<String, Object> e = new LinkedHashMap<>();

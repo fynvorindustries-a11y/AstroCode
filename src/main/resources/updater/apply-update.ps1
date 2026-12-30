@@ -169,13 +169,18 @@ try {
         Remove-Item -LiteralPath $backupDir -Recurse -Force
     }
 
-    # --- wait for the launcher to exit
-    $proc = Get-Process -Id ([int]$plan.pid) -ErrorAction SilentlyContinue
-    if ($proc) {
-        Write-Log 'waiting for launcher to exit'
-        if (-not $proc.WaitForExit(60000)) { throw 'launcher did not exit in time' }
+    # --- wait for the launcher to exit (poll: WaitForExit on a Get-Process object is
+    # unreliable on some systems and was a silent-failure suspect; polling never lies)
+    $waitDeadline = (Get-Date).AddSeconds(60)
+    $waitingLogged = $false
+    while ((Get-Date) -lt $waitDeadline) {
+        $proc = Get-Process -Id ([int]$plan.pid) -ErrorAction SilentlyContinue
+        if (-not $proc) { break }
+        if (-not $waitingLogged) { Write-Log 'waiting for launcher to exit'; $waitingLogged = $true }
+        Start-Sleep -Milliseconds 250
     }
-    if (Test-Path -LiteralPath $exe) { Wait-Unlocked $exe 30 }
+    if (Get-Process -Id ([int]$plan.pid) -ErrorAction SilentlyContinue) { throw 'launcher did not exit in time' }
+    if (Test-Path -LiteralPath $exe) { Wait-Unlocked $exe 60 }
 
     # --- verify staged files and disk space BEFORE touching anything
     $needBytes = [long]0
@@ -237,7 +242,7 @@ try {
     try { $newProc = Start-Launcher $exe $installDir } finally { Remove-Item Env:\ASTRO_UPDATE_HEALTH_FILE -ErrorAction SilentlyContinue; Remove-Item Env:\AVERO_UPDATE_HEALTH_FILE -ErrorAction SilentlyContinue }
 
     $timeout = [int](Get-Opt $plan 'healthTimeoutSec' 90)
-    $grace = [int](Get-Opt $plan 'exitGraceSec' 15)
+    $grace = [int](Get-Opt $plan 'exitGraceSec' 60)
     $deadline = (Get-Date).AddSeconds($timeout)
     $exitedAt = $null
     $healthy = $false
@@ -250,7 +255,7 @@ try {
                 throw "new launcher reported version $($h.version)"
             }
         }
-        if ($newProc.HasExited) {
+        if ($newProc -and $newProc.HasExited) {
             if ($null -eq $exitedAt) { $exitedAt = Get-Date }
             elseif (((Get-Date) - $exitedAt).TotalSeconds -gt $grace) { break }
         }
@@ -258,13 +263,16 @@ try {
     }
     if (-not $healthy) { throw 'the new launcher did not confirm a successful start' }
 
-    # --- commit
+    # --- commit (nothing here may fail the update after a healthy start: a good update
+    # must never be rolled back because a record-keeping copy hiccuped)
     $journal.state = 'committed'
-    Save-Json $journal $journalPath
-    foreach ($r in @($plan.recordFiles)) {
-        if ($r) { Copy-Item -LiteralPath $r -Destination (Join-Path $updaterDir ([IO.Path]::GetFileName($r))) -Force }
-    }
-    Save-Json ([pscustomobject]@{ status = 'updated'; version = $plan.version; previousVersion = $plan.previousVersion; time = (Get-Date).ToString('o') }) (Join-Path $updaterDir 'last-update.json')
+    try { Save-Json $journal $journalPath } catch { Write-Log ("journal commit write failed (continuing): " + $_.Exception.Message) }
+    try {
+        foreach ($r in @($plan.recordFiles)) {
+            if ($r) { Copy-Item -LiteralPath $r -Destination (Join-Path $updaterDir ([IO.Path]::GetFileName($r))) -Force }
+        }
+    } catch { Write-Log ("record file copy failed (continuing): " + $_.Exception.Message) }
+    try { Save-Json ([pscustomobject]@{ status = 'updated'; version = $plan.version; previousVersion = $plan.previousVersion; time = (Get-Date).ToString('o') }) (Join-Path $updaterDir 'last-update.json') } catch { Write-Log ("last-update write failed (continuing): " + $_.Exception.Message) }
     Remove-Item -LiteralPath $backupDir -Recurse -Force -ErrorAction SilentlyContinue
     Remove-Item -LiteralPath (Split-Path -Parent $stagingDir) -Recurse -Force -ErrorAction SilentlyContinue
     Write-Log 'update committed'

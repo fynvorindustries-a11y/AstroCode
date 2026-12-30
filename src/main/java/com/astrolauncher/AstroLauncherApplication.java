@@ -110,6 +110,20 @@ public class AstroLauncherApplication extends Application {
         AppLogger.get().info(TAG, "Main window shown");
         // If the update helper just relaunched us, tell it we came up fine (it rolls back otherwise).
         com.astrolauncher.update.incremental.StartupHealth.signalIfRequested();
+        // If the update helper ran before this launch, its outcome is recorded in
+        // updater/last-update.json — surface it in the main log (once) so a failed
+        // restart is diagnosable instead of silent. The file is consumed here.
+        try {
+            java.nio.file.Path lastUpdate = com.astrolauncher.util.PathResolver.launcherDataDir()
+                    .resolve("updater").resolve("last-update.json");
+            if (java.nio.file.Files.isRegularFile(lastUpdate)) {
+                String body = java.nio.file.Files.readString(lastUpdate);
+                AppLogger.get().info(TAG, "Last update helper outcome: " + body.replaceAll("\\s+", " ").trim());
+                java.nio.file.Files.deleteIfExists(lastUpdate);
+            }
+        } catch (Exception ignored) {
+            // diagnostics only; never block startup over this
+        }
 
         if (settings.checkForUpdatesOnStartup) {
             // Deferred rather than checked in init(): this is a network call, and startup
