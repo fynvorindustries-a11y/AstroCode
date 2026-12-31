@@ -525,7 +525,52 @@ public class SettingsPage {
         grid.add(pinSidebar, 0, 2); grid.add(pinHint, 0, 3);
         grid.add(discord, 0, 4); grid.add(discordHint, 0, 5);
         section.getChildren().add(grid);
+
+        Label themeHeading = new Label("Home background");
+        themeHeading.setStyle("-fx-font-size: 15px; -fx-font-weight: bold; -fx-text-fill: #f3efff;");
+        Label themeHint = new Label("Pick the artwork behind the big Launch button on Home. "
+                + "New packs arrive with launcher updates \u2014 and the accent colours follow your pick.");
+        themeHint.getStyleClass().add("play-card-hint");
+        themeHint.setWrapText(true);
+        section.getChildren().addAll(themeHeading, themeHint, buildHomeThemeTiles());
         return section;
+    }
+
+    /** Home theme picker tiles: click a preview to wear it (saved immediately). */
+    private javafx.scene.layout.FlowPane buildHomeThemeTiles() {
+        javafx.scene.layout.FlowPane flow = new javafx.scene.layout.FlowPane();
+        flow.setHgap(12);
+        flow.setVgap(12);
+        com.astrolauncher.ui.HomeThemes.Pack chosen = com.astrolauncher.ui.HomeThemes.selected(settings);
+        for (com.astrolauncher.ui.HomeThemes.Pack pack : com.astrolauncher.ui.HomeThemes.PACKS) {
+            javafx.scene.image.ImageView iv = new javafx.scene.image.ImageView();
+            try (java.io.InputStream in = getClass().getResourceAsStream(pack.image())) {
+                if (in != null) iv.setImage(new javafx.scene.image.Image(in));
+            } catch (Exception ignored) { }
+            iv.setFitWidth(168);
+            iv.setFitHeight(94);
+            iv.setPreserveRatio(false);
+            iv.setSmooth(true);
+            Label name = new Label(pack.name());
+            name.setStyle("-fx-font-size: 12px; -fx-text-fill: #d5cfe4;");
+            VBox tile = new VBox(6, iv, name);
+            boolean selected = pack.id().equals(chosen.id());
+            tile.setStyle("-fx-padding: 6; -fx-background-radius: 12; -fx-background-color: "
+                    + (selected ? "rgba(139,92,246,0.25)" : "rgba(255,255,255,0.04)")
+                    + "; -fx-border-color: " + (selected ? pack.accent() : "transparent")
+                    + "; -fx-border-width: 2; -fx-border-radius: 12;");
+            tile.setCursor(javafx.scene.Cursor.HAND);
+            tile.setOnMouseClicked(e -> {
+                settings.homeTheme = pack.id();
+                persist();
+                if (flow.getParent() instanceof javafx.scene.layout.Pane parent) {
+                    int idx = parent.getChildren().indexOf(flow);
+                    if (idx >= 0) parent.getChildren().set(idx, buildHomeThemeTiles());
+                }
+            });
+            flow.getChildren().add(tile);
+        }
+        return flow;
     }
 
     // ─── Advanced section ───────────────────────────────────────────────────
@@ -656,6 +701,7 @@ public class SettingsPage {
         to.useCache = from.useCache;
         to.useMirrorFallback = from.useMirrorFallback;
         to.theme = from.theme;
+        to.homeTheme = from.homeTheme;
         to.animationsEnabled = from.animationsEnabled;
         to.compactMode = from.compactMode;
         to.lowEndMode = from.lowEndMode;
