@@ -30,6 +30,7 @@ public class LauncherSettings {
 
     // Appearance
     public String theme = "DARK";
+    public String homeTheme; // Home hero theme pack id (ui.HomeThemes); null = default pack
     public boolean animationsEnabled = true;
     public boolean compactMode = false;
     /** Keep the sidebar expanded (pushing the page) instead of a hover-to-open icon rail. */
