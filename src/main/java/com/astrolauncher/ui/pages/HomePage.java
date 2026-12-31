@@ -142,13 +142,10 @@ public class HomePage {
         statsModsLabel = null;
 
         StackPane hero = buildHero();
-        Node stats = buildStatsRail();
-        HBox heroRow = new HBox(16, hero, stats);
-        heroRow.setFillHeight(true);
-        HBox.setHgrow(hero, Priority.ALWAYS);
+        hero.setMinWidth(1);
         intro.add(hero);
 
-        HBox quickRow = buildQuickRow();
+        VBox quickRow = buildQuickRow();
 
         Region continueCard = (Region) buildContinueCard();
         Region rankCard = (Region) buildRankProgressCard();
@@ -174,8 +171,7 @@ public class HomePage {
 
         Node community = buildCommunity();
 
-        VBox sections = new VBox(16, heroRow, quickRow, midRow, bottomRow, community);
-        heroRow.setMinWidth(1);
+        VBox sections = new VBox(16, hero, quickRow, midRow, bottomRow, community);
         quickRow.setMinWidth(1);
         midRow.setMinWidth(1);
         bottomRow.setMinWidth(1);
@@ -211,9 +207,10 @@ public class HomePage {
                         new Stop(0.44, fade(page, 0.74)), new Stop(0.66, fade(page, 0.16)), new Stop(1.00, fade(page, 0)))));
 
         // A soft violet glow that follows the pointer across the artwork.
+        String glowHex = com.astrolauncher.ui.HomeThemes.selected(settings).accent();
         javafx.scene.shape.Circle glow = new javafx.scene.shape.Circle(150);
         glow.setFill(new javafx.scene.paint.RadialGradient(0, 0, 0.5, 0.5, 0.5, true, CycleMethod.NO_CYCLE,
-                new Stop(0, fade(Color.web("#8b5cf6"), 0.28)), new Stop(1, fade(Color.web("#8b5cf6"), 0))));
+                new Stop(0, fade(Color.web(glowHex), 0.28)), new Stop(1, fade(Color.web(glowHex), 0))));
         glow.setMouseTransparent(true);
         glow.setManaged(false);
         glow.setOpacity(0);
@@ -283,22 +280,23 @@ public class HomePage {
         HBox welcomeRow = new HBox(welcome);
         welcomeRow.setAlignment(Pos.CENTER_LEFT);
 
-        Label a = new Label("Astro");
-        Label b = new Label("Launcher");
+        Label a = new Label("Play Minecraft,");
+        Label b = new Label("your way.");
         a.getStyleClass().add("home-title");
         b.getStyleClass().add("home-title");
+        com.astrolauncher.ui.HomeThemes.Pack pack = com.astrolauncher.ui.HomeThemes.selected(settings);
         b.setTextFill(new LinearGradient(0, 0, 1, 0, true, CycleMethod.NO_CYCLE,
-                new Stop(0.0, Color.web("#a06bff")), new Stop(1.0, Color.web("#e05cf0"))));
-        HBox title = new HBox(12, a, b);
-        title.getTransforms().add(new javafx.scene.transform.Shear(-0.14, 0, 0, 60));
+                new Stop(0.0, Color.web(pack.accent())), new Stop(1.0, Color.web(pack.accent2()))));
+        VBox title = new VBox(0, a, b);
         title.setMaxWidth(Region.USE_PREF_SIZE);
-        title.setAccessibleText("Astro Launcher");
+        title.setAccessibleText("Play Minecraft, your way.");
 
-        Label sub = new Label("Your ultimate Minecraft launcher, with more power than ever.");
+        Label sub = new Label("Fast. Modern. Packed with features.");
         sub.getStyleClass().add("home-hero-sub");
 
         HBox actions = buildHeroActions(active);
         VBox.setMargin(actions, new Insets(16, 0, 0, 0));
+        VBox.setMargin(title, new Insets(14, 0, 0, 2));
         VBox.setMargin(sub, new Insets(10, 0, 0, 2));
 
         VBox left = new VBox(0, welcomeRow, title, sub, actions);
@@ -321,14 +319,7 @@ public class HomePage {
         } else if (active == null) {
             row.getChildren().add(launchButton("Sign in to play", false, () -> navigator.accept(NavPage.ACCOUNTS)));
         } else {
-            row.getChildren().add(launchButton("Play Minecraft", true, playNow));
-            Button chev = new Button();
-            chev.getStyleClass().add("home-launch-chevron");
-            chev.setGraphic(iconNode(com.astrolauncher.util.IconRegistry.chevronDown(), 20));
-            chev.setOnAction(e -> navigator.accept(NavPage.PLAY));
-            chev.setCursor(javafx.scene.Cursor.HAND);
-            chev.setAccessibleText("Choose a different version");
-            row.getChildren().add(chev);
+            row.getChildren().add(launchButton("Launch Minecraft  \u2192", true, playNow));
         }
         row.getChildren().add(lastPlayedCard());
         return row;
@@ -341,6 +332,10 @@ public class HomePage {
         if (withIcon) {
             btn.setGraphic(icon("M7 4 L19 12 L7 20 Z", "home-launch-icon"));
             btn.setGraphicTextGap(10);
+        }
+        if (withIcon) {
+            com.astrolauncher.ui.HomeThemes.Pack pack = com.astrolauncher.ui.HomeThemes.selected(settings);
+            btn.setStyle("-fx-background-color: linear-gradient(to right, " + pack.accent() + ", " + pack.accent2() + ");");
         }
         btn.setCursor(javafx.scene.Cursor.HAND);
         btn.setOnAction(e -> action.run());
@@ -405,13 +400,17 @@ public class HomePage {
     // ─────────────────────────────────────────────────────────────────
 
     /** Minecraft, your server, your mods and the Store. Each card opens its page. */
-    private HBox buildQuickRow() {
+    private VBox buildQuickRow() {
+        Label headLabel = new Label("Quick Access");
+        headLabel.getStyleClass().add("home-quick-heading");
+        HBox head = new HBox(8, iconNode(com.astrolauncher.util.IconRegistry.star(), 18), headLabel);
+        head.setAlignment(Pos.CENTER_LEFT);
         HBox row = new HBox(16);
         // Equal widths bound to the row. setPrefWidth(0)/setMinWidth(0) are ignored by Region
         // (only values > 0 count), and the artwork ImageViews report their full image width as
         // pref/min before layout - distributing by those lets one card swallow its neighbours.
         DoubleBinding w = row.widthProperty().subtract(48).divide(4);
-        for (Card c : new Card[] { versionCard(), serverQuickCard(), modsCard(), storeCard() }) {
+        for (Card c : new Card[] { modsCard(), themesCard(), serverQuickCard(), storeCard() }) {
             c.minWidthProperty().bind(w);
             c.prefWidthProperty().bind(w);
             c.maxWidthProperty().bind(w);
@@ -419,7 +418,20 @@ public class HomePage {
             intro.add(c);
         }
         row.setFillHeight(true);
-        return row;
+        VBox section = new VBox(10, head, row);
+        section.setMinWidth(1);
+        return section;
+    }
+
+    /** Themes quick card: opens Settings, where the Home background picker lives. */
+    private Card themesCard() {
+        Label title = new Label("Themes");
+        Label hint = new Label("Make it yours \u2014 pick a Home background.");
+        Node art = iconNode(com.astrolauncher.util.IconRegistry.imageGlyph(), 84);
+        art.getStyleClass().add("home-quick-bigicon");
+        QuickCard q = quickCard(null, art, null, "idle", title, hint, "Browse  \u2192",
+                () -> navigator.accept(NavPage.SETTINGS));
+        return q.card;
     }
 
     /** What a version id means to a player: "Minecraft 1.21.4" plus the mod loader, when there is one. */
@@ -1886,7 +1898,11 @@ public class HomePage {
      * text. It breathes very slowly and leans a few pixels away from the pointer. Swap the file to change it.
      */
     private Node buildHeroPhoto(StackPane hero) {
-        Image image = loadClasspathImage("/images/hero-background.jpg");
+        com.astrolauncher.ui.HomeThemes.Pack pack = com.astrolauncher.ui.HomeThemes.selected(settings);
+        Image image = loadClasspathImage(pack.image());
+        if (image == null || image.getWidth() <= 0 || image.getHeight() <= 0) {
+            image = loadClasspathImage("/images/hero-background.jpg");
+        }
         if (image == null || image.getWidth() <= 0 || image.getHeight() <= 0) return null;
         double imgW = image.getWidth(), imgH = image.getHeight();
 
@@ -1894,14 +1910,14 @@ public class HomePage {
         view.setSmooth(true);
         view.setPreserveRatio(false);
         DoubleBinding scale = Bindings.createDoubleBinding(
-                () -> Math.max(Math.max(hero.getWidth(), 1) * PHOTO_SHARE / imgW, (hero.getHeight() + 24) / imgH), hero.widthProperty(), hero.heightProperty());
+                () -> Math.max(Math.max(hero.getWidth(), 1) / imgW, Math.max(hero.getHeight(), 1) / imgH), hero.widthProperty(), hero.heightProperty());
         view.fitWidthProperty().bind(scale.multiply(imgW));
         view.fitHeightProperty().bind(scale.multiply(imgH));
 
         Group lean = new Group(view);           // pointer parallax lives on the wrapper, the breathing on the image
         lean.setManaged(false);
         lean.setMouseTransparent(true);
-        lean.layoutXProperty().bind(hero.widthProperty().subtract(view.fitWidthProperty()));
+        lean.layoutXProperty().bind(hero.widthProperty().subtract(view.fitWidthProperty()).divide(2));
 
         // When the picture is taller than the hero, crop so the characters' faces stay in view.
         lean.layoutYProperty().bind(hero.heightProperty().subtract(view.fitHeightProperty()).multiply(0.42));

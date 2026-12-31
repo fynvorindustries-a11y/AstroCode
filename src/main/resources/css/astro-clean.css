@@ -672,6 +672,7 @@
     -fx-background-radius: 18;
     -fx-effect: dropshadow(gaussian, rgba(0,0,0,0.38), 22, 0.2, 0, 8);
 }
+.home-quick-heading { -fx-font-family: "Montserrat"; -fx-font-size: 17px; -fx-font-weight: bold; -fx-text-fill: #f3efff; }
 .home-welcome-pill {
     -fx-background-color: rgba(124,77,255,0.30);
     -fx-background-radius: 999;
