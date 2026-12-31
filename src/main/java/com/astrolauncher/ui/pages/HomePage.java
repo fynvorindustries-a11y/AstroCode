@@ -145,7 +145,7 @@ public class HomePage {
         hero.setMinWidth(1);
         intro.add(hero);
 
-        Node quickRow = buildQuickRow();
+        VBox quickRow = buildQuickRow();
 
         Region continueCard = (Region) buildContinueCard();
         Region rankCard = (Region) buildRankProgressCard();
