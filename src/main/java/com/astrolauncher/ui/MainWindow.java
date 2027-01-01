@@ -228,8 +228,10 @@ public class MainWindow {
         javafx.scene.layout.HBox titleBar = buildTitleBar();
         titleBar.setMinHeight(36);
         titleBar.setMaxHeight(36);
+        titleBar.setPickOnBounds(true);
         VBox frame = new VBox(titleBar, shell);
         VBox.setVgrow(shell, Priority.ALWAYS);
+        frame.setPickOnBounds(true); // background-less containers are skipped by picking
         // Page content is designed to overflow and scroll on short windows (the hero's
         // min-height alone exceeds a 720px window), so the shell must be allowed to shrink
         // below its content minimum -- as scene root it was resized forcibly, but a VBox
@@ -849,14 +851,12 @@ public class MainWindow {
         boolean corner = (left || right) && (top || bottom);
         double grip = corner ? 12 : 6;
         if (corner) {
-            r.setPrefWidth(grip);
-            r.setPrefHeight(grip);
+            r.setMaxWidth(grip);
+            r.setMaxHeight(grip);
         } else if (top || bottom) {
-            r.prefWidthProperty().bind(root.widthProperty());
-            r.setPrefHeight(grip);
+            r.setMaxHeight(grip);
         } else {
-            r.setPrefWidth(grip);
-            r.prefHeightProperty().bind(root.heightProperty());
+            r.setMaxWidth(grip);
         }
         StackPane.setAlignment(r, top ? (left ? Pos.TOP_LEFT : right ? Pos.TOP_RIGHT : Pos.TOP_CENTER)
                 : bottom ? (left ? Pos.BOTTOM_LEFT : right ? Pos.BOTTOM_RIGHT : Pos.BOTTOM_CENTER)
