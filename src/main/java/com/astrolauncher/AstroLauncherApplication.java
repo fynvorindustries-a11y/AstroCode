@@ -118,8 +118,18 @@ public class AstroLauncherApplication extends Application {
                     .resolve("updater").resolve("last-update.json");
             if (java.nio.file.Files.isRegularFile(lastUpdate)) {
                 String body = java.nio.file.Files.readString(lastUpdate);
-                AppLogger.get().info(TAG, "Last update helper outcome: " + body.replaceAll("\\s+", " ").trim());
-                java.nio.file.Files.deleteIfExists(lastUpdate);
+                String outcomeStatus = "";
+                try {
+                    outcomeStatus = com.google.gson.JsonParser.parseString(body).getAsJsonObject().get("status").getAsString();
+                } catch (Exception ignored) { }
+                if ("updated".equals(outcomeStatus)) {
+                    AppLogger.get().info(TAG, "Last update helper outcome: " + body.replaceAll("\\s+", " ").trim());
+                    java.nio.file.Files.deleteIfExists(lastUpdate);
+                } else {
+                    // Kept on purpose: the update bar shows the failure and its reason, and the
+                    // next helper run overwrites it. Deleting here made failures invisible again.
+                    AppLogger.get().warn(TAG, "Previous update attempt did not finish (status=" + outcomeStatus + "): " + body.replaceAll("\\s+", " ").trim());
+                }
             }
         } catch (Exception ignored) {
             // diagnostics only; never block startup over this

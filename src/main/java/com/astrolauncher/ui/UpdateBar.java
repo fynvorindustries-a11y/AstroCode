@@ -305,7 +305,7 @@ public final class UpdateBar extends HBox {
                         status.setVisible(false);
                         stagedPlan = plan;
                         iconTile.getChildren().setAll(IconRegistry.restart());
-                        summary.setText("Downloaded and verified \u2014 restart to update to " + i.displayName);
+                        summary.setText("Downloaded and verified \u2014 restart to update to " + i.displayName + lastUpdateFailureNote());
                         summary.setVisible(true);
                         action.setText("Restart now");
                         action.setDisable(false);
@@ -353,6 +353,22 @@ public final class UpdateBar extends HBox {
     }
 
     /** "Restart now": the changed files are already downloaded and verified; hand over to the helper. */
+    /** Why the previous helper attempt failed (from updater/last-update.json), or "" when it succeeded/never ran. */
+    private String lastUpdateFailureNote() {
+        try {
+            java.nio.file.Path f = PathResolver.launcherDataDir().resolve("updater").resolve("last-update.json");
+            if (!java.nio.file.Files.isRegularFile(f)) return "";
+            com.google.gson.JsonObject o = com.google.gson.JsonParser.parseString(java.nio.file.Files.readString(f)).getAsJsonObject();
+            String status = o.has("status") && !o.get("status").isJsonNull() ? o.get("status").getAsString() : "";
+            if (status.isEmpty() || status.equals("updated")) return "";
+            String err = o.has("error") && !o.get("error").isJsonNull() ? o.get("error").getAsString() : "";
+            if (err.length() > 110) err = err.substring(0, 110) + "\u2026";
+            return "  \u2022  Last attempt failed (" + status + (err.isBlank() ? "" : ": " + err) + ") \u2014 Restart now tries again.";
+        } catch (Exception e) {
+            return "";
+        }
+    }
+
     private void applyStaged() {
         final java.nio.file.Path plan = stagedPlan;
         if (plan == null) return;
