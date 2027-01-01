@@ -703,7 +703,15 @@ public final class LabsPage {
             // A background that came from the server catalog: load it over the network, in the
             // background, like every other remote image in the app (e.g. CapePreview).
             try {
-                javafx.scene.image.Image loaded = new javafx.scene.image.Image(t.previewUrl(), w * 2, h * 2, true, true, true);
+                // Cached like the local art: the picker rebuilds every tile on each click, and
+                // re-downloading every remote preview each time caused flicker and network churn.
+                String key = "url:" + t.previewUrl() + "@" + w + "x" + h;
+                javafx.scene.image.Image loaded = THEME_IMAGES.get(key);
+                if (loaded == null) {
+                    loaded = new javafx.scene.image.Image(t.previewUrl(), w * 2, h * 2, true, true, true);
+                    if (THEME_IMAGES.size() > 32) THEME_IMAGES.clear();
+                    THEME_IMAGES.put(key, loaded);
+                }
                 img = loaded;
             } catch (Exception ignored) { }
         }
