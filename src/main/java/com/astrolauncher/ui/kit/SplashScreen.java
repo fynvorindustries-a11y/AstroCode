@@ -663,11 +663,3 @@ public final class SplashScreen extends StackPane {
         out.play();
     }
 }
-PS[tipIndex]);
-            FadeTransition in = new FadeTransition(Duration.millis(220), tipText);
-            in.setToValue(1);
-            in.play();
-        });
-        out.play();
-    }
-}
