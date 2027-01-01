@@ -1,0 +1,3 @@
+username,email,premium,disabled,is_admin,granted_ap,minecraft_username,cape_equipped,entitlements,created_at,last_login_at
+ZealousSL,zealoussl@example.com,true,false,true,1500,ZealousSL,storm,storm;frostfire,2025-01-15T10:30:00Z,2026-12-20T18:00:00Z
+ExamplePlayer,player@example.com,false,false,false,0,ExamplePlayer,,shadow,2026-06-01T12:00:00Z,2026-12-01T09:15:00Z
