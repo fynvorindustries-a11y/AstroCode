@@ -88,7 +88,7 @@ public class MainWindow {
     private final StackPane sidebarFooter = new StackPane();
 
     // Custom window frame (undecorated stage): title bar buttons + edge resize handles.
-    private javafx.scene.layout.Pane resizeOverlay;
+    private final java.util.List<javafx.scene.layout.Region> resizeHandles = new java.util.ArrayList<>();
     private javafx.scene.control.Button titleMaxButton;
     private boolean customMaximized;
     private double[] restoreBounds; // x, y, w, h to return to when un-maximizing
@@ -223,17 +223,21 @@ public class MainWindow {
 
         // Themed custom window frame around the shell: title bar on top, invisible
         // resize grips around the edges (both built further below).
-        this.resizeOverlay = buildResizeOverlay();
         // A VBox (not BorderPane.setTop) with the bar's height pinned by min/max: the
-        // BorderPane top collapsed to 0px in practice, leaving no title bar at all.
+        // BorderPane top collapsed in practice, leaving no title bar at all.
         javafx.scene.layout.HBox titleBar = buildTitleBar();
         titleBar.setMinHeight(36);
         titleBar.setMaxHeight(36);
         VBox frame = new VBox(titleBar, shell);
         VBox.setVgrow(shell, Priority.ALWAYS);
-        StackPane root = new StackPane(frame, resizeOverlay);
+        // Page content is designed to overflow and scroll on short windows (the hero's
+        // min-height alone exceeds a 720px window), so the shell must be allowed to shrink
+        // below its content minimum -- as scene root it was resized forcibly, but a VBox
+        // honours min-height and laid it out 825px tall in a 720px window (measured).
+        shell.setMinHeight(0);
+        StackPane root = new StackPane(frame);
         root.getStyleClass().add("window-frame");
-        StackPane.setAlignment(resizeOverlay, Pos.TOP_LEFT);
+        buildResizeHandles(root);
 
         Scene scene = new Scene(root, 1280, 720);
         // Belt-and-suspenders against the Scene's own default WHITE fill showing through at the edges.
@@ -269,7 +273,8 @@ public class MainWindow {
             javafx.application.Platform.runLater(() -> AppLogger.get().info(TAG,
                     "Frame check: scene=" + scene.getWidth() + "x" + scene.getHeight()
                     + " titleBarH=" + titleBar.getHeight() + " shellH=" + shell.getHeight()
-                    + " overlay=" + resizeOverlay.getWidth() + "x" + resizeOverlay.getHeight()));
+                    + " win=" + stage.getX() + "," + stage.getY()
+                    + " shellMin=" + shell.getMinHeight() + " shellPref=" + shell.prefHeight(-1)));
         });
 
         return scene;
@@ -817,43 +822,45 @@ public class MainWindow {
             stage.setHeight(vb.getHeight());
         }
         if (titleMaxButton != null) titleMaxButton.setGraphic(customMaximized ? restoreGlyph() : maxGlyph());
-        if (resizeOverlay != null) resizeOverlay.setMouseTransparent(customMaximized);
+        for (javafx.scene.layout.Region h : resizeHandles) h.setMouseTransparent(customMaximized);
     }
 
     /** Invisible 6px grips on every edge (12px corners) so the window stays resizable. */
-    private javafx.scene.layout.Pane buildResizeOverlay() {
-        javafx.scene.layout.Pane overlay = new javafx.scene.layout.Pane();
-        overlay.getChildren().addAll(
-                resizeHandle(overlay, javafx.scene.Cursor.N_RESIZE, false, false, true, false),
-                resizeHandle(overlay, javafx.scene.Cursor.S_RESIZE, false, false, false, true),
-                resizeHandle(overlay, javafx.scene.Cursor.W_RESIZE, true, false, false, false),
-                resizeHandle(overlay, javafx.scene.Cursor.E_RESIZE, false, true, false, false),
-                resizeHandle(overlay, javafx.scene.Cursor.NW_RESIZE, true, false, true, false),
-                resizeHandle(overlay, javafx.scene.Cursor.NE_RESIZE, false, true, true, false),
-                resizeHandle(overlay, javafx.scene.Cursor.SW_RESIZE, true, false, false, true),
-                resizeHandle(overlay, javafx.scene.Cursor.SE_RESIZE, false, true, false, true));
-        return overlay;
+    private void buildResizeHandles(StackPane root) {
+        // Grips are direct children of the root StackPane (no intermediary Pane to
+        // misunderstand sizes or swallow events), aligned/sized against the root itself.
+        root.getChildren().addAll(
+                resizeHandle(root, javafx.scene.Cursor.N_RESIZE, false, false, true, false),
+                resizeHandle(root, javafx.scene.Cursor.S_RESIZE, false, false, false, true),
+                resizeHandle(root, javafx.scene.Cursor.W_RESIZE, true, false, false, false),
+                resizeHandle(root, javafx.scene.Cursor.E_RESIZE, false, true, false, false),
+                resizeHandle(root, javafx.scene.Cursor.NW_RESIZE, true, false, true, false),
+                resizeHandle(root, javafx.scene.Cursor.NE_RESIZE, false, true, true, false),
+                resizeHandle(root, javafx.scene.Cursor.SW_RESIZE, true, false, false, true),
+                resizeHandle(root, javafx.scene.Cursor.SE_RESIZE, false, true, false, true));
     }
 
-    private javafx.scene.layout.Region resizeHandle(javafx.scene.layout.Pane overlay, javafx.scene.Cursor cursor,
+    private javafx.scene.layout.Region resizeHandle(StackPane root, javafx.scene.Cursor cursor,
                                                     boolean left, boolean right, boolean top, boolean bottom) {
         javafx.scene.layout.Region r = new javafx.scene.layout.Region();
         r.getStyleClass().add("win-resize-handle");
         r.setCursor(cursor);
+        resizeHandles.add(r);
         boolean corner = (left || right) && (top || bottom);
         double grip = corner ? 12 : 6;
         if (corner) {
             r.setPrefWidth(grip);
             r.setPrefHeight(grip);
         } else if (top || bottom) {
-            r.prefWidthProperty().bind(overlay.widthProperty());
+            r.prefWidthProperty().bind(root.widthProperty());
             r.setPrefHeight(grip);
         } else {
             r.setPrefWidth(grip);
-            r.prefHeightProperty().bind(overlay.heightProperty());
+            r.prefHeightProperty().bind(root.heightProperty());
         }
-        if (right) r.layoutXProperty().bind(overlay.widthProperty().subtract(grip));
-        if (bottom) r.layoutYProperty().bind(overlay.heightProperty().subtract(grip));
+        StackPane.setAlignment(r, top ? (left ? Pos.TOP_LEFT : right ? Pos.TOP_RIGHT : Pos.TOP_CENTER)
+                : bottom ? (left ? Pos.BOTTOM_LEFT : right ? Pos.BOTTOM_RIGHT : Pos.BOTTOM_CENTER)
+                : left ? Pos.CENTER_LEFT : Pos.CENTER_RIGHT);
 
         // Screen coordinates: scene coordinates shift while a left/top edge drag moves the
         // window itself, which would under-measure the pointer travel.
