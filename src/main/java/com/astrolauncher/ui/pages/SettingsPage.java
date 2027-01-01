@@ -563,6 +563,7 @@ public class SettingsPage {
             tile.setOnMouseClicked(e -> {
                 settings.homeTheme = pack.id();
                 persist();
+                com.astrolauncher.ui.ThemeAccents.apply(tile.getScene(), pack);
                 if (flow.getParent() instanceof javafx.scene.layout.Pane parent) {
                     int idx = parent.getChildren().indexOf(flow);
                     if (idx >= 0) parent.getChildren().set(idx, buildHomeThemeTiles());
