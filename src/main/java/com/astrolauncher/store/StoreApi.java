@@ -491,6 +491,9 @@ public class StoreApi {
     public AstroSession refreshBlocking() {
         refreshLock.lock();
         try {
+            // Another thread may have rotated while we waited for the lock: don't rotate twice.
+            AstroSession already = sessionStore != null ? sessionStore.current() : null;
+            if (already != null && already.accessValid()) return already;
             if (isDemo()) return refreshLocked();
             // Cross-process: another launcher window may be rotating the same single-use token right now.
             try (com.astrolauncher.util.ProcessLock ignored = com.astrolauncher.util.ProcessLock.acquire(
@@ -1316,8 +1319,14 @@ public class StoreApi {
         return w;
     }
 
-    /** Ensures the in-memory access token is fresh, refreshing (rotating) if needed. */
-    private synchronized AstroSession ensureFreshAccess() {
+    /**
+     * Ensures the in-memory access token is fresh, refreshing (rotating) if needed.
+     * Deliberately NOT synchronized: refreshing does network I/O, and holding this
+     * object's monitor across it queues every other caller (including the UI thread)
+     * behind a slow server for the whole round-trip. refreshBlocking() serializes the
+     * actual rotation on refreshLock and re-checks validity once inside it.
+     */
+    private AstroSession ensureFreshAccess() {
         AstroSession s = sessionStore != null ? sessionStore.current() : null;
         if (s == null || !s.hasRefresh()) throw new StoreException("Sign in to your Astro account first.", "TOKEN_REVOKED");
         if (!s.accessValid()) return refreshBlocking();
