@@ -1,25 +1,25 @@
 /* ============================================================================
    ASTRO — splash.css
-   Styling for SplashScreen.java: the split-screen boot splash (dark brand panel left,
-   key-art panel right with a diagonal edge, character bursting over it, segmented
-   loading bar). Kept in its own sheet because it is one full-bleed moment and not part
-   of the app's everyday design system. Violet / lilac / mint to match the Astro theme.
+   Styling for SplashScreen.java: the split-screen boot splash (light lavender brand
+   panel left with orbit ring and runway guide lines, violet key-art panel right with
+   a diagonal edge, segmented loading bar). Kept in its own sheet because it is one
+   full-bleed moment and not part of the app's everyday design system.
    JavaFX CSS has no angle gradients — use "to right" / "to bottom" (StylesheetSanityTest).
    ============================================================================ */
 
 .splash-root { -fx-background-color: transparent; }
 
-/* Deep-violet brand panel; the art panel covers the right side. */
+/* Light lavender brand panel; the art panel covers the right side. */
 .splash-backdrop {
     -fx-background-color: linear-gradient(to right,
-        #05021a 0%, #0a0630 34%, #150a3e 50%, #0a0524 72%, #07031c 100%);
+        #f7f3fd 0%, #f1eafa 42%, #e9defa 58%, #dfcffb 100%);
 }
 
-/* Softens the art panel's left edge and grounds its bottom. */
+/* Blends the art panel's left edge into the light panel; grounds the art's bottom. */
 .splash-art-shade {
     -fx-fill:
-        linear-gradient(to bottom, rgba(5,2,20,0.35) 0%, rgba(5,2,20,0) 26%, rgba(5,2,20,0) 66%, rgba(5,2,20,0.55) 100%),
-        linear-gradient(to right, rgba(8,4,28,0.72) 0%, rgba(8,4,28,0.25) 30%, rgba(8,4,28,0) 52%);
+        linear-gradient(to bottom, rgba(20,8,50,0) 55%, rgba(20,8,50,0.28) 100%),
+        linear-gradient(to right, rgba(243,239,252,0.88) 0%, rgba(243,239,252,0.38) 34%, rgba(243,239,252,0) 62%);
 }
 
 /* Diagonal light band that sweeps across the art. */
@@ -28,50 +28,56 @@
 }
 
 /* The torn diagonal edge of the art panel. */
-.splash-edge       { -fx-stroke: rgba(210,196,255,0.90); -fx-stroke-width: 2; }
-.splash-edge-faint { -fx-stroke: rgba(167,139,250,0.35); -fx-stroke-width: 1; }
+.splash-edge       { -fx-stroke: rgba(109,40,217,0.85); -fx-stroke-width: 2; }
+.splash-edge-faint { -fx-stroke: rgba(124,58,237,0.35); -fx-stroke-width: 1; }
 
-/* Thin technical decoration on the dark panel. */
-.splash-decor       { -fx-stroke: rgba(196,181,253,0.55); }
-.splash-decor-faint { -fx-stroke: rgba(167,139,250,0.35); }
-.splash-diamond     { -fx-fill: #a78bfa; -fx-effect: dropshadow(gaussian, rgba(167,139,250,0.8), 6, 0.35, 0, 0); }
-.splash-corner-sq   { -fx-fill: rgba(210,196,255,0.75); }
+/* Technical decoration on the light panel. */
+.splash-decor       { -fx-stroke: rgba(109,40,217,0.55); }
+.splash-decor-faint { -fx-stroke: rgba(124,58,237,0.35); }
+.splash-diamond     { -fx-fill: #7c3aed; -fx-effect: dropshadow(gaussian, rgba(124,58,237,0.45), 6, 0.35, 0, 0); }
+.splash-corner-sq   { -fx-fill: rgba(76,29,149,0.65); }
 .splash-micro {
     -fx-font-family: "Montserrat", "Segoe UI", sans-serif;
     -fx-font-weight: bold;
     -fx-font-size: 9px;
-    -fx-fill: rgba(210,196,255,0.50);
+    -fx-fill: rgba(76,29,149,0.55);
 }
 
-/* Character glow + cutout. */
-.splash-character-glow {
-    -fx-fill: radial-gradient(center 50% 50%, radius 50%, rgba(167,110,255,0.55) 0%, rgba(110,60,220,0.20) 55%, rgba(0,0,0,0) 80%);
+/* Runway trapezoids + stripes. */
+.splash-runway {
+    -fx-fill: rgba(124,58,237,0.05);
+    -fx-stroke: rgba(109,40,217,0.28);
+    -fx-stroke-width: 1.2;
 }
-.splash-character { -fx-effect: dropshadow(gaussian, rgba(139,92,246,0.45), 30, 0.25, 0, 0); }
+.splash-runway-stripe { -fx-stroke: rgba(109,40,217,0.20); -fx-stroke-width: 1.2; }
+
+/* Orbit ring + sparkles around the brand. */
+.splash-orbit   { -fx-stroke: #7c3aed; }
+.splash-sparkle { -fx-fill: #7c3aed; -fx-effect: dropshadow(gaussian, rgba(124,58,237,0.5), 8, 0.3, 0, 0); }
 
 /* ── brand ── */
-.splash-logo { -fx-effect: dropshadow(gaussian, rgba(167,110,255,0.65), 18, 0.2, 0, 0); }
+.splash-logo { -fx-effect: dropshadow(gaussian, rgba(124,58,237,0.45), 18, 0.2, 0, 0); }
 .splash-logo-glow {
-    -fx-fill: radial-gradient(center 50% 50%, radius 50%, rgba(167,110,255,0.75) 0%, rgba(110,60,220,0.0) 100%);
+    -fx-fill: radial-gradient(center 50% 50%, radius 50%, rgba(167,139,250,0.55) 0%, rgba(167,139,250,0.0) 100%);
 }
 
 .splash-wordmark {
     -fx-font-family: "Montserrat", "Segoe UI", sans-serif;
     -fx-font-weight: bold;
     -fx-font-size: 66px;
-    -fx-fill: linear-gradient(to bottom, #ffffff 0%, #e4d9ff 100%);
-    -fx-effect: dropshadow(gaussian, rgba(139,92,246,0.60), 24, 0.25, 0, 0);
+    -fx-fill: linear-gradient(to bottom, #2e1065 0%, #6d28d9 100%);
+    -fx-effect: dropshadow(gaussian, rgba(124,58,237,0.35), 20, 0.25, 0, 0);
 }
 
 .splash-underline {
-    -fx-effect: dropshadow(gaussian, rgba(139,92,246,0.60), 8, 0.3, 0, 0);
+    -fx-effect: dropshadow(gaussian, rgba(124,58,237,0.45), 8, 0.3, 0, 0);
 }
 
 .splash-subtitle {
     -fx-font-family: "Montserrat", "Segoe UI", sans-serif;
     -fx-font-weight: bold;
     -fx-font-size: 14px;
-    -fx-fill: rgba(224,214,255,0.78);
+    -fx-fill: rgba(76,29,149,0.72);
 }
 
 /* ── loading ── */
@@ -79,17 +85,17 @@
     -fx-font-family: "Montserrat", "Segoe UI", sans-serif;
     -fx-font-weight: bold;
     -fx-font-size: 13px;
-    -fx-fill: rgba(224,214,255,0.85);
+    -fx-fill: #4c1d95;
 }
 .splash-pct {
     -fx-font-family: "Montserrat", "Segoe UI", sans-serif;
     -fx-font-weight: bold;
     -fx-font-size: 20px;
-    -fx-fill: #ffffff;
-    -fx-effect: dropshadow(gaussian, rgba(139,92,246,0.55), 10, 0.2, 0, 0);
+    -fx-fill: #2e1065;
+    -fx-effect: dropshadow(gaussian, rgba(124,58,237,0.35), 10, 0.2, 0, 0);
 }
 .splash-tip {
     -fx-font-family: "Montserrat", "Segoe UI", sans-serif;
     -fx-font-size: 12px;
-    -fx-fill: rgba(224,214,255,0.72);
+    -fx-fill: rgba(76,29,149,0.66);
 }

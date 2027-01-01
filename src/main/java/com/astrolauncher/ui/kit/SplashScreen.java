@@ -26,7 +26,6 @@ import javafx.scene.layout.StackPane;
 import javafx.scene.layout.VBox;
 import javafx.scene.paint.Color;
 import javafx.scene.shape.Circle;
-import javafx.scene.shape.CubicCurve;
 import javafx.scene.shape.Ellipse;
 import javafx.scene.shape.Line;
 import javafx.scene.shape.Polygon;
@@ -39,10 +38,10 @@ import java.util.List;
 import java.util.Random;
 
 /**
- * The launcher's boot splash, styled after big-game key-art loading screens: a clean dark brand
- * panel on the left (logo lockup, thin guide curves, diamond registration marks, corner squares)
- * and a dramatic art panel on the right with a diagonal torn edge, the pixel world pushing in
- * slowly behind the character, who bursts out over the panel edge. A diagonal light sweep crosses
+ * The launcher's boot splash, styled after big-game key-art loading screens: a clean light brand
+ * panel on the left (logo lockup, runway guide lines, diamond registration marks, corner squares)
+ * and a dramatic art panel on the right with a diagonal torn edge, the key art pushing in
+ * slowly. A diagonal light sweep crosses
  * the art while a segmented loading bar fills bottom-left. Held for roughly five seconds, then the
  * art panel slides away to the right and the splash fades out. Nothing outside this class needs to
  * know how it works: {@link #playIntro} runs the sequence and calls back when done.
@@ -73,8 +72,7 @@ public final class SplashScreen extends StackPane {
     private final Group artGroup = new Group();
     private final ImageView artView;
     private final Rectangle sweep = new Rectangle(230, 0);
-    private final Circle characterGlow = new Circle(250);
-    private final ImageView character;
+    private Polygon sparkleBig;
     private final Pane decorLayer = new Overlay();
     private final Line edgeLine = new Line();
     private final Line edgeLineFaint = new Line();
@@ -107,13 +105,15 @@ public final class SplashScreen extends StackPane {
         base.setMouseTransparent(true);
 
         // ---- right art panel: world art + light sweep, clipped to a diagonal-edged polygon ----
-        artView = new ImageView(loadImage("/images/play-world.png"));
+        artView = new ImageView(loadImage("/images/splash-keyart.jpg"));
         artView.setPreserveRatio(true);
         artView.setSmooth(true);
         artView.setMouseTransparent(true);
-        artView.fitHeightProperty().bind(heightProperty().multiply(1.18));
-        artView.fitWidthProperty().bind(artView.fitHeightProperty().multiply(16.0 / 9.0));
-        artView.layoutXProperty().bind(widthProperty().multiply(0.35));
+        artView.fitHeightProperty().bind(heightProperty().multiply(1.04));
+        double artRatio = artView.getImage() != null
+                ? artView.getImage().getWidth() / artView.getImage().getHeight() : 16.0 / 9.0;
+        artView.fitWidthProperty().bind(artView.fitHeightProperty().multiply(artRatio));
+        artView.layoutXProperty().bind(widthProperty().subtract(artView.fitWidthProperty()).add(8));
         artView.layoutYProperty().bind(heightProperty().multiply(0.5)
                 .subtract(artView.fitHeightProperty().divide(2)));
         artView.setScaleX(1.05);
@@ -130,14 +130,14 @@ public final class SplashScreen extends StackPane {
         Rectangle artShade = new Rectangle();
         artShade.getStyleClass().add("splash-art-shade");
         artShade.setMouseTransparent(true);
-        artShade.layoutXProperty().bind(widthProperty().multiply(0.40));
+        artShade.layoutXProperty().bind(widthProperty().multiply(0.44));
         artShade.widthProperty().bind(widthProperty().multiply(0.60));
         artShade.heightProperty().bind(heightProperty());
 
         Polygon clip = new Polygon();
         Runnable updateClip = () -> {
             double w = getWidth(), h = getHeight();
-            clip.getPoints().setAll(w * 0.455, 0.0, w, 0.0, w, h, w * 0.565, h);
+            clip.getPoints().setAll(w * 0.500, 0.0, w, 0.0, w, h, w * 0.600, h);
         };
         widthProperty().addListener((o, a, b) -> updateClip.run());
         heightProperty().addListener((o, a, b) -> updateClip.run());
@@ -154,31 +154,47 @@ public final class SplashScreen extends StackPane {
         edgeLineFaint.getStyleClass().add("splash-edge-faint");
         edgeLine.setMouseTransparent(true);
         edgeLineFaint.setMouseTransparent(true);
-        edgeLine.startXProperty().bind(widthProperty().multiply(0.457));
+        edgeLine.startXProperty().bind(widthProperty().multiply(0.502));
         edgeLine.setStartY(-6);
-        edgeLine.endXProperty().bind(widthProperty().multiply(0.567));
+        edgeLine.endXProperty().bind(widthProperty().multiply(0.602));
         edgeLine.endYProperty().bind(heightProperty().add(6));
-        edgeLineFaint.startXProperty().bind(widthProperty().multiply(0.457).subtract(11));
+        edgeLineFaint.startXProperty().bind(widthProperty().multiply(0.502).subtract(11));
         edgeLineFaint.setStartY(-6);
-        edgeLineFaint.endXProperty().bind(widthProperty().multiply(0.567).subtract(11));
+        edgeLineFaint.endXProperty().bind(widthProperty().multiply(0.602).subtract(11));
         edgeLineFaint.endYProperty().bind(heightProperty().add(6));
         edgeLine.setOpacity(0);
         edgeLineFaint.setOpacity(0);
 
         // ---- left panel decoration: guide curves, orbit scribble, diamonds, corners, micro text ----
-        CubicCurve curve1 = guideCurve(0.165, 0.0);
-        CubicCurve curve2 = guideCurve(0.205, 0.16);
-        decorLayer.getChildren().addAll(curve1, curve2);
+        decorLayer.getChildren().add(runway(false));
+        decorLayer.getChildren().add(runway(true));
 
         Group scribble = buildScribble();
-        scribble.layoutXProperty().bind(widthProperty().multiply(0.205));
-        scribble.layoutYProperty().bind(heightProperty().multiply(0.145));
+        scribble.layoutXProperty().bind(widthProperty().multiply(0.225));
+        scribble.layoutYProperty().bind(heightProperty().multiply(0.075));
         decorLayer.getChildren().add(scribble);
 
-        decorLayer.getChildren().add(diamond(0.125, 0.32));
-        decorLayer.getChildren().add(diamond(0.345, 0.255));
-        decorLayer.getChildren().add(diamond(0.055, 0.80));
-        decorLayer.getChildren().add(diamond(0.405, 0.72));
+        // Orbit ring around the brand lockup, with sparkles sitting on the ring.
+        Ellipse orbit = new Ellipse(0, 0, 238, 54);
+        orbit.getStyleClass().add("splash-orbit");
+        orbit.setFill(Color.TRANSPARENT);
+        orbit.setStrokeWidth(3);
+        orbit.setRotate(-13);
+        orbit.setMouseTransparent(true);
+        orbit.centerXProperty().bind(widthProperty().multiply(0.205));
+        orbit.centerYProperty().bind(heightProperty().multiply(0.5).subtract(18));
+        decorLayer.getChildren().add(orbit);
+
+        sparkleBig = sparkle(0.155, 0.395, 1.0);
+        decorLayer.getChildren().add(sparkleBig);
+        decorLayer.getChildren().add(sparkle(0.255, 0.432, 0.55));
+        decorLayer.getChildren().add(sparkle(0.072, 0.552, 0.45));
+        decorLayer.getChildren().add(sparkle(0.312, 0.588, 0.6));
+
+        decorLayer.getChildren().add(diamond(0.175, 0.27));
+        decorLayer.getChildren().add(diamond(0.285, 0.27));
+        decorLayer.getChildren().add(diamond(0.175, 0.73));
+        decorLayer.getChildren().add(diamond(0.285, 0.73));
 
         for (double[] corner : new double[][]{{22, 22}, {-29, 22}, {22, -29}, {-29, -29}}) {
             Rectangle sq = new Rectangle(7, 7);
@@ -200,13 +216,15 @@ public final class SplashScreen extends StackPane {
 
         Text microBottom = microText("C R A F T   .   P L A Y   .   R E P E A T");
         microBottom.layoutXProperty().bind(widthProperty().multiply(0.055));
-        microBottom.layoutYProperty().bind(heightProperty().subtract(30));
+        microBottom.layoutYProperty().bind(heightProperty().multiply(0.655));
         decorLayer.getChildren().add(microBottom);
 
-        // Vertical micro label down the right edge; centered by the root StackPane so the
-        // -90 degree rotation pivots on its true center.
+        // Vertical micro label just left of the art panel edge (rotation pivots on bounds center).
         Text vertical = microText("P R E P A R I N G   W O R L D");
         vertical.setRotate(-90);
+        vertical.layoutXProperty().bind(widthProperty().multiply(0.478).subtract(115));
+        vertical.layoutYProperty().bind(heightProperty().multiply(0.5).subtract(6));
+        decorLayer.getChildren().add(vertical);
 
         decorLayer.setOpacity(0);
 
@@ -216,31 +234,13 @@ public final class SplashScreen extends StackPane {
         for (int i = 0; i < 55; i++) {
             double fx = rnd.nextDouble() * 0.44;
             double fy = rnd.nextDouble();
-            Circle s = new Circle(0.6 + rnd.nextDouble() * 1.2, Color.web("#e6dcff", 0.3 + rnd.nextDouble() * 0.5));
+            Circle s = new Circle(0.6 + rnd.nextDouble() * 1.2, Color.web("#8b5cf6", 0.25 + rnd.nextDouble() * 0.4));
             s.layoutXProperty().bind(widthProperty().multiply(fx));
             s.layoutYProperty().bind(heightProperty().multiply(fy));
             if (i % 3 == 0) twinklers.add(s);
             stars.getChildren().add(s);
         }
 
-        // ---- character, bursting out over the panel edge ----
-        characterGlow.getStyleClass().add("splash-character-glow");
-        characterGlow.setEffect(new GaussianBlur(70));
-        characterGlow.setMouseTransparent(true);
-        characterGlow.centerXProperty().bind(widthProperty().multiply(0.715));
-        characterGlow.centerYProperty().bind(heightProperty().multiply(0.55));
-        characterGlow.setOpacity(0);
-
-        character = new ImageView(loadImage("/images/splash-character.png"));
-        character.getStyleClass().add("splash-character");
-        character.setPreserveRatio(true);
-        character.setSmooth(true);
-        character.setMouseTransparent(true);
-        character.fitHeightProperty().bind(heightProperty().multiply(0.80));
-        character.layoutXProperty().bind(widthProperty().multiply(0.575));
-        character.layoutYProperty().bind(heightProperty().subtract(character.fitHeightProperty()).subtract(4));
-        character.setOpacity(0);
-        character.setTranslateX(150);
 
         // ---- brand lockup, left-center ----
         logoGlow.getStyleClass().add("splash-logo-glow");
@@ -268,7 +268,7 @@ public final class SplashScreen extends StackPane {
             lettersRow.getChildren().add(t);
         }
         underline.getStyleClass().add("splash-underline");
-        underline.setFill(Color.web("#a78bfa"));
+        underline.setFill(Color.web("#7c3aed"));
         underline.setWidth(0);
         subtitle = new Text("L A U N C H E R");
         subtitle.getStyleClass().add("splash-subtitle");
@@ -296,8 +296,7 @@ public final class SplashScreen extends StackPane {
         loadBlock.setOpacity(0);
         loadBlock.setTranslateY(16);
 
-        getChildren().addAll(base, artGroup, stars, decorLayer, edgeLineFaint, edgeLine,
-                characterGlow, character);
+        getChildren().addAll(base, artGroup, stars, decorLayer, edgeLineFaint, edgeLine);
         getChildren().addAll(brand, loadBlock);
         StackPane.setAlignment(brand, Pos.CENTER_LEFT);
         StackPane.setMargin(brand, new Insets(0, 0, 36, 90));
@@ -305,23 +304,42 @@ public final class SplashScreen extends StackPane {
         StackPane.setMargin(loadBlock, new Insets(0, 0, 52, 90));
     }
 
-    /** One thin guide curve sweeping down the left panel. */
-    private CubicCurve guideCurve(double xFrac, double alphaBoost) {
-        CubicCurve c = new CubicCurve();
-        c.getStyleClass().add("splash-decor");
-        c.setFill(Color.TRANSPARENT);
-        c.setStrokeWidth(1.2);
-        c.setMouseTransparent(true);
-        c.startXProperty().bind(widthProperty().multiply(xFrac));
-        c.setStartY(-10);
-        c.controlX1Property().bind(widthProperty().multiply(xFrac - 0.055));
-        c.controlY1Property().bind(heightProperty().multiply(0.38));
-        c.controlX2Property().bind(widthProperty().multiply(xFrac + 0.10));
-        c.controlY2Property().bind(heightProperty().multiply(0.62));
-        c.endXProperty().bind(widthProperty().multiply(xFrac));
-        c.endYProperty().bind(heightProperty().add(10));
-        c.setOpacity(0.35 + alphaBoost);
-        return c;
+    /** Striped runway trapezoid converging toward the middle (top=false: bottom runway). */
+    private Pane runway(boolean top) {
+        Polygon poly = new Polygon();
+        poly.getStyleClass().add("splash-runway");
+        poly.setMouseTransparent(true);
+        Runnable update = () -> {
+            double w = getWidth(), h = getHeight();
+            if (top) {
+                poly.getPoints().setAll(w * 0.050, 0.0, w * 0.400, 0.0, w * 0.285, h * 0.27, w * 0.175, h * 0.27);
+            } else {
+                poly.getPoints().setAll(w * 0.050, h, w * 0.400, h, w * 0.285, h * 0.73, w * 0.175, h * 0.73);
+            }
+        };
+        widthProperty().addListener((o, a, b) -> update.run());
+        heightProperty().addListener((o, a, b) -> update.run());
+        update.run();
+        Pane group = new Pane(poly);
+        group.setMouseTransparent(true);
+        for (double f : new double[] {0.28, 0.52, 0.76}) {
+            Line stripe = new Line();
+            stripe.getStyleClass().add("splash-runway-stripe");
+            stripe.setMouseTransparent(true);
+            double left = 0.050 + 0.125 * f;
+            double right = 0.400 - 0.115 * f;
+            stripe.startXProperty().bind(widthProperty().multiply(left));
+            stripe.endXProperty().bind(widthProperty().multiply(right));
+            if (top) {
+                stripe.startYProperty().bind(heightProperty().multiply(0.27 * f));
+                stripe.endYProperty().bind(heightProperty().multiply(0.27 * f));
+            } else {
+                stripe.startYProperty().bind(heightProperty().multiply(1 - 0.27 * f));
+                stripe.endYProperty().bind(heightProperty().multiply(1 - 0.27 * f));
+            }
+            group.getChildren().add(stripe);
+        }
+        return group;
     }
 
     /** Orbit scribble: two tilted ellipses and a diamond where they cross. */
@@ -354,6 +372,18 @@ public final class SplashScreen extends StackPane {
         return d;
     }
 
+    /** Four-point sparkle star at a fraction of the splash size. */
+    private Polygon sparkle(double fx, double fy, double scale) {
+        Polygon sp = new Polygon(0, -15, 4, -4, 15, 0, 4, 4, 0, 15, -4, 4, -15, 0, -4, -4);
+        sp.getStyleClass().add("splash-sparkle");
+        sp.setScaleX(scale);
+        sp.setScaleY(scale);
+        sp.setMouseTransparent(true);
+        sp.layoutXProperty().bind(widthProperty().multiply(fx));
+        sp.layoutYProperty().bind(heightProperty().multiply(fy));
+        return sp;
+    }
+
     private Text microText(String s) {
         Text t = new Text(s);
         t.getStyleClass().add("splash-micro");
@@ -369,8 +399,8 @@ public final class SplashScreen extends StackPane {
         pane.setMaxSize(SEGMENTS * SEG_PITCH + 6, 14);
         pane.setMouseTransparent(true);
         Color from = Color.web("#7c3aed");
-        Color to = Color.web("#5eead4");
-        Color dim = Color.web("rgba(196,181,253,0.22)");
+        Color to = Color.web("#14b8a6");
+        Color dim = Color.web("rgba(109,40,217,0.18)");
         for (int i = 0; i < SEGMENTS; i++) {
             double x = i * SEG_PITCH;
             Polygon seg = new Polygon(x, 11, x + 5, 3, x + 5 + SEG_W, 3, x + SEG_W, 11);
@@ -415,10 +445,6 @@ public final class SplashScreen extends StackPane {
         edgeLine.setOpacity(1);
         edgeLineFaint.setOpacity(1);
         decorLayer.setOpacity(1);
-        character.setOpacity(1);
-        character.setTranslateX(0);
-        character.setTranslateY(0);
-        characterGlow.setOpacity(0.55);
         logoBox.setOpacity(1);
         logoBox.setScaleX(1);
         logoBox.setScaleY(1);
@@ -445,7 +471,7 @@ public final class SplashScreen extends StackPane {
         rootIn.setFromValue(0);
         rootIn.setToValue(1);
 
-        // Art panel slides in from the right, character bursts out over its edge.
+        // Art panel slides in from the right.
         ParallelTransition artIn = new ParallelTransition();
         if (live) {
             FadeTransition artFade = new FadeTransition(Duration.millis(520), artGroup);
@@ -455,11 +481,6 @@ public final class SplashScreen extends StackPane {
             artSlide.setToX(0);
             artSlide.setInterpolator(Motion.EASE);
             artIn.getChildren().addAll(artFade, artSlide);
-
-            ParallelTransition charIn = new ParallelTransition(
-                    fadeIn(character, 420, 280), slideTo(character, 700, 0, 280));
-            artIn.getChildren().add(charIn);
-            artIn.getChildren().add(fadeIn(characterGlow, 560, 200, 0.55));
 
             artIn.getChildren().add(fadeIn(edgeLine, 300, 420));
             artIn.getChildren().add(fadeIn(edgeLineFaint, 300, 500));
@@ -537,16 +558,16 @@ public final class SplashScreen extends StackPane {
             sweepTl.play();
             loops.add(sweepTl);
 
-            Timeline glowPulse = loop(new Timeline(
+            Timeline sparklePulse = loop(new Timeline(
                     new KeyFrame(Duration.ZERO,
-                            new KeyValue(characterGlow.scaleXProperty(), 0.94, Motion.EASE),
-                            new KeyValue(characterGlow.scaleYProperty(), 0.94, Motion.EASE)),
-                    new KeyFrame(Duration.millis(1500),
-                            new KeyValue(characterGlow.scaleXProperty(), 1.08, Motion.EASE),
-                            new KeyValue(characterGlow.scaleYProperty(), 1.08, Motion.EASE))));
-            glowPulse.setAutoReverse(true);
-            glowPulse.play();
-            loops.add(glowPulse);
+                            new KeyValue(sparkleBig.scaleXProperty(), 0.75, Motion.EASE),
+                            new KeyValue(sparkleBig.scaleYProperty(), 0.75, Motion.EASE)),
+                    new KeyFrame(Duration.millis(1300),
+                            new KeyValue(sparkleBig.scaleXProperty(), 1.12, Motion.EASE),
+                            new KeyValue(sparkleBig.scaleYProperty(), 1.12, Motion.EASE))));
+            sparklePulse.setAutoReverse(true);
+            sparklePulse.play();
+            loops.add(sparklePulse);
 
             Timeline logoPulse = loop(new Timeline(
                     new KeyFrame(Duration.ZERO, new KeyValue(logoGlow.opacityProperty(), 0.45, Motion.EASE)),
@@ -555,13 +576,6 @@ public final class SplashScreen extends StackPane {
             logoPulse.play();
             loops.add(logoPulse);
 
-            Timeline charFloat = loop(new Timeline(
-                    new KeyFrame(Duration.ZERO, new KeyValue(character.translateYProperty(), 0, Motion.EASE)),
-                    new KeyFrame(Duration.millis(2300), new KeyValue(character.translateYProperty(), -9, Motion.EASE))));
-            charFloat.setAutoReverse(true);
-            charFloat.setDelay(Duration.millis(1000));
-            charFloat.play();
-            loops.add(charFloat);
 
             Random rnd = new Random(9);
             for (Circle star : twinklers) {
@@ -606,10 +620,7 @@ public final class SplashScreen extends StackPane {
             TranslateTransition artOut = new TranslateTransition(Duration.millis(420), artGroup);
             artOut.setToX(240);
             artOut.setInterpolator(Motion.EASE);
-            TranslateTransition charOut = new TranslateTransition(Duration.millis(420), character);
-            charOut.setToX(150);
-            charOut.setInterpolator(Motion.EASE);
-            exit.getChildren().addAll(artOut, charOut);
+            exit.getChildren().add(artOut);
         }
         exit.setOnFinished(e -> {
             for (Animation a : loops) a.stop();
@@ -630,14 +641,6 @@ public final class SplashScreen extends StackPane {
         f.setToValue(to);
         f.setDelay(Duration.millis(delayMs));
         return f;
-    }
-
-    private static TranslateTransition slideTo(javafx.scene.Node node, double millis, double toX, double delayMs) {
-        TranslateTransition t = new TranslateTransition(Duration.millis(millis), node);
-        t.setToX(toX);
-        t.setInterpolator(Motion.EASE);
-        t.setDelay(Duration.millis(delayMs));
-        return t;
     }
 
     private static TranslateTransition slideToY(javafx.scene.Node node, double millis, double toY, double delayMs) {
