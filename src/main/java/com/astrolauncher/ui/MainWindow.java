@@ -791,10 +791,10 @@ public class MainWindow {
             }
         } else {
             restoreBounds = new double[] {stage.getX(), stage.getY(), stage.getWidth(), stage.getHeight()};
-            javafx.scene.Node anchor = titleMaxButton != null ? titleMaxButton : resizeOverlay;
-            javafx.stage.Screen screen = anchor != null
-                    ? javafx.stage.Screen.getScreenForNode(anchor) : javafx.stage.Screen.getPrimary();
-            javafx.geometry.Rectangle2D vb = (screen != null ? screen : javafx.stage.Screen.getPrimary()).getVisualBounds();
+            javafx.stage.Screen screen = javafx.stage.Screen.getScreensForRectangle(
+                    stage.getX() + stage.getWidth() / 2, stage.getY() + stage.getHeight() / 2, 1, 1)
+                    .stream().findFirst().orElseGet(javafx.stage.Screen::getPrimary);
+            javafx.geometry.Rectangle2D vb = screen.getVisualBounds();
             customMaximized = true;
             stage.setX(vb.getMinX());
             stage.setY(vb.getMinY());
