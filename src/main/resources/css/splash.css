@@ -17,9 +17,7 @@
 
 /* Blends the art panel's left edge into the light panel; grounds the art's bottom. */
 .splash-art-shade {
-    -fx-fill:
-        linear-gradient(to bottom, rgba(20,8,50,0) 55%, rgba(20,8,50,0.28) 100%),
-        linear-gradient(to right, rgba(243,239,252,0.88) 0%, rgba(243,239,252,0.38) 34%, rgba(243,239,252,0) 62%);
+    -fx-fill: linear-gradient(to right, rgba(243,239,252,0.88) 0%, rgba(243,239,252,0.38) 34%, rgba(243,239,252,0) 62%);
 }
 
 /* Diagonal light band that sweeps across the art. */

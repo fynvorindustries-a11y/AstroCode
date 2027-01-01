@@ -731,7 +731,7 @@ final class AstroHealthPanel {
     private static Image loadImage(String path) {
         try (InputStream in = AstroHealthPanel.class.getResourceAsStream(path)) {
             if (in == null) return null;
-            Image img = new Image(in, 512, 512, true, true);
+            Image img = new Image(in, 512, 512, true, false);
             return img.isError() ? null : img;
         } catch (Exception e) {
             return null;
