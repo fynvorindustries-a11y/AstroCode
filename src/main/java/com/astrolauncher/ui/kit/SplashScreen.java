@@ -143,6 +143,7 @@ public final class SplashScreen extends StackPane {
         HBox brand = new HBox(14, logoBox, wordBox);
         brand.setAlignment(Pos.CENTER_LEFT);
         brand.setMouseTransparent(true);
+        brand.setMaxSize(Region.USE_PREF_SIZE, Region.USE_PREF_SIZE);
 
         // Loading block along the bottom-left, over the artwork's light runway space.
         Pane segPane = buildSegments();
@@ -158,6 +159,7 @@ public final class SplashScreen extends StackPane {
         loadBlock.setMouseTransparent(true);
         loadBlock.setOpacity(0);
         loadBlock.setTranslateY(14);
+        loadBlock.setMaxSize(Region.USE_PREF_SIZE, Region.USE_PREF_SIZE);
 
         Overlay bgLayer = new Overlay();
         bgLayer.getChildren().add(background);
