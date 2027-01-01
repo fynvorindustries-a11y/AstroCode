@@ -103,7 +103,7 @@ public final class AppAssets {
     private static Image loadFromClasspath(String resourcePath) {
         try (InputStream is = AppAssets.class.getResourceAsStream(resourcePath)) {
             if (is == null) return null;
-            Image image = new Image(is);
+            Image image = new Image(is, 1024, 1024, true, true);
             return image.isError() ? null : image;
         } catch (Exception e) {
             return null;
@@ -115,7 +115,7 @@ public final class AppAssets {
             File file = new File(candidate);
             if (!file.isFile()) continue;
             try (InputStream is = new FileInputStream(file)) {
-                Image image = new Image(is);
+                Image image = new Image(is, 1024, 1024, true, true);
                 if (!image.isError()) {
                     return image;
                 }

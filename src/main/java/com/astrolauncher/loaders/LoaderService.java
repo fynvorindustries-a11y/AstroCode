@@ -188,6 +188,7 @@ public class LoaderService {
         CachedList hit = METADATA_CACHE.get(metadataUrl);
         if (hit != null && System.currentTimeMillis() - hit.at() < METADATA_TTL_MS) return hit.versions();
         List<String> out = parseMavenVersions(get(metadataUrl));
+        if (METADATA_CACHE.size() > 256) METADATA_CACHE.clear();
         METADATA_CACHE.put(metadataUrl, new CachedList(System.currentTimeMillis(), out));
         return out;
     }

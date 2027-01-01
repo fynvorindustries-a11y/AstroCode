@@ -607,7 +607,7 @@ public class ServersPage {
     private void applyFavicon(ServerRowViews views, String base64Png) {
         try {
             byte[] bytes = Base64.getDecoder().decode(base64Png);
-            Image image = new Image(new ByteArrayInputStream(bytes));
+            Image image = new Image(new ByteArrayInputStream(bytes), 128, 128, true, true);
             if (image.isError()) return;
             views.iconView.setImage(image);
             views.iconView.setVisible(true);

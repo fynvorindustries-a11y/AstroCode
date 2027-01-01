@@ -477,7 +477,7 @@ public final class LabsPage {
     private static Image loadClasspathImageStatic(String path) {
         try (InputStream in = LabsPage.class.getResourceAsStream(path)) {
             if (in == null) return null;
-            Image img = new Image(in);
+            Image img = new Image(in, 1200, 1200, true, true);
             return img.isError() ? null : img;
         } catch (Exception e) {
             return null;
