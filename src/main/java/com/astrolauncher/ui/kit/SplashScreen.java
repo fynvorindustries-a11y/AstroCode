@@ -110,8 +110,9 @@ public final class SplashScreen extends StackPane {
         artView.setSmooth(true);
         artView.setMouseTransparent(true);
         artView.fitHeightProperty().bind(heightProperty().multiply(1.04));
-        double artRatio = artView.getImage() != null
-                ? artView.getImage().getWidth() / artView.getImage().getHeight() : 16.0 / 9.0;
+        double artW = artView.getImage() != null ? artView.getImage().getWidth() : 0;
+        double artH = artView.getImage() != null ? artView.getImage().getHeight() : 0;
+        double artRatio = (artW > 0 && artH > 0) ? artW / artH : 16.0 / 9.0;
         artView.fitWidthProperty().bind(artView.fitHeightProperty().multiply(artRatio));
         artView.layoutXProperty().bind(widthProperty().subtract(artView.fitWidthProperty()).add(8));
         artView.layoutYProperty().bind(heightProperty().multiply(0.5)
@@ -431,10 +432,12 @@ public final class SplashScreen extends StackPane {
     }
 
     /** Loads an image decoded at most {@code maxPx} on its long side: splash art is only ever
-     *  shown scaled down, so full-resolution pixels are pure RAM waste. */
+     *  shown scaled down, so full-resolution pixels are pure RAM waste. Synchronous on purpose:
+     *  the splash sizes its layout from these dimensions, and a background load would report
+     *  0x0 (NaN ratio -> corrupted layout) and pop in late. */
     private static Image loadImage(String path, double maxPx) {
         try (var stream = SplashScreen.class.getResourceAsStream(path)) {
-            return stream == null ? null : new Image(stream, maxPx, maxPx, true, true);
+            return stream == null ? null : new Image(stream, maxPx, maxPx, true, false);
         } catch (Exception ignored) {
             return null;
         }
