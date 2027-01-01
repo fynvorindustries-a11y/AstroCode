@@ -1,65 +1,53 @@
 /* ============================================================================
    ASTRO — splash.css
-   Styling for SplashScreen.java: the boot splash (pixel-world backdrop, zodiac ring, logo,
-   glowing progress bar). Kept in its own sheet because it is one full-bleed moment and not part
-   of the app's everyday design system. Violet / lilac / mint to match the Astro violet theme.
+   Styling for SplashScreen.java: the split-screen boot splash (dark brand panel left,
+   key-art panel right with a diagonal edge, character bursting over it, segmented
+   loading bar). Kept in its own sheet because it is one full-bleed moment and not part
+   of the app's everyday design system. Violet / lilac / mint to match the Astro theme.
    JavaFX CSS has no angle gradients — use "to right" / "to bottom" (StylesheetSanityTest).
    ============================================================================ */
 
 .splash-root { -fx-background-color: transparent; }
 
-.splash-backdrop { -fx-background-color: #060320; }
-
-/* The world art, covering the whole splash; SplashScreen scales it for the slow push-in. */
-.splash-world {
-    -fx-background-image: url("../images/play-world.png");
-    -fx-background-size: cover;
-    -fx-background-position: center center;
-    -fx-background-repeat: no-repeat;
-    -fx-opacity: 0.95;
-}
-
-/* Dark gradient along the left so the wordmark stays legible over the art. */
-.splash-veil {
+/* Deep-violet brand panel; the art panel covers the right side. */
+.splash-backdrop {
     -fx-background-color: linear-gradient(to right,
-        rgba(5,3,22,0.92) 0%, rgba(5,3,22,0.70) 30%, rgba(5,3,22,0.20) 58%, rgba(5,3,22,0) 75%);
+        #05021a 0%, #0a0630 34%, #150a3e 50%, #0a0524 72%, #07031c 100%);
 }
 
-.splash-vignette {
+/* Softens the art panel's left edge and grounds its bottom. */
+.splash-art-shade {
     -fx-background-color:
-        radial-gradient(center 50% 50%, radius 78%, rgba(0,0,0,0) 52%, rgba(3,1,14,0.70) 100%),
-        linear-gradient(to bottom, rgba(5,3,22,0.35) 0%, rgba(5,3,22,0) 30%, rgba(5,3,22,0) 70%, rgba(5,3,22,0.55) 100%);
+        linear-gradient(to bottom, rgba(5,2,20,0.35) 0%, rgba(5,2,20,0) 26%, rgba(5,2,20,0) 66%, rgba(5,2,20,0.55) 100%),
+        linear-gradient(to right, rgba(8,4,28,0.72) 0%, rgba(8,4,28,0.25) 30%, rgba(8,4,28,0) 52%);
 }
 
-.splash-grain {
-    -fx-background-color: rgba(0,0,0,0);
-    -fx-background-image: url("../images/tex-grain.png");
-    -fx-background-repeat: repeat;
-    -fx-opacity: 0.05;
+/* Diagonal light band that sweeps across the art. */
+.splash-sweep {
+    -fx-fill: linear-gradient(to right, rgba(196,181,253,0), rgba(196,181,253,0.30), rgba(196,181,253,0));
 }
 
-.splash-scanline {
-    -fx-fill: linear-gradient(to right, rgba(139,92,246,0), rgba(196,181,253,0.85), rgba(94,234,212,0));
+/* The torn diagonal edge of the art panel. */
+.splash-edge       { -fx-stroke: rgba(210,196,255,0.90); -fx-stroke-width: 2; }
+.splash-edge-faint { -fx-stroke: rgba(167,139,250,0.35); -fx-stroke-width: 1; }
+
+/* Thin technical decoration on the dark panel. */
+.splash-decor       { -fx-stroke: rgba(196,181,253,0.55); }
+.splash-decor-faint { -fx-stroke: rgba(167,139,250,0.35); }
+.splash-diamond     { -fx-fill: #a78bfa; -fx-effect: dropshadow(gaussian, rgba(167,139,250,0.8), 6, 0.35, 0, 0); }
+.splash-corner-sq   { -fx-fill: rgba(210,196,255,0.75); }
+.splash-micro {
+    -fx-font-family: "Montserrat", "Segoe UI", sans-serif;
+    -fx-font-weight: bold;
+    -fx-font-size: 9px;
+    -fx-fill: rgba(210,196,255,0.50);
 }
 
+/* Character glow + cutout. */
 .splash-character-glow {
-    -fx-fill: radial-gradient(center 50% 50%, radius 50%, rgba(167,110,255,0.60) 0%, rgba(110,60,220,0.24) 55%, rgba(0,0,0,0) 80%);
+    -fx-fill: radial-gradient(center 50% 50%, radius 50%, rgba(167,110,255,0.55) 0%, rgba(110,60,220,0.20) 55%, rgba(0,0,0,0) 80%);
 }
-
-.splash-character { -fx-effect: dropshadow(gaussian, rgba(167,110,255,0.45), 36, 0.25, 0, 0); }
-
-.splash-ground-shadow { -fx-fill: rgba(5,2,18,0.60); }
-
-.splash-ember {
-    -fx-fill: radial-gradient(center 50% 50%, radius 50%, #ffffff 0%, #c4b5fd 40%, rgba(139,92,246,0) 85%);
-}
-
-.splash-bracket {
-    -fx-stroke: rgba(222,212,255,0.85);
-    -fx-stroke-width: 2;
-    -fx-fill: transparent;
-    -fx-effect: dropshadow(gaussian, rgba(139,92,246,0.55), 8, 0.3, 0, 0);
-}
+.splash-character { -fx-effect: dropshadow(gaussian, rgba(139,92,246,0.45), 30, 0.25, 0, 0); }
 
 /* ── brand ── */
 .splash-logo { -fx-effect: dropshadow(gaussian, rgba(167,110,255,0.65), 18, 0.2, 0, 0); }
@@ -70,13 +58,12 @@
 .splash-wordmark {
     -fx-font-family: "Montserrat", "Segoe UI", sans-serif;
     -fx-font-weight: bold;
-    -fx-font-size: 62px;
+    -fx-font-size: 66px;
     -fx-fill: linear-gradient(to bottom, #ffffff 0%, #e4d9ff 100%);
     -fx-effect: dropshadow(gaussian, rgba(139,92,246,0.60), 24, 0.25, 0, 0);
 }
 
 .splash-underline {
-    -fx-stroke: none;
     -fx-effect: dropshadow(gaussian, rgba(139,92,246,0.60), 8, 0.3, 0, 0);
 }
 
@@ -87,42 +74,22 @@
     -fx-fill: rgba(224,214,255,0.78);
 }
 
-/* ── progress ── */
-.splash-track { -fx-fill: rgba(224,214,255,0.14); }
-.splash-fill  { -fx-effect: dropshadow(gaussian, rgba(167,110,255,0.75), 10, 0.4, 0, 0); }
-.splash-head {
-    -fx-fill: #ffffff;
-    -fx-effect: dropshadow(gaussian, rgba(196,181,253,1.0), 14, 0.5, 0, 0);
-}
+/* ── loading ── */
 .splash-status {
     -fx-font-family: "Montserrat", "Segoe UI", sans-serif;
     -fx-font-weight: bold;
     -fx-font-size: 13px;
-    -fx-fill: rgba(224,214,255,0.82);
+    -fx-fill: rgba(224,214,255,0.85);
 }
 .splash-pct {
     -fx-font-family: "Montserrat", "Segoe UI", sans-serif;
     -fx-font-weight: bold;
-    -fx-font-size: 24px;
+    -fx-font-size: 20px;
     -fx-fill: #ffffff;
     -fx-effect: dropshadow(gaussian, rgba(139,92,246,0.55), 10, 0.2, 0, 0);
 }
-
-/* ── tip ── */
-.splash-tip-pill {
-    -fx-background-color: rgba(167,139,250,0.30), rgba(30,16,80,0.85);
-    -fx-background-insets: 0, 1;
-    -fx-background-radius: 99, 99;
-    -fx-padding: 4 12 4 12;
-}
-.splash-tip-tag {
-    -fx-font-family: "Montserrat", "Segoe UI", sans-serif;
-    -fx-font-weight: bold;
-    -fx-font-size: 11px;
-    -fx-fill: #c4b5fd;
-}
 .splash-tip {
     -fx-font-family: "Montserrat", "Segoe UI", sans-serif;
-    -fx-font-size: 13px;
-    -fx-fill: rgba(224,214,255,0.80);
+    -fx-font-size: 12px;
+    -fx-fill: rgba(224,214,255,0.72);
 }
