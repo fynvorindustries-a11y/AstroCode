@@ -62,7 +62,7 @@
 .splash-wordmark {
     -fx-font-family: "Montserrat", "Segoe UI", sans-serif;
     -fx-font-weight: bold;
-    -fx-font-size: 66px;
+    -fx-font-size: 36px;
     -fx-fill: linear-gradient(to bottom, #2e1065 0%, #6d28d9 100%);
     -fx-effect: dropshadow(gaussian, rgba(124,58,237,0.35), 20, 0.25, 0, 0);
 }
@@ -74,7 +74,7 @@
 .splash-subtitle {
     -fx-font-family: "Montserrat", "Segoe UI", sans-serif;
     -fx-font-weight: bold;
-    -fx-font-size: 14px;
+    -fx-font-size: 11px;
     -fx-fill: rgba(76,29,149,0.72);
 }
 
