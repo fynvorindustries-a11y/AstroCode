@@ -128,6 +128,44 @@ public class AstroLauncherApplication extends Application {
         });
 
         primaryStage.show();
+        // Pulse watchdog: if the JavaFX thread ever stops pulsing (freeze), capture its
+        // stack + heap numbers into the log instead of leaving a silent hang. (A freeze
+        // at 0% CPU is a blocked UI thread, not memory pressure -- this names it.)
+        final java.util.concurrent.atomic.AtomicLong lastPulse =
+                new java.util.concurrent.atomic.AtomicLong(System.nanoTime());
+        javafx.animation.AnimationTimer pulseWatch = new javafx.animation.AnimationTimer() {
+            @Override public void handle(long now) { lastPulse.set(now); }
+        };
+        pulseWatch.start();
+        Thread watchdog = new Thread(() -> {
+            boolean frozen = false;
+            while (true) {
+                try { Thread.sleep(2000); } catch (InterruptedException e) { return; }
+                long staleMs = (System.nanoTime() - lastPulse.get()) / 1_000_000;
+                boolean showing = primaryStage.isShowing() && !primaryStage.isIconified();
+                if (showing && staleMs > 6000) {
+                    if (!frozen) {
+                        frozen = true;
+                        StringBuilder sb = new StringBuilder("UI pulse stalled >6s -- possible freeze. FX thread stack:\n");
+                        for (Thread t : Thread.getAllStackTraces().keySet()) {
+                            if ("JavaFX Application Thread".equals(t.getName())) {
+                                for (StackTraceElement el : t.getStackTrace()) {
+                                    sb.append("  at ").append(el).append('\n');
+                                }
+                            }
+                        }
+                        var heap = java.lang.management.ManagementFactory.getMemoryMXBean().getHeapMemoryUsage();
+                        sb.append("heap used=").append(heap.getUsed() / 1048576).append("MB committed=")
+                                .append(heap.getCommitted() / 1048576).append("MB");
+                        AppLogger.get().warn(TAG, "Pulse watchdog: " + sb);
+                    }
+                } else if (staleMs < 1000) {
+                    frozen = false;
+                }
+            }
+        }, "astro-pulse-watchdog");
+        watchdog.setDaemon(true);
+        watchdog.start();
         // An undecorated window can be placed at the raw screen corner, sliding its top
         // strip under a top-docked taskbar or off-screen entirely. Clamp into the work area.
         Platform.runLater(() -> {

@@ -33,7 +33,7 @@ public final class SkinFace {
                 if (finished[0]) return;
                 finished[0] = true;
                 Image face = (skin.isError() || skin.getWidth() < 64) ? null : build(skin);
-                if (face != null) CACHE.put(url, face);
+                if (face != null) { if (CACHE.size() > 256) CACHE.clear(); CACHE.put(url, face); }
                 Platform.runLater(() -> done.accept(face));
             };
             if (skin.getProgress() >= 1.0) finish.run();

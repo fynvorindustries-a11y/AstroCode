@@ -716,6 +716,7 @@ public class PlayPage {
                         pw.setArgb(x, y, ((hat >>> 24) & 0xFF) > 0 ? hat : base | 0xFF000000);
                     }
                 }
+                if (HEAD_CACHE.size() > 256) HEAD_CACHE.clear();
                 HEAD_CACHE.put(url, head);
                 done.accept(head);
             };

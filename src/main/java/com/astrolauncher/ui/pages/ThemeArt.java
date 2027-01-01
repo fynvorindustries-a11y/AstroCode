@@ -127,6 +127,7 @@ final class ThemeArt {
                 // Decode at 2x the tile (crisp on HiDPI) rather than full size: 28 full-size JPGs would be
                 // a lot of memory for 176px tiles. Loads in the background so the page never stalls.
                 Image img = new Image(res.toExternalForm(), w * 2, h * 2, true, true, true);
+                if (CACHE.size() > 64) CACHE.clear();
                 CACHE.put(key, img);
                 return img;
             } catch (Exception e) {

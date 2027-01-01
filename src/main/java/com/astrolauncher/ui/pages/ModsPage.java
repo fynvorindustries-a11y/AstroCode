@@ -1017,6 +1017,7 @@ public class ModsPage {
                     img = new Image(new java.io.ByteArrayInputStream(png.toByteArray()), px, px, true, true);
                     if (img.isError()) return fail(url, "decoded image rejected by JavaFX");
                 }
+                if (ICON_CACHE.size() > 512) ICON_CACHE.clear();
                 ICON_CACHE.put(url, img);
                 return new IconResult(img, null);
             } catch (InterruptedException ie) {
