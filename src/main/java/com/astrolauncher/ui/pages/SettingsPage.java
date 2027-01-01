@@ -595,7 +595,7 @@ public class SettingsPage {
     private static javafx.scene.image.Image themeTileImage(String path) {
         return THEME_TILE_IMAGES.computeIfAbsent(path, p -> {
             try (java.io.InputStream in = SettingsPage.class.getResourceAsStream(p)) {
-                return in == null ? null : new javafx.scene.image.Image(in, 336, 189, true, true, true);
+                return in == null ? null : new javafx.scene.image.Image(in, 336, 189, true, true);
             } catch (Exception ignored) {
                 return null;
             }
