@@ -627,7 +627,12 @@ public class MainWindow {
 
     private Parent wrapScrollable(NavPage page) {
         Parent content = buildPage(page);
-        ScrollPane scroll = new ScrollPane(content);
+        // Breathing room between page cards and the scrollbar: pages are full-bleed width,
+        // so without this inset the cards sit flush against the scrollbar track.
+        VBox padded = new VBox(content);
+        padded.setPadding(new Insets(0, 14, 0, 0));
+        VBox.setVgrow(content, Priority.ALWAYS);
+        ScrollPane scroll = new ScrollPane(padded);
         scroll.setFitToWidth(true);
         // Home's layout uses VGrow so it naturally fills a normal-height window without scrolling.
         // It deliberately does NOT force fitToHeight: nested regions (the tabbed activity card's

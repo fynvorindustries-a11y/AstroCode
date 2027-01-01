@@ -59,8 +59,6 @@ public final class ThemeAccents {
         Color bg2 = mix(Color.web("#14101d"), a, 0.10);   // card surfaces (clean tint)
         Color bg3 = mix(Color.web("#1a1526"), a, 0.17);   // raised / hovered cards
         Color bg4 = mix(Color.web("#221b33"), a, 0.24);   // pressed / selected
-        Color aHover = light(a, 0.18);
-        Color bHover = light(b, 0.18);
         Color iconTint = light(a, 0.45);
         return String.join("\n",
                 ".root {",
@@ -85,8 +83,9 @@ public final class ThemeAccents {
                 ".home-quick-btn { -fx-background-color: linear-gradient(to right, " + hex(a) + ", " + hex(b) + "); }",
                 ".home-launch { -fx-background-color: linear-gradient(to right, " + hex(a) + ", " + hex(b)
                         + "); -fx-effect: dropshadow(gaussian, " + rgba(a, 0.45) + ", 20, 0.35, 0, 6); }",
-                ".home-launch:hover { -fx-background-color: linear-gradient(to right, "
-                        + hex(aHover) + ", " + hex(bHover) + "); }",
+                ".home-launch:hover, .home-launch:pressed, .home-launch:focused { -fx-background-color: linear-gradient(to right, "
+                        + hex(a) + ", " + hex(b)
+                        + "); -fx-effect: dropshadow(gaussian, " + rgba(a, 0.45) + ", 20, 0.35, 0, 6); }",
                 ".home-launch-ring { -fx-background-color: linear-gradient(to right, " + hex(b) + ", " + hex(a) + "); }",
                 ".home-launch-glow { -fx-background-color: " + rgba(a, 0.55)
                         + "; -fx-effect: dropshadow(gaussian, " + rgba(b, 0.85) + ", 26, 0.25, 0, 0); }");
