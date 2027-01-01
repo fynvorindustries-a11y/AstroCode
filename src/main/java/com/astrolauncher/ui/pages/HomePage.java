@@ -389,14 +389,14 @@ public class HomePage {
         HBox head = new HBox(8, iconNode(com.astrolauncher.util.IconRegistry.star(), 18), headLabel);
         head.setAlignment(Pos.CENTER_LEFT);
         HBox row = new HBox(16);
-        // Equal widths bound to the row. setPrefWidth(0)/setMinWidth(0) are ignored by Region
-        // (only values > 0 count), and the artwork ImageViews report their full image width as
-        // pref/min before layout - distributing by those lets one card swallow its neighbours.
-        DoubleBinding w = row.widthProperty().subtract(48).divide(4);
+        // Equal widths via grow priority from a shared base width. (Binding card widths to
+        // the row's own width is circular: during the ScrollPane's pref-height pass the row
+        // reports its unconstrained width, the binding inflates, and the last cards overflow
+        // past the right edge instead of ending before the scrollbar.)
         for (Card c : new Card[] { modsCard(), themesCard(), serverQuickCard(), storeCard() }) {
-            c.minWidthProperty().bind(w);
-            c.prefWidthProperty().bind(w);
-            c.maxWidthProperty().bind(w);
+            c.setMinWidth(1);
+            c.setPrefWidth(240);
+            HBox.setHgrow(c, Priority.ALWAYS);
             row.getChildren().add(c);
             intro.add(c);
         }
