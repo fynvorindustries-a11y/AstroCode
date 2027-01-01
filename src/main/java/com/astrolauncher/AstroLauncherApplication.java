@@ -128,6 +128,20 @@ public class AstroLauncherApplication extends Application {
         });
 
         primaryStage.show();
+        // An undecorated window can be placed at the raw screen corner, sliding its top
+        // strip under a top-docked taskbar or off-screen entirely. Clamp into the work area.
+        Platform.runLater(() -> {
+            var screens = javafx.stage.Screen.getScreensForRectangle(
+                    primaryStage.getX(), primaryStage.getY(), 1, 1);
+            javafx.geometry.Rectangle2D vb = (screens.isEmpty()
+                    ? javafx.stage.Screen.getPrimary() : screens.get(0)).getVisualBounds();
+            if (primaryStage.getX() < vb.getMinX()) primaryStage.setX(vb.getMinX());
+            if (primaryStage.getY() < vb.getMinY()) primaryStage.setY(vb.getMinY());
+            if (primaryStage.getX() + primaryStage.getWidth() > vb.getMaxX())
+                primaryStage.setX(vb.getMaxX() - primaryStage.getWidth());
+            if (primaryStage.getY() + primaryStage.getHeight() > vb.getMaxY())
+                primaryStage.setY(vb.getMaxY() - primaryStage.getHeight());
+        });
         AppLogger.get().info(TAG, "Main window shown");
         // If the update helper just relaunched us, tell it we came up fine (it rolls back otherwise).
         com.astrolauncher.update.incremental.StartupHealth.signalIfRequested();
