@@ -697,6 +697,14 @@ public final class SplashScreen extends StackPane {
         return f;
     }
 
+    private static TranslateTransition slideTo(javafx.scene.Node node, double millis, double toX, double delayMs) {
+        TranslateTransition t = new TranslateTransition(Duration.millis(millis), node);
+        t.setToX(toX);
+        t.setInterpolator(Motion.EASE);
+        t.setDelay(Duration.millis(delayMs));
+        return t;
+    }
+
     private static TranslateTransition slideToY(javafx.scene.Node node, double millis, double toY, double delayMs) {
         TranslateTransition t = new TranslateTransition(Duration.millis(millis), node);
         t.setToY(toY);
