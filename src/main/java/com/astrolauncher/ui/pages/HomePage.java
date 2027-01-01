@@ -461,7 +461,9 @@ public class HomePage {
         int n = saved.size();
         Label title = new Label(n == 0 ? "Find a server" : serverName(saved.get(0)));
         Label hint = new Label(n == 0 ? "Browse the directory and join in one click." : moreServers(n));
-        QuickCard q = quickCard("/images/servers.png", null,
+        Node serverArt = iconNode(com.astrolauncher.util.IconRegistry.icon(NavPage.SERVERS), 84);
+        serverArt.getStyleClass().add("home-quick-bigicon");
+        QuickCard q = quickCard(null, serverArt,
                 n == 0 ? null : "Checking\u2026", "idle", title, hint,
                 n == 0 ? "Browse  \u2192" : "Join  \u2192", () -> navigator.accept(NavPage.SERVERS));
         if (n > 0) {
@@ -821,7 +823,9 @@ public class HomePage {
     private Card storeCard() {
         Label title = new Label("Store");
         Label hint = new Label("Get exclusive cosmetics and more.");
-        return quickCard("/images/themes/forest-spirit.jpg", null, null, "idle", title, hint,
+        Node storeArt = iconNode(com.astrolauncher.util.IconRegistry.icon(NavPage.STORE), 84);
+        storeArt.getStyleClass().add("home-quick-bigicon");
+        return quickCard(null, storeArt, null, "idle", title, hint,
                 "Open  \u2192", () -> navigator.accept(NavPage.STORE)).card;
     }
 

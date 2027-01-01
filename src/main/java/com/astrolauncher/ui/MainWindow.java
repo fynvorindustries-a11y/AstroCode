@@ -229,6 +229,7 @@ public class MainWindow {
         }
         AppLogger.get().info(TAG, "Loaded " + scene.getStylesheets().size() + " stylesheets; last = "
                 + scene.getStylesheets().get(scene.getStylesheets().size() - 1).replaceAll(".*/", ""));
+        ThemeAccents.apply(scene, HomeThemes.selected(settings)); // selected theme colours, on top of everything
         FocusRing.install(scene);
         installShortcuts(scene);
         EasterEggs eggs = EasterEggs.install(scene, shell, rankToast);
