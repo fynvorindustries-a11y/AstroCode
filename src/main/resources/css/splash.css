@@ -17,7 +17,7 @@
 
 /* Softens the art panel's left edge and grounds its bottom. */
 .splash-art-shade {
-    -fx-background-color:
+    -fx-fill:
         linear-gradient(to bottom, rgba(5,2,20,0.35) 0%, rgba(5,2,20,0) 26%, rgba(5,2,20,0) 66%, rgba(5,2,20,0.55) 100%),
         linear-gradient(to right, rgba(8,4,28,0.72) 0%, rgba(8,4,28,0.25) 30%, rgba(8,4,28,0) 52%);
 }

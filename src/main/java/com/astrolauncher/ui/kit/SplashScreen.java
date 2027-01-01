@@ -127,18 +127,17 @@ public final class SplashScreen extends StackPane {
         sweep.layoutXProperty().bind(widthProperty().multiply(0.30));
         sweep.setOpacity(0);
 
-        Region artShade = new Region();
+        Rectangle artShade = new Rectangle();
         artShade.getStyleClass().add("splash-art-shade");
         artShade.setMouseTransparent(true);
         artShade.layoutXProperty().bind(widthProperty().multiply(0.40));
-        artShade.layoutYProperty().bind(0);
         artShade.widthProperty().bind(widthProperty().multiply(0.60));
         artShade.heightProperty().bind(heightProperty());
 
         Polygon clip = new Polygon();
         Runnable updateClip = () -> {
             double w = getWidth(), h = getHeight();
-            clip.getPoints().setAll(w * 0.455, 0, w, 0, w, h, w * 0.565, h);
+            clip.getPoints().setAll(w * 0.455, 0.0, w, 0.0, w, h, w * 0.565, h);
         };
         widthProperty().addListener((o, a, b) -> updateClip.run());
         heightProperty().addListener((o, a, b) -> updateClip.run());
@@ -156,11 +155,11 @@ public final class SplashScreen extends StackPane {
         edgeLine.setMouseTransparent(true);
         edgeLineFaint.setMouseTransparent(true);
         edgeLine.startXProperty().bind(widthProperty().multiply(0.457));
-        edgeLine.startYProperty().bind(-6);
+        edgeLine.setStartY(-6);
         edgeLine.endXProperty().bind(widthProperty().multiply(0.567));
         edgeLine.endYProperty().bind(heightProperty().add(6));
         edgeLineFaint.startXProperty().bind(widthProperty().multiply(0.457).subtract(11));
-        edgeLineFaint.startYProperty().bind(-6);
+        edgeLineFaint.setStartY(-6);
         edgeLineFaint.endXProperty().bind(widthProperty().multiply(0.567).subtract(11));
         edgeLineFaint.endYProperty().bind(heightProperty().add(6));
         edgeLine.setOpacity(0);
@@ -194,7 +193,7 @@ public final class SplashScreen extends StackPane {
 
         Text microTop = microText("A S T R O   L A U N C H E R");
         microTop.layoutXProperty().bind(widthProperty().multiply(0.055));
-        microTop.layoutYProperty().bind(38);
+        microTop.setLayoutY(38);
         microTop.setX(0);
         microTop.setY(0);
         decorLayer.getChildren().add(microTop);
@@ -314,7 +313,7 @@ public final class SplashScreen extends StackPane {
         c.setStrokeWidth(1.2);
         c.setMouseTransparent(true);
         c.startXProperty().bind(widthProperty().multiply(xFrac));
-        c.startYProperty().bind(-10);
+        c.setStartY(-10);
         c.controlX1Property().bind(widthProperty().multiply(xFrac - 0.055));
         c.controlY1Property().bind(heightProperty().multiply(0.38));
         c.controlX2Property().bind(widthProperty().multiply(xFrac + 0.10));
