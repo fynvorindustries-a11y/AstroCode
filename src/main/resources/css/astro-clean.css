@@ -264,7 +264,6 @@
     -fx-border-color: transparent; -fx-effect: null; -fx-padding: 0 20 0 20;
     -fx-font-family: "Montserrat"; -fx-font-weight: bold; -fx-font-size: 21px; -fx-text-fill: #1b1030; -fx-alignment: center;
 }
-.home-launch:hover { -fx-background-color: #f7f1ff; }
 .root:kbd .home-launch:focused { -fx-border-color: #7c4dff; -fx-border-width: 3; -fx-border-radius: 999; }
 .home-launch-icon { -fx-fill: #1b1030; }
 
@@ -700,8 +699,15 @@
     -fx-cursor: hand;
     -fx-effect: dropshadow(gaussian, rgba(139,92,246,0.45), 20, 0.35, 0, 6);
 }
-.home-launch:hover {
-    -fx-background-color: linear-gradient(to right, #9d6bff, #d236e8);
+.home-launch:hover, .home-launch:pressed, .home-launch:focused {
+    /* Hover/press/focus must look identical to the normal state (same shape, same text
+       colour): pin every property the earlier state-group rule would otherwise change. */
+    -fx-background-color: linear-gradient(to right, #8b5cf6, #c026d3);
+    -fx-background-radius: 14;
+    -fx-text-fill: #ffffff;
+    -fx-font-size: 15px;
+    -fx-padding: 14 26 14 26;
+    -fx-effect: dropshadow(gaussian, rgba(139,92,246,0.45), 20, 0.35, 0, 6);
 }
 .home-launch-icon { -fx-fill: #ffffff; }
 .home-launch-chevron {
