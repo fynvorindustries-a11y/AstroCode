@@ -1890,7 +1890,11 @@ public class HomePage {
         if (image == null || image.getWidth() <= 0 || image.getHeight() <= 0) {
             image = loadClasspathImage("/images/hero-background.jpg");
         }
-        if (image == null || image.getWidth() <= 0 || image.getHeight() <= 0) return null;
+        if (image == null || image.getWidth() <= 0 || image.getHeight() <= 0) {
+            com.astrolauncher.logging.AppLogger.get().warn("HomePage",
+                    "Hero photo missing for pack " + pack.image() + " (and fallback) - hero shows shade only");
+            return null;
+        }
         double imgW = image.getWidth(), imgH = image.getHeight();
 
         ImageView view = new ImageView(image);

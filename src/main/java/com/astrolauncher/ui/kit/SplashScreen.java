@@ -1,5 +1,6 @@
 package com.astrolauncher.ui.kit;
 
+import com.astrolauncher.logging.AppLogger;
 import com.astrolauncher.ui.Motion;
 import javafx.animation.Animation;
 import javafx.animation.FadeTransition;
@@ -102,6 +103,9 @@ public final class SplashScreen extends StackPane {
 
         Region base = new Region();
         base.getStyleClass().add("splash-backdrop");
+        // Inline fallback light panel: if splash.css ever fails to load, the splash must still
+        // paint a light backdrop instead of showing the dark app background through it.
+        base.setStyle("-fx-background-color: linear-gradient(to right, #f7f3fd 0%, #efe9fb 45%, #e7ddf9 62%, #dccdf8 100%);");
         base.setMouseTransparent(true);
 
         // ---- right art panel: world art + light sweep, clipped to a diagonal-edged polygon ----
@@ -473,6 +477,14 @@ public final class SplashScreen extends StackPane {
      * this node from its parent). Safe to call once; this node is meant to be thrown away after.
      */
     public void playIntro(Runnable onDone) {
+        // Diagnostics: if the splash ever renders wrong, the log names its laid-out size and
+        // whether the key art actually decoded (missing art + black panel was reported once).
+        try {
+            javafx.scene.image.Image art = artView.getImage();
+            AppLogger.get().info("Splash", "start w=" + getWidth() + " h=" + getHeight()
+                    + " art=" + (art == null ? "null" : art.getWidth() + "x" + art.getHeight())
+                    + " parent=" + (getParent() == null ? "none" : getParent().getClass().getSimpleName()));
+        } catch (Throwable ignored) { }
         boolean live = Motion.enabled();
         double travelW = Math.max(getWidth(), 1280);
 
@@ -632,6 +644,7 @@ public final class SplashScreen extends StackPane {
             exit.getChildren().add(artOut);
         }
         exit.setOnFinished(e -> {
+            AppLogger.get().info("Splash", "exit animation finished w=" + getWidth() + " h=" + getHeight());
             for (Animation a : loops) a.stop();
             setVisible(false);
             if (onDone != null) onDone.run();
