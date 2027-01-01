@@ -168,10 +168,6 @@ public final class SplashScreen extends StackPane {
         StackPane.setMargin(brand, new Insets(30, 0, 0, 38));
         StackPane.setAlignment(loadBlock, Pos.BOTTOM_LEFT);
         StackPane.setMargin(loadBlock, new Insets(0, 0, 46, 38));
-        StackPane.setFillWidth(brand, false);
-        StackPane.setFillHeight(brand, false);
-        StackPane.setFillWidth(loadBlock, false);
-        StackPane.setFillHeight(loadBlock, false);
 
         setOpacity(0);
     }
