@@ -234,8 +234,6 @@ public class MainWindow {
         StackPane root = new StackPane(frame, resizeOverlay);
         root.getStyleClass().add("window-frame");
         StackPane.setAlignment(resizeOverlay, Pos.TOP_LEFT);
-        resizeOverlay.prefWidthProperty().bind(root.widthProperty());
-        resizeOverlay.prefHeightProperty().bind(root.heightProperty());
 
         Scene scene = new Scene(root, 1280, 720);
         // Belt-and-suspenders against the Scene's own default WHITE fill showing through at the edges.
@@ -261,7 +259,18 @@ public class MainWindow {
 
         // Played once the window is actually on screen, so the reveal is seen rather than
         // ticking away behind an unshown Stage.
-        stage.setOnShown(e -> splash.playIntro(() -> shell.getChildren().remove(splash)));
+        splash.setMouseTransparent(true);
+        javafx.animation.PauseTransition splashFailsafe =
+                new javafx.animation.PauseTransition(javafx.util.Duration.seconds(10));
+        splashFailsafe.setOnFinished(e -> shell.getChildren().remove(splash));
+        splashFailsafe.play();
+        stage.setOnShown(e -> {
+            splash.playIntro(() -> shell.getChildren().remove(splash));
+            javafx.application.Platform.runLater(() -> AppLogger.get().info(TAG,
+                    "Frame check: scene=" + scene.getWidth() + "x" + scene.getHeight()
+                    + " titleBarH=" + titleBar.getHeight() + " shellH=" + shell.getHeight()
+                    + " overlay=" + resizeOverlay.getWidth() + "x" + resizeOverlay.getHeight()));
+        });
 
         return scene;
     }
