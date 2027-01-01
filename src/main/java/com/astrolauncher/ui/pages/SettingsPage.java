@@ -537,16 +537,18 @@ public class SettingsPage {
     }
 
     /** Home theme picker tiles: click a preview to wear it (saved immediately). */
+    /** Home-theme tile artwork, decoded once at tile size and shared for the app's lifetime:
+     *  rebuilding tiles must never re-decode images on the UI thread. */
+    private static final java.util.Map<String, javafx.scene.image.Image> THEME_TILE_IMAGES =
+            new java.util.concurrent.ConcurrentHashMap<>();
+
     private javafx.scene.layout.FlowPane buildHomeThemeTiles() {
         javafx.scene.layout.FlowPane flow = new javafx.scene.layout.FlowPane();
         flow.setHgap(12);
         flow.setVgap(12);
         com.astrolauncher.ui.HomeThemes.Pack chosen = com.astrolauncher.ui.HomeThemes.selected(settings);
         for (com.astrolauncher.ui.HomeThemes.Pack pack : com.astrolauncher.ui.HomeThemes.PACKS) {
-            javafx.scene.image.ImageView iv = new javafx.scene.image.ImageView();
-            try (java.io.InputStream in = getClass().getResourceAsStream(pack.image())) {
-                if (in != null) iv.setImage(new javafx.scene.image.Image(in));
-            } catch (Exception ignored) { }
+            javafx.scene.image.ImageView iv = new javafx.scene.image.ImageView(themeTileImage(pack.image()));
             iv.setFitWidth(168);
             iv.setFitHeight(94);
             iv.setPreserveRatio(false);
@@ -554,24 +556,50 @@ public class SettingsPage {
             Label name = new Label(pack.name());
             name.setStyle("-fx-font-size: 12px; -fx-text-fill: #d5cfe4;");
             VBox tile = new VBox(6, iv, name);
-            boolean selected = pack.id().equals(chosen.id());
-            tile.setStyle("-fx-padding: 6; -fx-background-radius: 12; -fx-background-color: "
-                    + (selected ? "rgba(139,92,246,0.25)" : "rgba(255,255,255,0.04)")
-                    + "; -fx-border-color: " + (selected ? pack.accent() : "transparent")
-                    + "; -fx-border-width: 2; -fx-border-radius: 12;");
+            tile.getProperties().put("packId", pack.id());
+            tile.setStyle(themeTileStyle(pack, pack.id().equals(chosen.id())));
             tile.setCursor(javafx.scene.Cursor.HAND);
             tile.setOnMouseClicked(e -> {
                 settings.homeTheme = pack.id();
                 persist();
                 com.astrolauncher.ui.ThemeAccents.apply(tile.getScene(), pack);
-                if (flow.getParent() instanceof javafx.scene.layout.Pane parent) {
-                    int idx = parent.getChildren().indexOf(flow);
-                    if (idx >= 0) parent.getChildren().set(idx, buildHomeThemeTiles());
+                // Restyle in place. Rebuilding the tiles here used to re-decode every pack image
+                // synchronously on the UI thread, freezing the app for a second or more per click.
+                for (javafx.scene.Node node : flow.getChildren()) {
+                    if (node instanceof VBox v && v.getProperties().get("packId") instanceof String pid) {
+                        com.astrolauncher.ui.HomeThemes.Pack p = packById(pid);
+                        if (p != null) v.setStyle(themeTileStyle(p, pid.equals(pack.id())));
+                    }
                 }
             });
             flow.getChildren().add(tile);
         }
         return flow;
+    }
+
+    private static String themeTileStyle(com.astrolauncher.ui.HomeThemes.Pack pack, boolean selected) {
+        return "-fx-padding: 6; -fx-background-radius: 12; -fx-background-color: "
+                + (selected ? "rgba(139,92,246,0.25)" : "rgba(255,255,255,0.04)")
+                + "; -fx-border-color: " + (selected ? pack.accent() : "transparent")
+                + "; -fx-border-width: 2; -fx-border-radius: 12;";
+    }
+
+    private static com.astrolauncher.ui.HomeThemes.Pack packById(String id) {
+        for (com.astrolauncher.ui.HomeThemes.Pack p : com.astrolauncher.ui.HomeThemes.PACKS) {
+            if (p.id().equals(id)) return p;
+        }
+        return null;
+    }
+
+    /** Tile artwork decoded once at 2x tile size in the background, then cached. */
+    private static javafx.scene.image.Image themeTileImage(String path) {
+        return THEME_TILE_IMAGES.computeIfAbsent(path, p -> {
+            try (java.io.InputStream in = SettingsPage.class.getResourceAsStream(p)) {
+                return in == null ? null : new javafx.scene.image.Image(in, 336, 189, true, true);
+            } catch (Exception ignored) {
+                return null;
+            }
+        });
     }
 
     // ─── Advanced section ───────────────────────────────────────────────────
