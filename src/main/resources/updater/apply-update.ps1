@@ -60,13 +60,26 @@ function Put-File([string]$src, [string]$dest) {
     $tmp = $dest + '.avero-new'
     try {
         Copy-Item -LiteralPath $src -Destination $tmp -Force
-        if (Test-Path -LiteralPath $dest -PathType Leaf) {
-            try { (Get-Item -LiteralPath $dest).IsReadOnly = $false } catch { }
-            # [NullString]::Value, not $null: PowerShell would turn $null into "" and File.Replace rejects that.
-            [IO.File]::Replace($tmp, $dest, [NullString]::Value)
-        } else {
-            [IO.File]::Move($tmp, $dest)
+        # Antivirus commonly holds a brand-new file for a second or two while it scans it;
+        # a transient lock must not fail the whole update, so retry the swap briefly.
+        # [NullString]::Value, not $null: PowerShell would turn $null into "" and File.Replace rejects that.
+        $lastError = $null
+        for ($attempt = 1; $attempt -le 6; $attempt++) {
+            try {
+                if (Test-Path -LiteralPath $dest -PathType Leaf) {
+                    try { (Get-Item -LiteralPath $dest).IsReadOnly = $false } catch { }
+                    [IO.File]::Replace($tmp, $dest, [NullString]::Value)
+                } else {
+                    [IO.File]::Move($tmp, $dest)
+                }
+                $lastError = $null
+                break
+            } catch {
+                $lastError = $_
+                if ($attempt -lt 6) { Start-Sleep -Seconds 1 }
+            }
         }
+        if ($lastError) { throw $lastError }
     } catch {
         if (Test-Path -LiteralPath $tmp) { Remove-Item -LiteralPath $tmp -Force -ErrorAction SilentlyContinue }
         throw
@@ -138,8 +151,16 @@ try {
     New-Item -ItemType Directory -Path (Split-Path -Parent $script:LogFile) -Force | Out-Null
     Write-Log ("helper start: {0} -> {1}" -f $plan.previousVersion, $plan.version)
 
+    # Resolve the exe immediately: if anything below fails early, the catch block can still
+    # bring the current version back up instead of stranding the player with no launcher.
+    try { $exe = Resolve-Rel ([IO.Path]::GetFullPath($plan.installDir)) $plan.launcher } catch { $exe = $null }
+
     $mutex = New-Object System.Threading.Mutex($false, 'Local\AveroLauncherUpdateHelper')
-    if (-not $mutex.WaitOne(0)) { Write-Log 'another helper is running'; exit 3 }
+    try {
+        if (-not $mutex.WaitOne([TimeSpan]::FromSeconds(30))) { Write-Log 'another helper is running (waited 30s)'; exit 3 }
+    } catch [System.Threading.AbandonedMutexException] {
+        Write-Log 'previous helper died holding the mutex; continuing'
+    }
 
     # --- validate the plan
     $userRoot = $env:USERPROFILE
