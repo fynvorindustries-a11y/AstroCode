@@ -84,6 +84,9 @@ public class AstroLauncherApplication extends Application {
 
     @Override
     public void start(Stage primaryStage) {
+        // Custom-drawn, themed title bar (see MainWindow): the native OS frame's
+        // minimize/maximize/close buttons cannot follow the app theme.
+        primaryStage.initStyle(javafx.stage.StageStyle.UNDECORATED);
         // One launcher window at a time: a second instance keeps ASTRO.exe image-locked forever,
         // which silently breaks the updater's Restart now ("file stayed locked"). Fail fast with
         // a plain explanation instead of opening a duplicate window over the same data folder.

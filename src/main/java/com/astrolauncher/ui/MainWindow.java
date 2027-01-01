@@ -86,6 +86,12 @@ public class MainWindow {
     private final Tooltip accountTip = new Tooltip("Account");
     private VBox accountText;
     private final StackPane sidebarFooter = new StackPane();
+
+    // Custom window frame (undecorated stage): title bar buttons + edge resize handles.
+    private javafx.scene.layout.Pane resizeOverlay;
+    private javafx.scene.control.Button titleMaxButton;
+    private boolean customMaximized;
+    private double[] restoreBounds; // x, y, w, h to return to when un-maximizing
     private com.astrolauncher.notify.NotificationBell bell;
     private PlayPage playPage;
     private com.astrolauncher.ui.pages.StorePage storePage;
@@ -215,7 +221,18 @@ public class MainWindow {
         syncSidebarWidth(1280);
         ValText.watch(shell); // sidebar (pages are watched as they are shown)
 
-        Scene scene = new Scene(shell, 1280, 720);
+        // Themed custom window frame around the shell: title bar on top, invisible
+        // resize grips around the edges (both built further below).
+        this.resizeOverlay = buildResizeOverlay();
+        BorderPane frame = new BorderPane(shell);
+        frame.setTop(buildTitleBar());
+        StackPane root = new StackPane(frame, resizeOverlay);
+        root.getStyleClass().add("window-frame");
+        StackPane.setAlignment(resizeOverlay, Pos.TOP_LEFT);
+        resizeOverlay.prefWidthProperty().bind(root.widthProperty());
+        resizeOverlay.prefHeightProperty().bind(root.heightProperty());
+
+        Scene scene = new Scene(root, 1280, 720);
         // Belt-and-suspenders against the Scene's own default WHITE fill showing through at the edges.
         scene.setFill(javafx.scene.paint.Color.web("#0d0b15"));
         // Order matters: legacy sheet first, then the design system on top of it, then shell and per-page styles.
@@ -624,6 +641,247 @@ public class MainWindow {
 
     /** Multiplies the mouse-wheel scroll distance on every page's ScrollPane (default feels sluggish). */
     private static final double SCROLL_SPEED_FACTOR = 4.0;
+
+    // ------------------------------------------------------------------
+    // Custom window frame: themed title bar (minimize/maximize/close) and
+    // edge resize grips, replacing the native frame on the UNDECORATED stage.
+    // ------------------------------------------------------------------
+
+    private double barPressOffsetX, barPressOffsetY, barPressSceneX, barPressScreenX, barPressScreenY;
+    private boolean barDragging;
+
+    /** Slim themed title bar: app icon + name on the left, window buttons on the right. */
+    private javafx.scene.layout.HBox buildTitleBar() {
+        javafx.scene.layout.HBox bar = new javafx.scene.layout.HBox();
+        bar.getStyleClass().add("window-titlebar");
+        bar.setAlignment(Pos.CENTER_LEFT);
+        bar.setPrefHeight(36);
+
+        javafx.scene.layout.HBox left = new javafx.scene.layout.HBox(8);
+        left.setAlignment(Pos.CENTER_LEFT);
+        javafx.scene.image.ImageView icon = null;
+        try (var in = getClass().getResourceAsStream("/icons/app-icon.png")) {
+            if (in != null) icon = new javafx.scene.image.ImageView(new javafx.scene.image.Image(in));
+        } catch (Exception ignored) { }
+        if (icon != null) {
+            icon.setFitWidth(16);
+            icon.setFitHeight(16);
+            icon.setPreserveRatio(true);
+            left.getChildren().add(icon);
+        }
+        javafx.scene.control.Label title = new javafx.scene.control.Label("Astro Launcher");
+        title.getStyleClass().add("window-title-label");
+        left.getChildren().add(title);
+        javafx.scene.layout.HBox.setMargin(left, new Insets(0, 0, 0, 12));
+        bar.getChildren().add(left);
+
+        javafx.scene.layout.Region spacer = new javafx.scene.layout.Region();
+        javafx.scene.layout.HBox.setHgrow(spacer, Priority.ALWAYS);
+        bar.getChildren().add(spacer);
+
+        javafx.scene.control.Button minBtn = titleButton(minGlyph(), false);
+        minBtn.setOnAction(e -> stage.setIconified(true));
+        titleMaxButton = titleButton(maxGlyph(), false);
+        titleMaxButton.setOnAction(e -> toggleMaximize());
+        javafx.scene.control.Button closeBtn = titleButton(closeGlyph(), true);
+        closeBtn.setOnAction(e -> stage.close());
+        bar.getChildren().addAll(minBtn, titleMaxButton, closeBtn);
+
+        installTitleBarDrag(bar);
+        return bar;
+    }
+
+    private javafx.scene.control.Button titleButton(javafx.scene.Node glyph, boolean close) {
+        javafx.scene.control.Button b = new javafx.scene.control.Button();
+        b.getStyleClass().add("window-title-btn");
+        if (close) b.getStyleClass().add("window-title-btn-close");
+        b.setGraphic(glyph);
+        b.setPrefWidth(46);
+        b.setPrefHeight(36);
+        b.setMinWidth(46);
+        b.setMinHeight(36);
+        b.setFocusTraversable(false);
+        b.setMnemonicParsing(false);
+        return b;
+    }
+
+    private javafx.scene.Node minGlyph() {
+        javafx.scene.shape.Rectangle r = new javafx.scene.shape.Rectangle(10, 1.6);
+        r.getStyleClass().add("win-glyph");
+        return new StackPane(r);
+    }
+
+    private javafx.scene.Node maxGlyph() {
+        javafx.scene.shape.Rectangle r = new javafx.scene.shape.Rectangle(10, 10);
+        r.getStyleClass().add("win-glyph-stroke");
+        return new StackPane(r);
+    }
+
+    private javafx.scene.Node restoreGlyph() {
+        javafx.scene.shape.Rectangle front = new javafx.scene.shape.Rectangle(-6.5, -2.5, 9, 9);
+        front.getStyleClass().add("win-glyph-stroke");
+        javafx.scene.shape.Rectangle backTop = new javafx.scene.shape.Rectangle(-2.5, -6.5, 9, 1.4);
+        backTop.getStyleClass().add("win-glyph");
+        javafx.scene.shape.Rectangle backRight = new javafx.scene.shape.Rectangle(5.1, -6.5, 1.4, 9);
+        backRight.getStyleClass().add("win-glyph");
+        return new StackPane(new javafx.scene.Group(front, backTop, backRight));
+    }
+
+    private javafx.scene.Node closeGlyph() {
+        double s = 5.5;
+        javafx.scene.shape.Line a = new javafx.scene.shape.Line(-s, -s, s, s);
+        javafx.scene.shape.Line b = new javafx.scene.shape.Line(-s, s, s, -s);
+        for (javafx.scene.shape.Line l : new javafx.scene.shape.Line[] {a, b}) {
+            l.getStyleClass().add("win-glyph-stroke");
+            l.setStrokeLineCap(javafx.scene.shape.StrokeLineCap.ROUND);
+        }
+        return new StackPane(new javafx.scene.Group(a, b));
+    }
+
+    /** Dragging moves the window; double-click toggles maximize; dragging a maximized
+     *  window pulls it back down to its restored size under the cursor (Windows-style). */
+    private void installTitleBarDrag(javafx.scene.layout.HBox bar) {
+        bar.setOnMousePressed(e -> {
+            if (e.getButton() != javafx.scene.input.MouseButton.PRIMARY || isWindowButtonTarget(e)) return;
+            barPressOffsetX = stage.getX() - e.getScreenX();
+            barPressOffsetY = stage.getY() - e.getScreenY();
+            barPressSceneX = e.getSceneX();
+            barPressScreenX = e.getScreenX();
+            barPressScreenY = e.getScreenY();
+            barDragging = true;
+            if (e.getClickCount() == 2) {
+                toggleMaximize();
+                barDragging = false;
+            }
+        });
+        bar.setOnMouseDragged(e -> {
+            if (!barDragging) return;
+            if (customMaximized) {
+                if (Math.abs(e.getScreenX() - barPressScreenX)
+                        + Math.abs(e.getScreenY() - barPressScreenY) < 10) return;
+                double ratio = barPressSceneX / Math.max(1.0, bar.getWidth());
+                toggleMaximize(); // back to the saved bounds
+                barPressOffsetX = -ratio * stage.getWidth();
+                barPressOffsetY = -16;
+            }
+            stage.setX(e.getScreenX() + barPressOffsetX);
+            stage.setY(Math.max(0, e.getScreenY() + barPressOffsetY));
+        });
+        bar.setOnMouseReleased(e -> barDragging = false);
+    }
+
+    private boolean isWindowButtonTarget(javafx.scene.input.MouseEvent e) {
+        javafx.scene.Node n = e.getPickResult() != null ? e.getPickResult().getIntersectedNode() : null;
+        while (n != null) {
+            if (n instanceof javafx.scene.control.Button) return true;
+            n = n.getParent();
+        }
+        return false;
+    }
+
+    /** Maximize onto the monitor's work area (so the taskbar stays visible) or restore. */
+    private void toggleMaximize() {
+        if (customMaximized) {
+            customMaximized = false;
+            if (restoreBounds != null) {
+                stage.setX(restoreBounds[0]);
+                stage.setY(restoreBounds[1]);
+                stage.setWidth(Math.max(restoreBounds[2], stage.getMinWidth()));
+                stage.setHeight(Math.max(restoreBounds[3], stage.getMinHeight()));
+            }
+        } else {
+            restoreBounds = new double[] {stage.getX(), stage.getY(), stage.getWidth(), stage.getHeight()};
+            javafx.scene.Node anchor = titleMaxButton != null ? titleMaxButton : resizeOverlay;
+            javafx.stage.Screen screen = anchor != null
+                    ? javafx.stage.Screen.getScreenForNode(anchor) : javafx.stage.Screen.getPrimary();
+            javafx.geometry.Rectangle2D vb = (screen != null ? screen : javafx.stage.Screen.getPrimary()).getVisualBounds();
+            customMaximized = true;
+            stage.setX(vb.getMinX());
+            stage.setY(vb.getMinY());
+            stage.setWidth(vb.getWidth());
+            stage.setHeight(vb.getHeight());
+        }
+        if (titleMaxButton != null) titleMaxButton.setGraphic(customMaximized ? restoreGlyph() : maxGlyph());
+        if (resizeOverlay != null) resizeOverlay.setMouseTransparent(customMaximized);
+    }
+
+    /** Invisible 6px grips on every edge (12px corners) so the window stays resizable. */
+    private javafx.scene.layout.Pane buildResizeOverlay() {
+        javafx.scene.layout.Pane overlay = new javafx.scene.layout.Pane();
+        overlay.getChildren().addAll(
+                resizeHandle(overlay, javafx.scene.Cursor.N_RESIZE, false, false, true, false),
+                resizeHandle(overlay, javafx.scene.Cursor.S_RESIZE, false, false, false, true),
+                resizeHandle(overlay, javafx.scene.Cursor.W_RESIZE, true, false, false, false),
+                resizeHandle(overlay, javafx.scene.Cursor.E_RESIZE, false, true, false, false),
+                resizeHandle(overlay, javafx.scene.Cursor.NW_RESIZE, true, false, true, false),
+                resizeHandle(overlay, javafx.scene.Cursor.NE_RESIZE, false, true, true, false),
+                resizeHandle(overlay, javafx.scene.Cursor.SW_RESIZE, true, false, false, true),
+                resizeHandle(overlay, javafx.scene.Cursor.SE_RESIZE, false, true, false, true));
+        return overlay;
+    }
+
+    private javafx.scene.layout.Region resizeHandle(javafx.scene.layout.Pane overlay, javafx.scene.Cursor cursor,
+                                                    boolean left, boolean right, boolean top, boolean bottom) {
+        javafx.scene.layout.Region r = new javafx.scene.layout.Region();
+        r.getStyleClass().add("win-resize-handle");
+        r.setCursor(cursor);
+        boolean corner = (left || right) && (top || bottom);
+        double grip = corner ? 12 : 6;
+        if (corner) {
+            r.setPrefWidth(grip);
+            r.setPrefHeight(grip);
+        } else if (top || bottom) {
+            r.prefWidthProperty().bind(overlay.widthProperty());
+            r.setPrefHeight(grip);
+        } else {
+            r.setPrefWidth(grip);
+            r.prefHeightProperty().bind(overlay.heightProperty());
+        }
+        if (right) r.layoutXProperty().bind(overlay.widthProperty().subtract(grip));
+        if (bottom) r.layoutYProperty().bind(overlay.heightProperty().subtract(grip));
+
+        // Screen coordinates: scene coordinates shift while a left/top edge drag moves the
+        // window itself, which would under-measure the pointer travel.
+        final double[] start = new double[6]; // stageX, stageY, stageW, stageH, screenX, screenY
+        r.setOnMousePressed(e -> {
+            if (customMaximized) return;
+            start[0] = stage.getX();
+            start[1] = stage.getY();
+            start[2] = stage.getWidth();
+            start[3] = stage.getHeight();
+            start[4] = e.getScreenX();
+            start[5] = e.getScreenY();
+        });
+        r.setOnMouseDragged(e -> {
+            if (customMaximized) return;
+            double dx = e.getScreenX() - start[4];
+            double dy = e.getScreenY() - start[5];
+            double minW = Math.max(320, stage.getMinWidth());
+            double minH = Math.max(200, stage.getMinHeight());
+            double newX = start[0], newY = start[1], newW = start[2], newH = start[3];
+            if (right) newW = start[2] + dx;
+            if (left) newW = start[2] - dx;
+            if (bottom) newH = start[3] + dy;
+            if (top) newH = start[3] - dy;
+            if (newW < minW) {
+                if (left) newX = start[0] + (start[2] - minW);
+                newW = minW;
+            } else if (left) {
+                newX = start[0] - dx;
+            }
+            if (newH < minH) {
+                if (top) newY = start[1] + (start[3] - minH);
+                newH = minH;
+            } else if (top) {
+                newY = start[1] - dy;
+            }
+            stage.setX(newX);
+            stage.setY(newY);
+            stage.setWidth(newW);
+            stage.setHeight(newH);
+        });
+        return r;
+    }
 
     private Parent wrapScrollable(NavPage page) {
         Parent content = buildPage(page);
