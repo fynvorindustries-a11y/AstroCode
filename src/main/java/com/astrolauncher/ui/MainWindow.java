@@ -268,7 +268,13 @@ public class MainWindow {
         splash.setMouseTransparent(true);
         javafx.animation.PauseTransition splashFailsafe =
                 new javafx.animation.PauseTransition(javafx.util.Duration.seconds(10));
-        splashFailsafe.setOnFinished(e -> shell.getChildren().remove(splash));
+        splashFailsafe.setOnFinished(e -> {
+            if (shell.getChildren().contains(splash)) {
+                AppLogger.get().warn(TAG, "Splash failsafe: intro did not finish in 10s, removing splash (w="
+                        + splash.getWidth() + " h=" + splash.getHeight() + ")");
+                shell.getChildren().remove(splash);
+            }
+        });
         splashFailsafe.play();
         stage.setOnShown(e -> {
             splash.playIntro(() -> shell.getChildren().remove(splash));
