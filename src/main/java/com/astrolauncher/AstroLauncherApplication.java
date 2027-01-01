@@ -146,12 +146,15 @@ public class AstroLauncherApplication extends Application {
                 if (showing && staleMs > 6000) {
                     if (!frozen) {
                         frozen = true;
-                        StringBuilder sb = new StringBuilder("UI pulse stalled >6s -- possible freeze. FX thread stack:\n");
-                        for (Thread t : Thread.getAllStackTraces().keySet()) {
-                            if ("JavaFX Application Thread".equals(t.getName())) {
-                                for (StackTraceElement el : t.getStackTrace()) {
-                                    sb.append("  at ").append(el).append('\n');
-                                }
+                        StringBuilder sb = new StringBuilder("UI pulse stalled >6s -- possible freeze. Thread stacks:\n");
+                        var stacks = Thread.getAllStackTraces();
+                        var names = new java.util.ArrayList<>(stacks.keySet());
+                        names.sort(java.util.Comparator.comparing(Thread::getName));
+                        for (Thread t : names) {
+                            if (sb.length() > 12000) { sb.append("... (truncated)\n"); break; }
+                            sb.append("== ").append(t.getName()).append(" ==\n");
+                            for (StackTraceElement el : stacks.get(t)) {
+                                sb.append("  at ").append(el).append('\n');
                             }
                         }
                         var heap = java.lang.management.ManagementFactory.getMemoryMXBean().getHeapMemoryUsage();
