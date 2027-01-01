@@ -109,11 +109,14 @@ public final class DiscordRichPresenceService {
         synchronized (lock) {
             stopped = true;
             if (ready && transport != null) {
+                // Fire-and-forget on the writer thread: a wedged pipe must never stall shutdown.
+                DiscordIpcTransport t = transport;
+                byte[] clear = clearActivityJson().toString().getBytes(StandardCharsets.UTF_8);
                 try {
-                    transport.writeFrame(OP_FRAME, clearActivityJson().toString().getBytes(StandardCharsets.UTF_8));
-                } catch (Throwable ignored) {
-                    // Best effort only; closing the pipe clears the presence anyway.
-                }
+                    writer().execute(() -> {
+                        try { t.writeFrame(OP_FRAME, clear); } catch (Throwable ignored) { }
+                    });
+                } catch (Throwable ignored) { }
             }
             toClose = transport;
             transport = null;
@@ -283,6 +286,22 @@ public final class DiscordRichPresenceService {
 
     // ------------------------------------------------------------------ activity payload
 
+    private java.util.concurrent.ExecutorService writer;
+
+    /** Single daemon thread that performs pipe writes, so no caller ever blocks on Discord. */
+    private java.util.concurrent.ExecutorService writer() {
+        synchronized (lock) {
+            if (writer == null) {
+                writer = java.util.concurrent.Executors.newSingleThreadExecutor(r -> {
+                    Thread t = new Thread(r, "discord-rpc-writer");
+                    t.setDaemon(true);
+                    return t;
+                });
+            }
+            return writer;
+        }
+    }
+
     private void pushActivity() {
         DiscordIpcTransport t;
         boolean isReady;
@@ -293,10 +312,20 @@ public final class DiscordRichPresenceService {
         if (t == null || !isReady) {
             return; // sent as soon as READY arrives on the next/current connection
         }
+        // Fire-and-forget on the writer thread: a pipe write can block indefinitely when
+        // Discord is wedged or has stopped reading, and this runs on the caller's thread
+        // (the Play button path) -- it must never stall the UI. Presence is best-effort.
+        byte[] payload = activityJson().toString().getBytes(StandardCharsets.UTF_8);
         try {
-            t.writeFrame(OP_FRAME, activityJson().toString().getBytes(StandardCharsets.UTF_8));
-        } catch (Throwable e) {
-            AppLogger.get().warn(TAG, "Could not update Discord presence: " + e.getMessage());
+            writer().execute(() -> {
+                try {
+                    t.writeFrame(OP_FRAME, payload);
+                } catch (Throwable e) {
+                    AppLogger.get().warn(TAG, "Could not update Discord presence: " + e.getMessage());
+                }
+            });
+        } catch (Throwable ignored) {
+            // Writer already shut down (app exiting): presence is best-effort only.
         }
     }
 
