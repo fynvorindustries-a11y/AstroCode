@@ -201,6 +201,32 @@ try {
         Start-Sleep -Milliseconds 250
     }
     if (Get-Process -Id ([int]$plan.pid) -ErrorAction SilentlyContinue) { throw 'launcher did not exit in time' }
+    # --- another instance of the same exe would keep it locked forever (the classic
+    # "file stayed locked" failure): ask those windows to close gracefully first.
+    $exeName = [IO.Path]::GetFileNameWithoutExtension($exe)
+    $others = @()
+    foreach ($cand in @(Get-Process -Name $exeName -ErrorAction SilentlyContinue)) {
+        if ($cand.Id -eq [int]$plan.pid) { continue }
+        $candPath = $null
+        try { $candPath = [IO.Path]::GetFullPath($cand.Path) } catch { }
+        if ($candPath -eq $exe) { $others += $cand }
+    }
+    if ($others.Count -gt 0) {
+        $ids = @($others | ForEach-Object { $_.Id })
+        Write-Log ("found other launcher instance(s) pid " + ($ids -join ', ') + "; asking them to close")
+        foreach ($o in $others) { try { [void]$o.CloseMainWindow() } catch { } }
+        $closeDeadline = (Get-Date).AddSeconds(45)
+        $still = $ids
+        while ((Get-Date) -lt $closeDeadline) {
+            $still = @($ids | Where-Object { Get-Process -Id $_ -ErrorAction SilentlyContinue })
+            if ($still.Count -eq 0) { break }
+            Start-Sleep -Milliseconds 500
+        }
+        if ($still.Count -gt 0) {
+            throw "another Astro Launcher window is still open (pid $($still -join ', ')). Close it, then press Restart now again."
+        }
+        Write-Log 'other launcher instance(s) closed'
+    }
     if (Test-Path -LiteralPath $exe) { Wait-Unlocked $exe 60 }
 
     # --- verify staged files and disk space BEFORE touching anything

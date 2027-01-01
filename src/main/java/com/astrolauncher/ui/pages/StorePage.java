@@ -321,7 +321,8 @@ public class StorePage {
         idSub = new Label();
         idSub.getStyleClass().add("store-side-sub");
         idSub.setWrapText(true);
-        idSub.setPrefWidth(1);   // wrapping label: don't let its unwrapped text width inflate the card
+        idSub.setPrefWidth(216); // wrap at card width (1px here wrapped one letter per line;
+        // the unwrapped text width would instead inflate the card past its siblings
         idButton = new AvButton("Manage in Accounts", AvButton.Kind.GHOST);
         idButton.setMaxWidth(Double.MAX_VALUE);
         idButton.setOnAction(e -> navigate.accept(NavPage.ACCOUNTS));

@@ -44,6 +44,11 @@ public final class ProcessLock implements AutoCloseable {
         return new ProcessLock(null, null);
     }
 
+    /** True when this handle actually holds the OS lock (false for the no-op fallback). */
+    public boolean held() {
+        return lock != null && lock.isValid();
+    }
+
     @Override
     public void close() {
         try { if (lock != null && lock.isValid()) lock.release(); } catch (IOException ignored) { }

@@ -25,6 +25,9 @@ import javafx.stage.Stage;
  */
 public class AstroLauncherApplication extends Application {
 
+    /** Held for the app's lifetime: the single-instance lock (see start()). */
+    private com.astrolauncher.util.ProcessLock singleInstanceLock;
+
     private static final String TAG = "Application";
     private SettingsRepository settingsRepository;
     private LauncherSettings settings;
@@ -81,6 +84,21 @@ public class AstroLauncherApplication extends Application {
 
     @Override
     public void start(Stage primaryStage) {
+        // One launcher window at a time: a second instance keeps ASTRO.exe image-locked forever,
+        // which silently breaks the updater's Restart now ("file stayed locked"). Fail fast with
+        // a plain explanation instead of opening a duplicate window over the same data folder.
+        singleInstanceLock = com.astrolauncher.util.ProcessLock.acquire(
+                com.astrolauncher.util.PathResolver.launcherDataDir().resolve("astro-instance.lock"), 0);
+        if (!singleInstanceLock.held()) {
+            AppLogger.get().warn(TAG, "Another Astro Launcher instance is already running; exiting.");
+            javafx.scene.control.Alert alert = new javafx.scene.control.Alert(javafx.scene.control.Alert.AlertType.INFORMATION);
+            alert.setTitle("Astro Launcher");
+            alert.setHeaderText(null);
+            alert.setContentText("Astro Launcher is already running. Close the other window first.");
+            alert.showAndWait();
+            Platform.exit();
+            return;
+        }
         MainWindow mainWindow = new MainWindow(primaryStage, settings, settingsRepository, launchService,
                 modrinthService, curseForgeService, modManager, accountRepository, microsoftAuthService,
                 updateChecker, updateDownloader);
@@ -165,6 +183,9 @@ public class AstroLauncherApplication extends Application {
     @Override
     public void stop() {
         AppLogger.get().info(TAG, "ASTRO shutting down");
+        if (singleInstanceLock != null) {
+            try { singleInstanceLock.close(); } catch (Throwable ignored) { }
+        }
         if (updatePoll != null) updatePoll.shutdownNow();
         try {
             // The Astro session restore and the Microsoft keep-alive both rotate a refresh token on
