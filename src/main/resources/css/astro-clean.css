@@ -1156,3 +1156,35 @@
 .text-area.admin-field .text { -fx-fill: #f4f1ff; }
 .menu-item.admin-item .label { -fx-text-fill: #e9e4ff; }
 .menu-item.admin-item:focused { -fx-background-color: #2a2144; }
+
+/* -- Custom window title bar (undecorated stage; buttons must match the theme) -- */
+.window-titlebar {
+    -fx-background-color: -av-bg-2;
+    -fx-border-color: transparent transparent rgba(255,255,255,0.08) transparent;
+    -fx-border-width: 0 0 1 0;
+}
+.window-title-label {
+    -fx-text-fill: -av-text-dim;
+    -fx-font-family: Montserrat;
+    -fx-font-size: 12px;
+    -fx-font-weight: bold;
+}
+.window-title-btn {
+    -fx-background-color: transparent;
+    -fx-background-radius: 0;
+    -fx-border-color: transparent;
+    -fx-border-width: 0;
+    -fx-padding: 0;
+    -fx-cursor: hand;
+    -fx-effect: null;
+}
+.window-title-btn:hover { -fx-background-color: rgba(255,255,255,0.10); -fx-effect: null; }
+.window-title-btn:pressed { -fx-background-color: rgba(255,255,255,0.18); -fx-effect: null; }
+.window-title-btn-close:hover { -fx-background-color: #e81123; }
+.window-title-btn-close:pressed { -fx-background-color: #b10f1e; }
+.win-glyph { -fx-fill: #ddd6f5; }
+.win-glyph-stroke { -fx-fill: transparent; -fx-stroke: #ddd6f5; -fx-stroke-width: 1.4; }
+.window-title-btn:hover .win-glyph { -fx-fill: #ffffff; }
+.window-title-btn:hover .win-glyph-stroke { -fx-stroke: #ffffff; }
+.win-resize-handle { -fx-background-color: transparent; }
+.window-frame { -fx-border-color: rgba(255,255,255,0.10); -fx-border-width: 1; }
