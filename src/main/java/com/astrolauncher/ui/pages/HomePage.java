@@ -147,34 +147,10 @@ public class HomePage {
 
         VBox quickRow = buildQuickRow();
 
-        Region continueCard = (Region) buildContinueCard();
-        Region rankCard = (Region) buildRankProgressCard();
-        Region newsCard = (Region) buildNewsCard();
-        HBox midRow = new HBox(16, continueCard, rankCard, newsCard);
-        // Bound widths (see buildQuickRow): the news artwork otherwise reports its full image
-        // width as pref/min and squeezes the rank card out of the row entirely.
-        DoubleBinding unit = midRow.widthProperty().subtract(32).divide(3.3);
-        DoubleBinding newsW = unit.multiply(1.3);
-        continueCard.minWidthProperty().bind(unit);
-        continueCard.prefWidthProperty().bind(unit);
-        continueCard.maxWidthProperty().bind(unit);
-        rankCard.minWidthProperty().bind(unit);
-        rankCard.prefWidthProperty().bind(unit);
-        rankCard.maxWidthProperty().bind(unit);
-        newsCard.minWidthProperty().bind(newsW);
-        newsCard.prefWidthProperty().bind(newsW);
-        newsCard.maxWidthProperty().bind(newsW);
-        midRow.setFillHeight(true);
-
-        HBox bottomRow = new HBox(16, buildRecentActivity(), buildLabsCard());
-        bottomRow.setFillHeight(true);
-
-        Node community = buildCommunity();
-
-        VBox sections = new VBox(16, hero, quickRow, midRow, bottomRow, community);
+        // Simple on purpose (mockup): hero + Quick Access only. Continue/rank/news/activity
+        // live on their own pages (Play, Ranks, Labs); the Launch button is the resume path.
+        VBox sections = new VBox(16, hero, quickRow);
         quickRow.setMinWidth(1);
-        midRow.setMinWidth(1);
-        bottomRow.setMinWidth(1);
         sections.setMinWidth(1);
         root.getChildren().setAll(sections);
         publishRank(com.astrolauncher.rank.RankService.get().snapshot());
@@ -193,7 +169,14 @@ public class HomePage {
     private StackPane buildHero() {
         StackPane hero = new StackPane();
         hero.getStyleClass().add("home-stage");
-        hero.setMinHeight(300);
+        // The hero takes three quarters of the content area; Quick Access sits just below.
+        hero.sceneProperty().addListener((o, was, now) -> {
+            if (now != null) {
+                hero.minHeightProperty().bind(javafx.beans.binding.Bindings.createDoubleBinding(
+                        () -> Math.max(320, (now.getHeight() - 110) * 0.75), now.heightProperty()));
+            }
+        });
+        hero.setMinHeight(320); // until the scene is known (first build)
         hero.setMinWidth(1); // > 0 so it is honored (0 is ignored): stops the artwork photo's width becoming the hero's minimum
 
         Node photo = buildHeroPhoto(hero);
@@ -239,8 +222,8 @@ public class HomePage {
         hero.getChildren().add(stars);
 
         VBox left = buildHeroLeft();
-        StackPane.setAlignment(left, Pos.TOP_LEFT);
-        StackPane.setMargin(left, new Insets(30, SIDE, 0, SIDE));
+        StackPane.setAlignment(left, Pos.CENTER_LEFT);
+        StackPane.setMargin(left, new Insets(0, SIDE, 0, SIDE));
 
         Node versionPill = buildVersionPill();
         StackPane.setAlignment(versionPill, Pos.TOP_RIGHT);
