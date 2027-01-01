@@ -1896,6 +1896,8 @@ public class HomePage {
             return null;
         }
         double imgW = image.getWidth(), imgH = image.getHeight();
+        com.astrolauncher.logging.AppLogger.get().info("HomePage",
+                "Hero photo " + imgW + "x" + imgH + " pack=" + pack.image());
 
         ImageView view = new ImageView(image);
         view.setSmooth(true);

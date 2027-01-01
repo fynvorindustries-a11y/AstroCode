@@ -70,10 +70,14 @@ public final class SplashScreen extends StackPane {
     private final List<Polygon> segments = new ArrayList<>();
     private final List<Color> segmentColors = new ArrayList<>();
 
-    private final Group artGroup = new Group();
+    // A Pane (not a Group): the splash StackPane stretches it to fill, anchoring the clipped
+    // art at the splash origin. A Group would be centered at its pref size instead, which made
+    // the panel position depend on fragile pref-size convergence.
+    private final Pane artGroup = new Pane();
     private final ImageView artView;
     private final Rectangle sweep = new Rectangle(230, 0);
     private Polygon sparkleBig;
+    private Polygon artClip;
     private final Pane decorLayer = new Overlay();
     private final Line edgeLine = new Line();
     private final Line edgeLineFaint = new Line();
@@ -109,7 +113,14 @@ public final class SplashScreen extends StackPane {
         base.setMouseTransparent(true);
 
         // ---- right art panel: world art + light sweep, clipped to a diagonal-edged polygon ----
-        artView = new ImageView(loadImage("/images/splash-keyart.jpg"));
+        Image artImage = loadImage("/images/splash-keyart.jpg");
+        if (artImage == null || artImage.getWidth() <= 0 || artImage.getHeight() <= 0) {
+            artImage = loadImage("/images/play-world.png"); // older bundled art: always present
+        }
+        if (artImage == null || artImage.getWidth() <= 0 || artImage.getHeight() <= 0) {
+            artImage = loadImage("/images/hero-background.jpg");
+        }
+        artView = new ImageView(artImage);
         artView.setPreserveRatio(true);
         artView.setSmooth(true);
         artView.setMouseTransparent(true);
@@ -146,7 +157,10 @@ public final class SplashScreen extends StackPane {
         };
         widthProperty().addListener((o, a, b) -> updateClip.run());
         heightProperty().addListener((o, a, b) -> updateClip.run());
+        layoutBoundsProperty().addListener((o, a, b) -> updateClip.run());
+        sceneProperty().addListener((o, a, b) -> updateClip.run());
         updateClip.run();
+        artClip = clip;
 
         artGroup.getChildren().addAll(artView, sweep, artShade);
         artGroup.setClip(clip);
@@ -169,6 +183,8 @@ public final class SplashScreen extends StackPane {
         edgeLineFaint.endYProperty().bind(heightProperty().add(6));
         edgeLine.setOpacity(0);
         edgeLineFaint.setOpacity(0);
+        edgeLine.setTranslateX(340);
+        edgeLineFaint.setTranslateX(340);
 
         // ---- left panel decoration: guide curves, orbit scribble, diamonds, corners, micro text ----
         decorLayer.getChildren().add(runway(false));
@@ -457,6 +473,8 @@ public final class SplashScreen extends StackPane {
         artGroup.setTranslateX(0);
         edgeLine.setOpacity(1);
         edgeLineFaint.setOpacity(1);
+        edgeLine.setTranslateX(0);
+        edgeLineFaint.setTranslateX(0);
         decorLayer.setOpacity(1);
         logoBox.setOpacity(1);
         logoBox.setScaleX(1);
@@ -480,9 +498,15 @@ public final class SplashScreen extends StackPane {
         // Diagnostics: if the splash ever renders wrong, the log names its laid-out size and
         // whether the key art actually decoded (missing art + black panel was reported once).
         try {
+            if (artClip != null) {
+                double w = getWidth(), h = getHeight();
+                artClip.getPoints().setAll(w * 0.500, 0.0, w, 0.0, w, h, w * 0.600, h);
+            }
             javafx.scene.image.Image art = artView.getImage();
             AppLogger.get().info("Splash", "start w=" + getWidth() + " h=" + getHeight()
+                    + " bounds=" + getLayoutBounds()
                     + " art=" + (art == null ? "null" : art.getWidth() + "x" + art.getHeight())
+                    + " clip=" + (artClip == null ? "null" : artClip.getPoints())
                     + " parent=" + (getParent() == null ? "none" : getParent().getClass().getSimpleName()));
         } catch (Throwable ignored) { }
         boolean live = Motion.enabled();
@@ -505,6 +529,8 @@ public final class SplashScreen extends StackPane {
 
             artIn.getChildren().add(fadeIn(edgeLine, 300, 420));
             artIn.getChildren().add(fadeIn(edgeLineFaint, 300, 500));
+            artIn.getChildren().add(slideTo(edgeLine, 720, 0, 0));
+            artIn.getChildren().add(slideTo(edgeLineFaint, 720, 0, 0));
             artIn.getChildren().add(fadeIn(decorLayer, 650, 320));
         } else {
             artIn.getChildren().add(fadeIn(artGroup, 130, 0));
@@ -641,7 +667,13 @@ public final class SplashScreen extends StackPane {
             TranslateTransition artOut = new TranslateTransition(Duration.millis(420), artGroup);
             artOut.setToX(240);
             artOut.setInterpolator(Motion.EASE);
-            exit.getChildren().add(artOut);
+            TranslateTransition edgeOut = new TranslateTransition(Duration.millis(420), edgeLine);
+            edgeOut.setToX(240);
+            edgeOut.setInterpolator(Motion.EASE);
+            TranslateTransition edgeFaintOut = new TranslateTransition(Duration.millis(420), edgeLineFaint);
+            edgeFaintOut.setToX(240);
+            edgeFaintOut.setInterpolator(Motion.EASE);
+            exit.getChildren().addAll(artOut, edgeOut, edgeFaintOut);
         }
         exit.setOnFinished(e -> {
             AppLogger.get().info("Splash", "exit animation finished w=" + getWidth() + " h=" + getHeight());
