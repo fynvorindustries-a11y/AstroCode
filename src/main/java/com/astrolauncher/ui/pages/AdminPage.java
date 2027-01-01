@@ -773,7 +773,7 @@ public class AdminPage {
         thumb.setClip(clip);
         if (item.imageUrl != null && !item.imageUrl.isBlank()) {
             try {
-                Image img = new Image(item.imageUrl.trim(), true);
+                Image img = new Image(item.imageUrl.trim(), 160, 0, true, true);
                 ImageView iv = new ImageView(img);
                 iv.setPreserveRatio(false);
                 iv.setSmooth(true);

@@ -28,8 +28,8 @@ public final class SocialService {
     private static final SocialService INSTANCE = new SocialService();
     public static SocialService get() { return INSTANCE; }
 
-    private static final long FRIENDS_PERIOD_S = 20;
-    private static final long CHAT_PERIOD_S = 3;
+    private static final long FRIENDS_PERIOD_S = 45;
+    private static final long CHAT_PERIOD_S = 10;
     private static final long NOT_SUPPORTED_RETRY_MS = 10 * 60_000L;
 
     private final Object lock = new Object();

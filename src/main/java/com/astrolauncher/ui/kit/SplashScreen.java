@@ -246,7 +246,7 @@ public final class SplashScreen extends StackPane {
         logoGlow.getStyleClass().add("splash-logo-glow");
         logoGlow.setEffect(new GaussianBlur(24));
         logoGlow.setMouseTransparent(true);
-        ImageView logo = new ImageView(loadImage("/images/logo.png"));
+        ImageView logo = new ImageView(loadImage("/images/logo.png", 168));
         logo.setFitWidth(84);
         logo.setFitHeight(84);
         logo.setPreserveRatio(true);
@@ -427,8 +427,14 @@ public final class SplashScreen extends StackPane {
     }
 
     private static Image loadImage(String path) {
+        return loadImage(path, 1600);
+    }
+
+    /** Loads an image decoded at most {@code maxPx} on its long side: splash art is only ever
+     *  shown scaled down, so full-resolution pixels are pure RAM waste. */
+    private static Image loadImage(String path, double maxPx) {
         try (var stream = SplashScreen.class.getResourceAsStream(path)) {
-            return stream == null ? null : new Image(stream);
+            return stream == null ? null : new Image(stream, maxPx, maxPx, true, true);
         } catch (Exception ignored) {
             return null;
         }

@@ -108,7 +108,7 @@ jobs:
           jpackage --type app-image --name "$APP_NAME" --dest dist \
             --input "$LIBDIR" --main-jar "$MAINJAR" --main-class "$MAIN_CLASS" \
             --app-version "$VERSION" --icon src/main/resources/icons/app-icon.ico \
-            --add-modules "$ALL" --java-options "-Dfile.encoding=UTF-8" --java-options "-Xms64m" --java-options "-Xmx256m" --java-options "-XX:+UseG1GC"
+            --add-modules "$ALL" --java-options "-Dfile.encoding=UTF-8" --java-options "-Xms32m" --java-options "-Xmx192m" --java-options "-XX:+UseG1GC" "-XX:+UseStringDeduplication"
           test -f "dist/$APP_NAME/$APP_NAME.exe" || { echo "::error::jpackage did not produce $APP_NAME.exe"; exit 1; }
 
       - name: Smoke test - does the packaged app really start?
@@ -249,7 +249,7 @@ jobs:
           jpackage --type app-image --name "$APP_NAME" --dest dist \
             --input "$LIBDIR" --main-jar "$MAINJAR" --main-class "$MAIN_CLASS" \
             --app-version "$VERSION" --icon src/main/resources/icons/app-icon.png \
-            --add-modules "$ALL" --java-options "-Dfile.encoding=UTF-8" --java-options "-Xms64m" --java-options "-Xmx256m" --java-options "-XX:+UseG1GC"
+            --add-modules "$ALL" --java-options "-Dfile.encoding=UTF-8" --java-options "-Xms32m" --java-options "-Xmx192m" --java-options "-XX:+UseG1GC" "-XX:+UseStringDeduplication"
           test -x "dist/$APP_NAME/$APP_NAME" || test -x "dist/$APP_NAME/bin/$APP_NAME" \
             || { echo "::error::jpackage did not produce the Linux launcher"; find dist -maxdepth 3 | head -20; exit 1; }
           tar -czf "$ASSET_NAME-$VERSION-linux-x64.tar.gz" -C dist "$APP_NAME"
@@ -268,7 +268,7 @@ jobs:
           jpackage --type deb --name "$APP_NAME" --dest installer-out \
             --input "$LIBDIR" --main-jar "$MAINJAR" --main-class "$MAIN_CLASS" \
             --app-version "$VERSION" --icon src/main/resources/icons/app-icon.png \
-            --add-modules "$ALL" --java-options "-Dfile.encoding=UTF-8" --java-options "-Xms64m" --java-options "-Xmx256m" --java-options "-XX:+UseG1GC" \
+            --add-modules "$ALL" --java-options "-Dfile.encoding=UTF-8" --java-options "-Xms32m" --java-options "-Xmx192m" --java-options "-XX:+UseG1GC" "-XX:+UseStringDeduplication" \
             --vendor "AstroLabs" --description "Astro Launcher"
           ls installer-out
           cp "$(ls installer-out/*.deb | head -1)" "$ASSET_NAME-$VERSION-linux-x64.deb"
@@ -331,7 +331,7 @@ jobs:
           jpackage --type app-image --name "$APP_NAME" --dest dist \
             --input "$LIBDIR" --main-jar "$MAINJAR" --main-class "$MAIN_CLASS" \
             --app-version "$VERSION" \
-            --add-modules "$ALL" --java-options "-Dfile.encoding=UTF-8" --java-options "-Xms64m" --java-options "-Xmx256m" --java-options "-XX:+UseG1GC"
+            --add-modules "$ALL" --java-options "-Dfile.encoding=UTF-8" --java-options "-Xms32m" --java-options "-Xmx192m" --java-options "-XX:+UseG1GC" "-XX:+UseStringDeduplication"
           test -d "dist/$APP_NAME.app" || { echo "::error::jpackage did not produce $APP_NAME.app"; ls dist; exit 1; }
           # Ad-hoc sign so Gatekeeper does not claim the bundle is "damaged" (still unsigned/unnotarized:
           # first launch needs right-click -> Open).
@@ -351,7 +351,7 @@ jobs:
           jpackage --type dmg --name "$APP_NAME" --dest installer-out \
             --input "$LIBDIR" --main-jar "$MAINJAR" --main-class "$MAIN_CLASS" \
             --app-version "$VERSION" \
-            --add-modules "$ALL" --java-options "-Dfile.encoding=UTF-8" --java-options "-Xms64m" --java-options "-Xmx256m" --java-options "-XX:+UseG1GC" \
+            --add-modules "$ALL" --java-options "-Dfile.encoding=UTF-8" --java-options "-Xms32m" --java-options "-Xmx192m" --java-options "-XX:+UseG1GC" "-XX:+UseStringDeduplication" \
             --vendor "AstroLabs" --description "Astro Launcher"
           ls installer-out
           cp "$(ls installer-out/*.dmg | head -1)" "$ASSET_NAME-$VERSION-macos-arm64.dmg"

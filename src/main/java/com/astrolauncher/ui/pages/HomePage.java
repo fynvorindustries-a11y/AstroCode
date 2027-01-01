@@ -1152,7 +1152,7 @@ public class HomePage {
             newsFoot.setText(newsDate(item.publishedAt));
             if (item.imageUrl != null && !item.imageUrl.isBlank()) {
                 try {
-                    Image remote = new Image(item.imageUrl.trim(), true);
+                    Image remote = new Image(item.imageUrl.trim(), 1080, 0, true, true);
                     remote.progressProperty().addListener(o -> {
                         if (!remote.isError() && remote.getProgress() >= 1.0) applyNewsArt(remote);
                     });
@@ -1579,7 +1579,7 @@ public class HomePage {
     private static Image loadClasspathImageStatic(String path) {
         try (java.io.InputStream in = HomePage.class.getResourceAsStream(path)) {
             if (in == null) return null;
-            Image img = new Image(in);
+            Image img = new Image(in, 1600, 1600, true, true);
             return img.isError() ? null : img;
         } catch (Exception e) {
             return null;
@@ -1698,7 +1698,7 @@ public class HomePage {
                 java.io.File f = new java.io.File(n + e);
                 if (f.isFile()) {
                     try {
-                        Image img = new Image(f.toURI().toString());
+                        Image img = new Image(f.toURI().toString(), 1600, 0, true, true);
                         if (!img.isError()) return img;
                     } catch (Exception ignored) { }
                 }
@@ -1929,7 +1929,7 @@ public class HomePage {
     private Image loadClasspathImage(String resourcePath) {
         try (InputStream is = getClass().getResourceAsStream(resourcePath)) {
             if (is == null) return null;
-            Image image = new Image(is);
+            Image image = new Image(is, 1600, 1600, true, true);
             return image.isError() ? null : image;
         } catch (Exception e) {
             return null;
