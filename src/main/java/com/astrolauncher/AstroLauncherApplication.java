@@ -94,7 +94,7 @@ public class AstroLauncherApplication extends Application {
             javafx.scene.control.Alert alert = new javafx.scene.control.Alert(javafx.scene.control.Alert.AlertType.INFORMATION);
             alert.setTitle("Astro Launcher");
             alert.setHeaderText(null);
-            alert.setContentText("Astro Launcher is already running. Close the other window first.");
+            alert.setContentText("Astro Launcher is already running. Close the other Astro window first.\n\nIf you cannot see one, an older copy may be left running in the background: open Task Manager, end any \"Astro Launcher\" entries there, then try again.");
             alert.showAndWait();
             Platform.exit();
             return;
@@ -213,6 +213,11 @@ public class AstroLauncherApplication extends Application {
             launchService.shutdown();
         }
         AppLogger.get().shutdown();
+        // Hard guarantee of exit: closing the window must never leave a background zombie
+        // process behind (they keep ASTRO.exe locked and break every future update). Any
+        // non-daemon thread that outlives stop() -- a stuck download worker, a native
+        // Discord pipe call -- would otherwise keep the JVM alive invisibly forever.
+        System.exit(0);
     }
 
     public static void main(String[] args) {

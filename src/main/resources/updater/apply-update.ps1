@@ -201,8 +201,13 @@ try {
         Start-Sleep -Milliseconds 250
     }
     if (Get-Process -Id ([int]$plan.pid) -ErrorAction SilentlyContinue) { throw 'launcher did not exit in time' }
-    # --- another instance of the same exe would keep it locked forever (the classic
-    # "file stayed locked" failure): ask those windows to close gracefully first.
+    # --- other instances of this app (stray windows, or background zombies left behind by
+    # older versions whose JVM never fully exited) keep the exe image-locked forever: the
+    # classic "file stayed locked" failure. Ask them to close gracefully first; anything
+    # still holding the exe after that gets ended -- the user just pressed Restart now, and
+    # an update cannot replace a locked exe. Only processes of THIS app are ever touched:
+    # the same exe path, or a java child from our own runtime folder.
+    $installDir = [IO.Path]::GetDirectoryName($exe)
     $exeName = [IO.Path]::GetFileNameWithoutExtension($exe)
     $others = @()
     foreach ($cand in @(Get-Process -Name $exeName -ErrorAction SilentlyContinue)) {
@@ -211,11 +216,20 @@ try {
         try { $candPath = [IO.Path]::GetFullPath($cand.Path) } catch { }
         if ($candPath -eq $exe) { $others += $cand }
     }
+    foreach ($cand in @(Get-CimInstance Win32_Process -Filter "Name='java.exe' OR Name='javaw.exe'" -ErrorAction SilentlyContinue)) {
+        if ($cand.ProcessId -eq [int]$plan.pid) { continue }
+        $candPath = $null
+        try { $candPath = [IO.Path]::GetFullPath($cand.ExecutablePath) } catch { }
+        if ($candPath -and $candPath.StartsWith($installDir + '\', [StringComparison]::OrdinalIgnoreCase)) {
+            $proc = Get-Process -Id $cand.ProcessId -ErrorAction SilentlyContinue
+            if ($proc -and $others.Id -notcontains $proc.Id) { $others += $proc }
+        }
+    }
     if ($others.Count -gt 0) {
         $ids = @($others | ForEach-Object { $_.Id })
         Write-Log ("found other launcher instance(s) pid " + ($ids -join ', ') + "; asking them to close")
         foreach ($o in $others) { try { [void]$o.CloseMainWindow() } catch { } }
-        $closeDeadline = (Get-Date).AddSeconds(45)
+        $closeDeadline = (Get-Date).AddSeconds(20)
         $still = $ids
         while ((Get-Date) -lt $closeDeadline) {
             $still = @($ids | Where-Object { Get-Process -Id $_ -ErrorAction SilentlyContinue })
@@ -223,7 +237,17 @@ try {
             Start-Sleep -Milliseconds 500
         }
         if ($still.Count -gt 0) {
-            throw "another Astro Launcher window is still open (pid $($still -join ', ')). Close it, then press Restart now again."
+            Write-Log ("instance(s) pid " + ($still -join ', ') + " did not close; ending them so the update can proceed")
+            foreach ($id in $still) { try { Stop-Process -Id $id -Force -ErrorAction SilentlyContinue } catch { } }
+            $killDeadline = (Get-Date).AddSeconds(15)
+            while ((Get-Date) -lt $killDeadline) {
+                $still = @($still | Where-Object { Get-Process -Id $_ -ErrorAction SilentlyContinue })
+                if ($still.Count -eq 0) { break }
+                Start-Sleep -Milliseconds 500
+            }
+            if ($still.Count -gt 0) {
+                throw "Astro Launcher is still running in the background (pid $($still -join ', ')). End it in Task Manager, then press Restart now again."
+            }
         }
         Write-Log 'other launcher instance(s) closed'
     }
