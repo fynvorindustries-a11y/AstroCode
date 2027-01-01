@@ -62,7 +62,11 @@ public class DownloadManager {
     public CompletableFuture<Void> downloadAll(List<PendingDownload> downloads, int concurrency,
                                                 Consumer<DownloadTask> onTaskCreated) {
         cancelled = false;
-        pool = Executors.newFixedThreadPool(Math.max(1, concurrency));
+        pool = Executors.newFixedThreadPool(Math.max(1, concurrency), r -> {
+            Thread t = new Thread(r, "astro-download");
+            t.setDaemon(true);
+            return t;
+        });
         List<CompletableFuture<Void>> futures = new java.util.ArrayList<>();
 
         for (PendingDownload pending : downloads) {
