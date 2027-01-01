@@ -693,6 +693,7 @@ public final class LabsPage {
                 javafx.scene.image.Image cached = THEME_IMAGES.get(key);
                 if (cached == null) {
                     cached = new javafx.scene.image.Image(res.toExternalForm(), w * 2, h * 2, true, true, true);
+                    if (THEME_IMAGES.size() > 32) THEME_IMAGES.clear();
                     THEME_IMAGES.put(key, cached);
                 }
                 if (cached.isError()) THEME_IMAGES.remove(key); else img = cached;
