@@ -224,8 +224,13 @@ public class MainWindow {
         // Themed custom window frame around the shell: title bar on top, invisible
         // resize grips around the edges (both built further below).
         this.resizeOverlay = buildResizeOverlay();
-        BorderPane frame = new BorderPane(shell);
-        frame.setTop(buildTitleBar());
+        // A VBox (not BorderPane.setTop) with the bar's height pinned by min/max: the
+        // BorderPane top collapsed to 0px in practice, leaving no title bar at all.
+        javafx.scene.layout.HBox titleBar = buildTitleBar();
+        titleBar.setMinHeight(36);
+        titleBar.setMaxHeight(36);
+        VBox frame = new VBox(titleBar, shell);
+        VBox.setVgrow(shell, Priority.ALWAYS);
         StackPane root = new StackPane(frame, resizeOverlay);
         root.getStyleClass().add("window-frame");
         StackPane.setAlignment(resizeOverlay, Pos.TOP_LEFT);
@@ -656,6 +661,7 @@ public class MainWindow {
         bar.getStyleClass().add("window-titlebar");
         bar.setAlignment(Pos.CENTER_LEFT);
         bar.setPrefHeight(36);
+        bar.setMinHeight(36);
 
         javafx.scene.layout.HBox left = new javafx.scene.layout.HBox(8);
         left.setAlignment(Pos.CENTER_LEFT);
